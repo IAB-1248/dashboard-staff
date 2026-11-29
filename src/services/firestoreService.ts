@@ -358,6 +358,38 @@ export async function saveDepartment(dept: Omit<Department, 'createdAt' | 'updat
   }
 }
 
+export async function deleteOrganization(centerId: string, centerName: string): Promise<void> {
+  const path = `organizations/${centerId}`;
+  try {
+    await deleteDoc(doc(db, 'organizations', centerId));
+    await logAudit({
+      actionType: 'DELETE_ORGANIZATION',
+      targetType: 'organizations',
+      targetId: centerId,
+      outcome: 'success',
+      details: `Memadam Pusat: ${centerName}`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteDepartment(deptId: string, deptName: string): Promise<void> {
+  const path = `departments/${deptId}`;
+  try {
+    await deleteDoc(doc(db, 'departments', deptId));
+    await logAudit({
+      actionType: 'DELETE_DEPARTMENT',
+      targetType: 'departments',
+      targetId: deptId,
+      outcome: 'success',
+      details: `Memadam Jabatan: ${deptName}`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
 // =========================================================
 // USERS & INVITATIONS (ADMIN + AUTH)
 // =========================================================

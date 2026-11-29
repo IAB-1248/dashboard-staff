@@ -57,6 +57,8 @@ import {
 import {
   adminUpdateUserAccount,
   createInvitation,
+  deleteDepartment,
+  deleteOrganization,
   getAllCertificatesAdmin,
   getAllPhotosAdmin,
   getSystemSettings,
@@ -1072,16 +1074,38 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         Ketua: {o.headName || 'Belum ditetapkan'} · Lokasi: {o.location || '-'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOrgForm({ ...o, isNew: false });
-                        setOrgModalOpen(true);
-                      }}
-                      className="px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-lg shrink-0"
-                    >
-                      Ubah
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrgForm({ ...o, isNew: false });
+                          setOrgModalOpen(true);
+                        }}
+                        className="px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-lg"
+                      >
+                        Ubah
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmState({
+                            open: true,
+                            title: 'Padam Pusat',
+                            description: `Adakah anda pasti untuk memadam pusat "${o.name}"? Tindakan ini tidak boleh ditarik balik.`,
+                            variant: 'danger',
+                            confirmLabel: 'Padam Pusat',
+                            onConfirm: async () => {
+                              await deleteOrganization(o.id, o.name);
+                              showToast('success', `Pusat "${o.name}" berjaya dipadam.`);
+                            },
+                          });
+                        }}
+                        className="p-1.5 text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
+                        title="Padam Pusat"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1134,16 +1158,38 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           Pusat: {center?.name || d.centerId} · Ketua: {d.headName || 'Belum ditetapkan'}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDeptForm({ ...d, isNew: false });
-                          setDeptModalOpen(true);
-                        }}
-                        className="px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-lg shrink-0"
-                      >
-                        Ubah
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeptForm({ ...d, isNew: false });
+                            setDeptModalOpen(true);
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-lg"
+                        >
+                          Ubah
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmState({
+                              open: true,
+                              title: 'Padam Jabatan',
+                              description: `Adakah anda pasti untuk memadam jabatan "${d.name}"? Tindakan ini tidak boleh ditarik balik.`,
+                              variant: 'danger',
+                              confirmLabel: 'Padam Jabatan',
+                              onConfirm: async () => {
+                                await deleteDepartment(d.id, d.name);
+                                showToast('success', `Jabatan "${d.name}" berjaya dipadam.`);
+                              },
+                            });
+                          }}
+                          className="p-1.5 text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
+                          title="Padam Jabatan"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}

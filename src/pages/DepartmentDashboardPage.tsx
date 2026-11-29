@@ -766,35 +766,50 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         {openSections.A && (
           <div className="p-5 border-t border-slate-200">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {bahagianAMetrics.map((card) => (
-                <button
-                  key={card.id}
-                  type="button"
-                  onClick={() => openMetricModal(card)}
-                  className="group bg-white border border-slate-200 hover:border-[#0B1F3B] hover:bg-slate-50/70 rounded-xl p-4 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-[#0B1F3B]/20"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold text-[#0B1F3B]">
-                        <span className="font-mono-tabular text-slate-400 mr-1">{card.numberLabel}</span>
-                        {card.title}
-                      </p>
-                      {card.subtitle && (
-                        <p className="text-[11px] text-slate-500 mt-0.5">{card.subtitle}</p>
-                      )}
+              {bahagianAMetrics.map((card, idx) => {
+                const palette = [
+                  { bg: 'bg-sky-50', text: 'text-sky-950', border: 'border-sky-300', hoverBg: 'bg-sky-200', hoverBorder: 'border-sky-800', numberColor: 'text-sky-700' },
+                  { bg: 'bg-amber-50', text: 'text-amber-950', border: 'border-amber-300', hoverBg: 'bg-amber-200', hoverBorder: 'border-amber-800', numberColor: 'text-amber-700' },
+                  { bg: 'bg-emerald-50', text: 'text-emerald-950', border: 'border-emerald-300', hoverBg: 'bg-emerald-200', hoverBorder: 'border-emerald-800', numberColor: 'text-emerald-700' },
+                  { bg: 'bg-purple-50', text: 'text-purple-950', border: 'border-purple-300', hoverBg: 'bg-purple-200', hoverBorder: 'border-purple-800', numberColor: 'text-purple-700' },
+                  { bg: 'bg-rose-50', text: 'text-rose-950', border: 'border-rose-300', hoverBg: 'bg-rose-200', hoverBorder: 'border-rose-800', numberColor: 'text-rose-700' },
+                  { bg: 'bg-indigo-50', text: 'text-indigo-950', border: 'border-indigo-300', hoverBg: 'bg-indigo-200', hoverBorder: 'border-indigo-800', numberColor: 'text-indigo-700' },
+                  { bg: 'bg-cyan-50', text: 'text-cyan-950', border: 'border-cyan-300', hoverBg: 'bg-cyan-200', hoverBorder: 'border-cyan-800', numberColor: 'text-cyan-700' },
+                  { bg: 'bg-teal-50', text: 'text-teal-950', border: 'border-teal-300', hoverBg: 'bg-teal-200', hoverBorder: 'border-teal-800', numberColor: 'text-teal-700' },
+                  { bg: 'bg-orange-50', text: 'text-orange-950', border: 'border-orange-300', hoverBg: 'bg-orange-200', hoverBorder: 'border-orange-800', numberColor: 'text-orange-700' },
+                  { bg: 'bg-violet-50', text: 'text-violet-950', border: 'border-violet-300', hoverBg: 'bg-violet-200', hoverBorder: 'border-violet-800', numberColor: 'text-violet-700' },
+                ];
+                const pal = palette[idx % palette.length];
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => openMetricModal(card)}
+                    className={`group ${pal.bg} border-2 ${pal.border} hover:${pal.hoverBg} hover:${pal.hoverBorder} hover:border-4 rounded-xl p-4 text-left transition-all shadow-md hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-[#0B1F3B]/20`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className={`text-xs font-bold ${pal.text}`}>
+                          <span className={`font-mono-tabular ${pal.numberColor} mr-1`}>{card.numberLabel}</span>
+                          {card.title}
+                        </p>
+                        {card.subtitle && (
+                          <p className="text-[11px] text-slate-700 mt-0.5">{card.subtitle}</p>
+                        )}
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-600 group-hover:text-slate-950 shrink-0">
+                        Perincian
+                      </span>
                     </div>
-                    <span className="text-[11px] font-medium text-slate-400 group-hover:text-[#0B1F3B] shrink-0">
-                      Perincian
-                    </span>
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#0B1F3B] font-mono-tabular mt-2.5">
-                    {card.displayValue}
-                  </p>
-                  <p className="text-xs font-medium text-slate-600 font-mono-tabular mt-1">
-                    {card.genderText}
-                  </p>
-                </button>
-              ))}
+                    <p className={`text-2xl font-extrabold ${pal.text} font-mono-tabular mt-2.5`}>
+                      {card.displayValue}
+                    </p>
+                    <p className={`text-xs font-semibold ${pal.text} font-mono-tabular mt-1 opacity-90`}>
+                      {card.genderText}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

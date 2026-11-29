@@ -459,81 +459,41 @@ export function computeProfileCompletion(params: {
   const missing: string[] = [];
   let score = 0;
 
-  // A. Maklumat Peribadi (10%)
-  const hasPersonal =
+  // 1. Semua profil pegawai (40%)
+  const hasProfile =
     Boolean(params.profile.fullName?.trim()) &&
     Boolean(params.profile.officialEmail?.trim()) &&
-    Boolean(params.pii?.phone?.trim());
-  if (hasPersonal) score += 10;
-  else missing.push('A. Maklumat Peribadi');
-
-  // B. Maklumat Perkhidmatan (10%)
-  const hasService =
     Boolean(params.profile.position?.trim()) &&
-    Boolean(params.profile.grade?.trim()) &&
-    Boolean(params.profile.scheme?.trim());
-  if (hasService) score += 10;
-  else missing.push('B. Maklumat Perkhidmatan');
-
-  // C. Maklumat Organisasi (10%)
-  const hasOrg =
     Boolean(params.profile.centerId?.trim()) &&
     Boolean(params.profile.departmentId?.trim());
-  if (hasOrg) score += 10;
-  else missing.push('C. Maklumat Organisasi');
-
-  // D. Kelayakan Akademik (15%)
-  if (params.qualificationsCount > 0 || Boolean(params.profile.highestQualification?.trim())) {
-    score += 15;
+  if (hasProfile) {
+    score += 40;
   } else {
-    missing.push('D. Kelayakan Akademik');
+    missing.push('1. Semua profil pegawai');
   }
 
-  // E. Kepakaran (15%)
-  if (Boolean(params.profile.primaryExpertise?.trim()) || Boolean(params.expertise?.primaryExpertise?.trim())) {
-    score += 15;
+  // 2. Kelulusan akademik (30%)
+  const hasAcademic =
+    params.qualificationsCount > 0 || Boolean(params.profile.highestQualification?.trim());
+  if (hasAcademic) {
+    score += 30;
   } else {
-    missing.push('E. Kepakaran');
+    missing.push('2. Kelulusan akademik');
   }
 
-  // F. Kompetensi Digital dan AI (10%)
-  if (
-    (params.competencies?.items && params.competencies.items.length > 0) ||
-    (params.profile.digitalCompetencies && params.profile.digitalCompetencies.length > 0)
-  ) {
-    score += 10;
-  } else {
-    missing.push('F. Kompetensi Digital & AI');
-  }
-
-  // G. Pengalaman dan Sumbangan (10%)
+  // 3. Pengalaman Mengajar (30%)
   const exp = params.expertise;
-  const hasExp = Boolean(
+  const hasTeaching = Boolean(
     exp?.teachingExp?.trim() ||
-      exp?.managementExp?.trim() ||
-      exp?.facilitatorExp?.trim() ||
-      exp?.speakerExp?.trim() ||
-      exp?.coachExp?.trim() ||
-      exp?.projectExp?.trim() ||
-      exp?.professionalExp?.trim() ||
       (exp?.iabTeachingList && exp.iabTeachingList.length > 0) ||
       (exp?.schoolTeachingList && exp.schoolTeachingList.length > 0) ||
       (exp?.externalTeachingList && exp.externalTeachingList.length > 0)
   );
-  if (hasExp) score += 10;
-  else missing.push('G. Pengalaman & Sumbangan');
-
-  // H. Penerbitan dan Penyelidikan (5%)
-  if (params.publicationsCount > 0) score += 5;
-  else missing.push('H. Penerbitan & Penyelidikan');
-
-  // I. Gambar Pegawai (10%)
-  if (params.profile.hasPhoto) score += 10;
-  else missing.push('I. Gambar Pegawai');
-
-  // J. Sijil dan Dokumen (5%)
-  if (params.certificatesCount > 0) score += 5;
-  else missing.push('J. Sijil & Dokumen');
+  if (hasTeaching) {
+    score += 30;
+  } else {
+    missing.push('3. Pengalaman Mengajar');
+  }
 
   return {
     completionPercent: Math.min(100, score),

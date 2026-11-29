@@ -79,6 +79,24 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
 
   const allNavItems: NavItem[] = [
     {
+      id: 'admin',
+      label: 'Pentadbiran Sistem',
+      icon: ShieldCheck,
+      visible: isAdmin,
+    },
+    {
+      id: 'center-dashboard',
+      label: 'Dashboard Pusat',
+      icon: LayoutDashboard,
+      visible: isAdmin || role === 'L1',
+    },
+    {
+      id: 'department-dashboard',
+      label: 'Dashboard Jabatan',
+      icon: Building2,
+      visible: isAdmin || role === 'L1' || role === 'L2',
+    },
+    {
       id: 'profile',
       label: 'Profil Pegawai',
       icon: UserCircle2,
@@ -94,6 +112,24 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       id: 'teaching-experience',
       label: 'Pengalaman Mengajar',
       icon: Briefcase,
+      visible: true,
+    },
+    {
+      id: 'pencapaian',
+      label: 'Pencapaian',
+      icon: Trophy,
+      visible: true,
+    },
+    {
+      id: 'kompetensi-iab',
+      label: 'Kompetensi IAB',
+      icon: Award,
+      visible: true,
+    },
+    {
+      id: 'digital-competencies',
+      label: 'Kompetensi Digital dan AI',
+      icon: Cpu,
       visible: true,
     },
     {
@@ -133,36 +169,6 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       visible: true,
     },
     {
-      id: 'pencapaian',
-      label: 'Pencapaian',
-      icon: Trophy,
-      visible: true,
-    },
-    {
-      id: 'kompetensi-iab',
-      label: 'Kompetensi IAB',
-      icon: Award,
-      visible: true,
-    },
-    {
-      id: 'digital-competencies',
-      label: 'Kompetensi Digital dan AI',
-      icon: Cpu,
-      visible: true,
-    },
-    {
-      id: 'center-dashboard',
-      label: 'Dashboard Pusat',
-      icon: LayoutDashboard,
-      visible: isAdmin || role === 'L1',
-    },
-    {
-      id: 'department-dashboard',
-      label: 'Dashboard Jabatan',
-      icon: Building2,
-      visible: isAdmin || role === 'L1' || role === 'L2',
-    },
-    {
       id: 'expertise-directory',
       label: 'Direktori Kepakaran',
       icon: Users,
@@ -179,12 +185,6 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       label: 'Analisis Kapasiti Kepakaran',
       icon: TrendingUp,
       visible: isAdmin || role === 'L1' || role === 'L2',
-    },
-    {
-      id: 'admin',
-      label: 'Pentadbiran Sistem',
-      icon: ShieldCheck,
-      visible: isAdmin,
     },
   ];
   const navItems: NavItem[] = allNavItems.filter((item) => item.visible);
