@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Briefcase,
@@ -8,20 +8,29 @@ import {
   Plus,
   Save,
   School,
+  Settings,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
+import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
-import { EXTERNAL_TEACHING_TYPES, IAB_TEACHING_TYPES } from '../lib/constants';
 import {
+  DEFAULT_SCHOOL_SUBJECTS,
+  EXTERNAL_TEACHING_TYPES,
+  IAB_TEACHING_TYPES,
+} from '../lib/constants';
+import {
+  getSystemSettings,
   getTeachingExperience,
   makeRecordId,
+  saveSystemSettings,
   saveTeachingExperience,
 } from '../services/firestoreService';
 import type {
   StaffProfile,
+  SystemSetting,
   TeachingExternalEntry,
   TeachingIabEntry,
   TeachingSchoolEntry,
@@ -31,11 +40,15 @@ import type {
 interface PengalamanMengajarPageProps {
   userAccount: UserAccount;
   profiles: StaffProfile[];
+  sysSettings?: SystemSetting | null;
+  onSystemSettingsUpdated?: () => Promise<void> | void;
 }
 
 export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
   userAccount,
   profiles,
+  sysSettings: propSysSettings,
+  onSystemSettingsUpdated,
 }) => {
   const { showToast } = useToast();
   const canSwitchStaff =
@@ -43,6 +56,11 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
   const [selectedStaffId, setSelectedStaffId] = useState(userAccount.staffId);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [sysSettings, setSysSettings] = useState<SystemSetting | null>(propSysSettings || null);
+  const [catalogModalKind, setCatalogModalKind] = useState<
+    null | 'iabType' | 'schoolSubject' | 'externalType'
+  >(null);
+  const [savingCatalog, setSavingCatalog] = useState(false);
 
   const [iabList, setIabList] = useState<TeachingIabEntry[]>([]);
   const [schoolList, setSchoolList] = useState<TeachingSchoolEntry[]>([]);
@@ -81,6 +99,40 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
     message: '',
     onConfirm: () => {},
   });
+
+  useEffect(() => {
+    if (propSysSettings) {
+      setSysSettings(propSysSettings);
+    } else {
+      getSystemSettings()
+        .then(setSysSettings)
+        .catch(() => null);
+    }
+  }, [propSysSettings]);
+
+  const iabTypeOptions = useMemo(
+    () =>
+      sysSettings?.iabTeachingTypeCategories?.length
+        ? sysSettings.iabTeachingTypeCategories
+        : IAB_TEACHING_TYPES,
+    [sysSettings?.iabTeachingTypeCategories]
+  );
+
+  const schoolSubjectOptions = useMemo(
+    () =>
+      sysSettings?.schoolSubjectCategories?.length
+        ? sysSettings.schoolSubjectCategories
+        : DEFAULT_SCHOOL_SUBJECTS,
+    [sysSettings?.schoolSubjectCategories]
+  );
+
+  const externalTypeOptions = useMemo(
+    () =>
+      sysSettings?.externalTeachingTypeCategories?.length
+        ? sysSettings.externalTeachingTypeCategories
+        : EXTERNAL_TEACHING_TYPES,
+    [sysSettings?.externalTeachingTypeCategories]
+  );
 
   useEffect(() => {
     if (!selectedStaffId && userAccount.staffId) {
@@ -147,7 +199,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
   const openAddIab = () => {
     setEditingIabId(null);
     setIabModule('');
-    setIabType(IAB_TEACHING_TYPES[0]);
+    setIabType(iabTypeOptions[0] || IAB_TEACHING_TYPES[0]);
     setIabYears('1');
     setIabModalOpen(true);
   };
@@ -155,7 +207,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
   const openEditIab = (entry: TeachingIabEntry) => {
     setEditingIabId(entry.id);
     setIabModule(entry.moduleOrField);
-    setIabType(entry.teachingType || IAB_TEACHING_TYPES[0]);
+    setIabType(entry.teachingType || iabTypeOptions[0] || IAB_TEACHING_TYPES[0]);
     setIabYears(String(entry.years ?? 0));
     setIabModalOpen(true);
   };
@@ -195,7 +247,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
   // =========================================================
   const openAddSchool = () => {
     setEditingSchoolId(null);
-    setSchoolSubject('');
+    setSchoolSubject(schoolSubjectOptions[0] || '');
     setSchoolYears('1');
     setSchoolModalOpen(true);
   };
@@ -243,7 +295,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
     setEditingExtId(null);
     setExtInstitution('');
     setExtModule('');
-    setExtType(EXTERNAL_TEACHING_TYPES[0]);
+    setExtType(externalTypeOptions[0] || EXTERNAL_TEACHING_TYPES[0]);
     setExtYears('1');
     setExtModalOpen(true);
   };
@@ -252,7 +304,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
     setEditingExtId(entry.id);
     setExtInstitution(entry.institution);
     setExtModule(entry.moduleOrField);
-    setExtType(entry.teachingType || EXTERNAL_TEACHING_TYPES[0]);
+    setExtType(entry.teachingType || externalTypeOptions[0] || EXTERNAL_TEACHING_TYPES[0]);
     setExtYears(String(entry.years ?? 0));
     setExtModalOpen(true);
   };
@@ -319,6 +371,83 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
     });
   };
 
+  const handleSaveCatalogModal = async (updatedByKey: Record<string, string[]>) => {
+    if (!userAccount.isAdmin || !catalogModalKind) return;
+    setSavingCatalog(true);
+    try {
+      if (catalogModalKind === 'iabType') {
+        await saveSystemSettings({
+          iabTeachingTypeCategories: updatedByKey.iabType || [],
+        });
+      } else if (catalogModalKind === 'schoolSubject') {
+        await saveSystemSettings({
+          schoolSubjectCategories: updatedByKey.schoolSubject || [],
+        });
+      } else if (catalogModalKind === 'externalType') {
+        await saveSystemSettings({
+          externalTeachingTypeCategories: updatedByKey.externalType || [],
+        });
+      }
+      const latest = await getSystemSettings().catch(() => null);
+      if (latest) setSysSettings(latest);
+      await onSystemSettingsUpdated?.();
+      showToast('success', 'Senarai pilihan berjaya dikemas kini.');
+      setCatalogModalKind(null);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Gagal menyimpan senarai pilihan.';
+      showToast('error', message);
+    } finally {
+      setSavingCatalog(false);
+    }
+  };
+
+  const catalogModalConfig = useMemo((): {
+    title: string;
+    description: string;
+    tabs: CatalogTabConfig[];
+  } => {
+    if (catalogModalKind === 'iabType') {
+      return {
+        title: 'Urus Jenis Pengajaran di IAB (Admin)',
+        description: 'Tambah, sunting atau padam pilihan Jenis Pengajaran bagi Bahagian A.',
+        tabs: [
+          {
+            key: 'iabType',
+            label: 'Jenis Pengajaran IAB',
+            placeholder: 'Contoh: Kolokium / Simposium',
+            items: iabTypeOptions,
+          },
+        ],
+      };
+    }
+    if (catalogModalKind === 'schoolSubject') {
+      return {
+        title: 'Urus Senarai Mata Pelajaran Sekolah (Admin)',
+        description: 'Tambah, sunting atau padam pilihan Mata Pelajaran bagi Bahagian B.',
+        tabs: [
+          {
+            key: 'schoolSubject',
+            label: 'Mata Pelajaran',
+            placeholder: 'Contoh: Kesusasteraan Melayu',
+            items: schoolSubjectOptions,
+          },
+        ],
+      };
+    }
+    return {
+      title: 'Urus Jenis Pengajaran Luar (Admin)',
+      description: 'Tambah, sunting atau padam pilihan Jenis Pengajaran bagi Bahagian C.',
+      tabs: [
+        {
+          key: 'externalType',
+          label: 'Jenis Pengajaran Luar',
+          placeholder: 'Contoh: Pensyarah Jemputan / Mentor',
+          items: externalTypeOptions,
+        },
+      ],
+    };
+  }, [catalogModalKind, iabTypeOptions, schoolSubjectOptions, externalTypeOptions]);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -381,16 +510,27 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   </p>
                 </div>
               </div>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={openAddIab}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap shrink-0 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {userAccount.isAdmin && canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('iabType')}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                  >
+                    <Settings className="w-3.5 h-3.5" /> Edit Jenis Pengajaran (Admin)
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={openAddIab}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -471,16 +611,27 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   </p>
                 </div>
               </div>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={openAddSchool}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap shrink-0 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {userAccount.isAdmin && canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('schoolSubject')}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                  >
+                    <Settings className="w-3.5 h-3.5" /> Edit Mata Pelajaran (Admin)
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={openAddSchool}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -557,16 +708,27 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   </p>
                 </div>
               </div>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={openAddExternal}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap shrink-0 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {userAccount.isAdmin && canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('externalType')}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                  >
+                    <Settings className="w-3.5 h-3.5" /> Edit Jenis Pengajaran (Admin)
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={openAddExternal}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -687,7 +849,10 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   onChange={(e) => setIabType(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
-                  {IAB_TEACHING_TYPES.map((opt) => (
+                  {iabType && !iabTypeOptions.includes(iabType) && (
+                    <option value={iabType}>{iabType}</option>
+                  )}
+                  {iabTypeOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>
@@ -761,14 +926,22 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                 <label className="block font-semibold text-slate-700 mb-1">
                   Mata Pelajaran *
                 </label>
-                <input
-                  type="text"
+                <select
                   required
                   value={schoolSubject}
                   onChange={(e) => setSchoolSubject(e.target.value)}
-                  placeholder="Contoh: Sains"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">-- Pilih Mata Pelajaran --</option>
+                  {schoolSubject && !schoolSubjectOptions.includes(schoolSubject) && (
+                    <option value={schoolSubject}>{schoolSubject}</option>
+                  )}
+                  {schoolSubjectOptions.map((subj) => (
+                    <option key={subj} value={subj}>
+                      {subj}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
@@ -866,7 +1039,10 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   onChange={(e) => setExtType(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
-                  {EXTERNAL_TEACHING_TYPES.map((opt) => (
+                  {extType && !externalTypeOptions.includes(extType) && (
+                    <option value={extType}>{extType}</option>
+                  )}
+                  {externalTypeOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>
@@ -925,6 +1101,18 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
           await fn();
         }}
       />
+
+      {userAccount.isAdmin && (
+        <AdminCatalogModal
+          open={Boolean(catalogModalKind)}
+          title={catalogModalConfig.title}
+          description={catalogModalConfig.description}
+          tabs={catalogModalConfig.tabs}
+          saving={savingCatalog}
+          onClose={() => setCatalogModalKind(null)}
+          onSave={handleSaveCatalogModal}
+        />
+      )}
     </div>
   );
 };

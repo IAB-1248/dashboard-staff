@@ -160,7 +160,6 @@ export function generateProfessionalProfilePdf(
 
   const apcAwards = staffAchievements?.apcAwards || [];
   const innovations = staffAchievements?.innovations || [];
-  const achResearch = staffAchievements?.researchOutputs || [];
   const otherAch = staffAchievements?.otherAchievements || [];
 
   const getLastY = () => ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || cursorY) + 6;
@@ -214,11 +213,10 @@ export function generateProfessionalProfilePdf(
         : expertise?.professionalExp || expertise?.teachingExp || 'Tiada rekod pengalaman mengajar.';
 
     const achRingkas =
-      apcAwards.length + innovations.length + achResearch.length + otherAch.length > 0
+      apcAwards.length + innovations.length + otherAch.length > 0
         ? [
             apcAwards.length ? `APC: ${apcAwards.map((a) => `${a.awardName} (${a.year})`).join(', ')}` : '',
             innovations.length ? `Inovasi: ${innovations.length} rekod` : '',
-            achResearch.length ? `Penulisan/Kajian: ${achResearch.length} rekod` : '',
             otherAch.length ? `Pengiktirafan Lain: ${otherAch.length} rekod` : '',
           ]
             .filter(Boolean)
@@ -485,14 +483,8 @@ export function generateProfessionalProfilePdf(
         `${inv.role} · ${inv.level}${inv.recognition ? ` · ${inv.recognition}` : ''}`,
         inv.year,
       ]),
-      ...achResearch.map((r) => [
-        `C. ${r.outputType}`,
-        r.title,
-        `${r.role} · ${r.publisherOrJournal || '-'} (${r.indexing})`,
-        r.year,
-      ]),
       ...otherAch.map((o) => [
-        `D. ${o.achievementType}`,
+        `C. ${o.achievementType}`,
         o.title,
         `${o.role} · ${o.organization || '-'} (${o.level})`,
         o.dateOrYear,

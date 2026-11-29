@@ -160,7 +160,7 @@ function isProfileAndIabComplete(
   profile: StaffProfile,
   iabMap: Map<string, IabCompetencyRecord>
 ): boolean {
-  return (profile.completionPercent || 0) >= 80 && iabMap.has(profile.staffId);
+  return (profile.completionPercent || 0) >= 100 && iabMap.has(profile.staffId);
 }
 
 function buildDepartmentScopeMetrics(params: {
@@ -758,7 +758,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
     for (const p of centerProfiles) {
       const dept = p.departmentName?.trim() || 'Belum Ditetapkan';
       const entry = map.get(dept) || { name: dept, lengkap: 0, belumLengkap: 0 };
-      if ((p.completionPercent || 0) >= 80) entry.lengkap += 1;
+      if ((p.completionPercent || 0) >= 100) entry.lengkap += 1;
       else entry.belumLengkap += 1;
       map.set(dept, entry);
     }
@@ -1182,8 +1182,8 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                         <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                         <Tooltip />
                         <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <Bar dataKey="lengkap" name="Lengkap (≥80%)" stackId="a" fill="#0B1F3B" />
-                        <Bar dataKey="belumLengkap" name="Perlu Kemas Kini (<80%)" stackId="a" fill="#D97706" />
+                        <Bar dataKey="lengkap" name="Lengkap (100%)" stackId="a" fill="#0B1F3B" />
+                        <Bar dataKey="belumLengkap" name="Perlu Kemas Kini (<100%)" stackId="a" fill="#D97706" />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>

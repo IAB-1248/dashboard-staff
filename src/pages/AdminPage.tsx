@@ -1,17 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpDown,
   Award,
   Building2,
   Camera,
-  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   Database,
   Download,
-  Edit3,
   Eye,
   FileSpreadsheet,
-  FolderCog,
   HardDrive,
   History,
   KeyRound,
@@ -35,12 +35,6 @@ import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import {
   CERTIFICATE_CATEGORIES,
-  DEFAULT_APPLICATION_SKILL_CATEGORIES,
-  DEFAULT_EXPERTISE_CATEGORIES,
-  DEFAULT_IAB_MODULES,
-  DEFAULT_INSTITUTION_CATEGORIES,
-  DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
-  DEFAULT_PUBLICATION_YEARS,
   ROLE_LABELS,
   ROLE_SHORT_LABELS,
   formatBytes,
@@ -104,7 +98,6 @@ type AdminSection =
   | 'drive'
   | 'certificates'
   | 'photos'
-  | 'categories'
   | 'settings'
   | 'audit'
   | 'export'
@@ -124,12 +117,11 @@ const ADMIN_MENU: Array<{
   { id: 'drive', label: '6. Pengurusan Google Drive', icon: HardDrive },
   { id: 'certificates', label: '7. Pengurusan Sijil', icon: Award },
   { id: 'photos', label: '8. Pengurusan Gambar Profil', icon: Camera },
-  { id: 'categories', label: '9. Kategori Kepakaran & AI', icon: FolderCog },
-  { id: 'settings', label: '10. Tetapan Sistem', icon: Settings },
-  { id: 'audit', label: '11. Log Audit Keselamatan', icon: History },
-  { id: 'export', label: '12. Eksport Data Rasmi', icon: FileSpreadsheet },
-  { id: 'backup', label: '13. Sandaran & Pemulihan', icon: Database },
-  { id: 'monitoring', label: '14. Pemantauan Kelengkapan', icon: ShieldCheck },
+  { id: 'settings', label: '9. Tetapan Sistem', icon: Settings },
+  { id: 'audit', label: '10. Log Audit Keselamatan', icon: History },
+  { id: 'export', label: '11. Eksport Data Rasmi', icon: FileSpreadsheet },
+  { id: 'backup', label: '12. Sandaran & Pemulihan', icon: Database },
+  { id: 'monitoring', label: '13. Pemantauan Kelengkapan', icon: ShieldCheck },
 ];
 
 const DEV_CALLBACK_URL =
@@ -192,6 +184,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   });
   const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
   const [userSearch, setUserSearch] = useState('');
+  const [userSortKey, setUserSortKey] = useState<'name' | 'staffId' | 'role' | 'status' | null>(null);
+  const [userSortDir, setUserSortDir] = useState<'asc' | 'desc'>('asc');
 
   // (3) Organization form state (Popup modal)
   const [orgModalOpen, setOrgModalOpen] = useState(false);
@@ -226,37 +220,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [certCategoryFilter, setCertCategoryFilter] = useState('ALL');
   const [certSearch, setCertSearch] = useState('');
 
-  // (9) Categories state
-  const [expCategories, setExpCategories] = useState<string[]>(DEFAULT_EXPERTISE_CATEGORIES);
-  const [appSkillCategories, setAppSkillCategories] = useState<string[]>(
-    DEFAULT_APPLICATION_SKILL_CATEGORIES
-  );
-  const [knowSkillCategories, setKnowSkillCategories] = useState<string[]>(
-    DEFAULT_KNOWLEDGE_SKILL_CATEGORIES
-  );
-  const [institutionCategories, setInstitutionCategories] = useState<string[]>(
-    DEFAULT_INSTITUTION_CATEGORIES
-  );
-  const [publicationYears, setPublicationYears] = useState<string[]>(DEFAULT_PUBLICATION_YEARS);
-  const [iabModules, setIabModules] = useState<string[]>(DEFAULT_IAB_MODULES);
-
-  const [newExpCat, setNewExpCat] = useState('');
-  const [newAppSkillCat, setNewAppSkillCat] = useState('');
-  const [newKnowSkillCat, setNewKnowSkillCat] = useState('');
-  const [newInstitutionCat, setNewInstitutionCat] = useState('');
-  const [newPubYear, setNewPubYear] = useState('');
-  const [newIabModule, setNewIabModule] = useState('');
-
-  const [editingAppIdx, setEditingAppIdx] = useState<number | null>(null);
-  const [editingAppVal, setEditingAppVal] = useState('');
-  const [editingKnowIdx, setEditingKnowIdx] = useState<number | null>(null);
-  const [editingKnowVal, setEditingKnowVal] = useState('');
-  const [editingInstIdx, setEditingInstIdx] = useState<number | null>(null);
-  const [editingInstVal, setEditingInstVal] = useState('');
-  const [editingIabModIdx, setEditingIabModIdx] = useState<number | null>(null);
-  const [editingIabModVal, setEditingIabModVal] = useState('');
-
-  // (10) System Settings state
+  // (9) System Settings state
   const [systemName, setSystemName] = useState('Sistem Pengurusan Modal Insan dan Kepakaran IAB');
   const [institutionName, setInstitutionName] = useState(
     'Institut Aminuddin Baki (IAB), Kementerian Pendidikan Malaysia'
@@ -264,11 +228,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [maxPhotoSizeMb, setMaxPhotoSizeMb] = useState(5);
   const [maxCertSizeMb, setMaxCertSizeMb] = useState(15);
 
-  // (11) Audit log filter
+  // (10) Audit log filter, sorting & display limit
   const [auditSearch, setAuditSearch] = useState('');
   const [auditOutcomeFilter, setAuditOutcomeFilter] = useState<'ALL' | 'success' | 'failure'>('ALL');
+  const [auditDisplayLimit, setAuditDisplayLimit] = useState<'10' | '20' | '30' | '50' | '100' | 'ALL'>('30');
+  const [auditSortKey, setAuditSortKey] = useState<
+    'actionType' | 'actorEmail' | 'target' | 'outcome' | 'details' | null
+  >(null);
+  const [auditSortDir, setAuditSortDir] = useState<'asc' | 'desc'>('asc');
 
-  // (14) Monitoring filter
+  // (13) Monitoring filter
   const [monitoringFilter, setMonitoringFilter] = useState<'ALL' | 'INCOMPLETE' | 'NO_PHOTO' | 'COMPLETE'>('ALL');
 
   useEffect(() => {
@@ -283,22 +252,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           setSysSettings(s);
           setSystemName(s.systemName);
           setInstitutionName(s.institutionName);
-          if (s.expertiseCategories?.length) setExpCategories(s.expertiseCategories);
-          if (s.applicationSkillCategories?.length) {
-            setAppSkillCategories(s.applicationSkillCategories);
-          }
-          if (s.knowledgeSkillCategories?.length) {
-            setKnowSkillCategories(s.knowledgeSkillCategories);
-          }
-          if (s.institutionCategories?.length) {
-            setInstitutionCategories(s.institutionCategories);
-          }
-          if (s.publicationYears?.length) {
-            setPublicationYears(s.publicationYears);
-          }
-          if (s.iabModules?.length) {
-            setIabModules(s.iabModules);
-          }
         }
       })
       .catch(() => {});
@@ -541,18 +494,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
-  const handleSaveCategoriesAndSettings = async () => {
+  const handleSaveSystemSettings = async () => {
     try {
       await saveSystemSettings({
         systemName: systemName.trim(),
         institutionName: institutionName.trim(),
-        expertiseCategories: expCategories,
-        competencyCategories: Array.from(new Set([...appSkillCategories, ...knowSkillCategories])),
-        applicationSkillCategories: appSkillCategories,
-        knowledgeSkillCategories: knowSkillCategories,
-        institutionCategories,
-        publicationYears,
-        iabModules,
       });
       if (driveStatus) {
         await syncDriveSettingsMetadata({
@@ -569,7 +515,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         });
       }
       await onSystemSettingsUpdated?.();
-      showToast('success', 'Tetapan sistem dan katalog kepakaran berjaya disimpan.');
+      showToast('success', 'Tetapan sistem berjaya disimpan.');
     } catch (err: any) {
       showToast('error', err?.message || 'Gagal menyimpan tetapan sistem.');
     }
@@ -691,6 +637,44 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     );
   }, [users, userSearch]);
 
+  const sortedFilteredUsers = useMemo(() => {
+    if (!userSortKey) return filteredUsers;
+    const statusLabels: Record<AccountStatus, string> = {
+      active: 'Aktif',
+      pending: 'Menunggu Kelulusan',
+      suspended: 'Digantung',
+      inactive: 'Tidak Aktif',
+    };
+    const dir = userSortDir === 'asc' ? 1 : -1;
+    return [...filteredUsers].sort((a, b) => {
+      let va = '';
+      let vb = '';
+      if (userSortKey === 'name') {
+        va = `${a.displayName} ${a.email}`.toLowerCase();
+        vb = `${b.displayName} ${b.email}`.toLowerCase();
+      } else if (userSortKey === 'staffId') {
+        va = (a.staffId || '').toLowerCase();
+        vb = (b.staffId || '').toLowerCase();
+      } else if (userSortKey === 'role') {
+        va = `${ROLE_SHORT_LABELS[a.role]}${a.isAdmin ? ' Admin' : ''}`.toLowerCase();
+        vb = `${ROLE_SHORT_LABELS[b.role]}${b.isAdmin ? ' Admin' : ''}`.toLowerCase();
+      } else if (userSortKey === 'status') {
+        va = (statusLabels[a.status] || a.status).toLowerCase();
+        vb = (statusLabels[b.status] || b.status).toLowerCase();
+      }
+      return va.localeCompare(vb, 'ms') * dir;
+    });
+  }, [filteredUsers, userSortKey, userSortDir]);
+
+  const toggleUserSort = (key: 'name' | 'staffId' | 'role' | 'status') => {
+    if (userSortKey === key) {
+      setUserSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setUserSortKey(key);
+      setUserSortDir('asc');
+    }
+  };
+
   const filteredProfiles = useMemo(() => {
     const q = profileSearch.trim().toLowerCase();
     return countableProfiles.filter(
@@ -736,11 +720,51 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     });
   }, [auditLogs, auditSearch, auditOutcomeFilter]);
 
+  const sortedFilteredAuditLogs = useMemo(() => {
+    if (!auditSortKey) return filteredAuditLogs;
+    const dir = auditSortDir === 'asc' ? 1 : -1;
+    return [...filteredAuditLogs].sort((a, b) => {
+      let va = '';
+      let vb = '';
+      if (auditSortKey === 'actionType') {
+        va = (a.actionType || '').toLowerCase();
+        vb = (b.actionType || '').toLowerCase();
+      } else if (auditSortKey === 'actorEmail') {
+        va = (a.actorEmail || '').toLowerCase();
+        vb = (b.actorEmail || '').toLowerCase();
+      } else if (auditSortKey === 'target') {
+        va = `${a.targetType}:${a.targetId}`.toLowerCase();
+        vb = `${b.targetType}:${b.targetId}`.toLowerCase();
+      } else if (auditSortKey === 'outcome') {
+        va = a.outcome === 'success' ? 'berjaya' : 'gagal';
+        vb = b.outcome === 'success' ? 'berjaya' : 'gagal';
+      } else if (auditSortKey === 'details') {
+        va = (a.details || '').toLowerCase();
+        vb = (b.details || '').toLowerCase();
+      }
+      return va.localeCompare(vb, 'ms') * dir;
+    });
+  }, [filteredAuditLogs, auditSortKey, auditSortDir]);
+
+  const displayedAuditLogs = useMemo(() => {
+    if (auditDisplayLimit === 'ALL') return sortedFilteredAuditLogs;
+    return sortedFilteredAuditLogs.slice(0, Number(auditDisplayLimit));
+  }, [sortedFilteredAuditLogs, auditDisplayLimit]);
+
+  const toggleAuditSort = (key: 'actionType' | 'actorEmail' | 'target' | 'outcome' | 'details') => {
+    if (auditSortKey === key) {
+      setAuditSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setAuditSortKey(key);
+      setAuditSortDir('asc');
+    }
+  };
+
   const monitoredProfiles = useMemo(() => {
     return countableProfiles.filter((p) => {
-      if (monitoringFilter === 'INCOMPLETE') return p.completionPercent < 80;
+      if (monitoringFilter === 'INCOMPLETE') return p.completionPercent < 100;
       if (monitoringFilter === 'NO_PHOTO') return !p.hasPhoto;
-      if (monitoringFilter === 'COMPLETE') return p.completionPercent >= 80;
+      if (monitoringFilter === 'COMPLETE') return p.completionPercent >= 100;
       return true;
     });
   }, [countableProfiles, monitoringFilter]);
@@ -852,15 +876,83 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-slate-500">
-                        <th className="py-2.5 pr-3 font-semibold">Nama & Emel</th>
-                        <th className="py-2.5 px-3 font-semibold">ID Staf</th>
-                        <th className="py-2.5 px-3 font-semibold">Peranan</th>
-                        <th className="py-2.5 px-3 font-semibold">Status</th>
+                        <th className="py-2.5 pr-3 font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => toggleUserSort('name')}
+                            className="inline-flex items-center gap-1 hover:text-[#0B1F3B] transition-colors"
+                          >
+                            <span>Nama &amp; Emel</span>
+                            {userSortKey === 'name' ? (
+                              userSortDir === 'asc' ? (
+                                <ChevronUp className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                            )}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => toggleUserSort('staffId')}
+                            className="inline-flex items-center gap-1 hover:text-[#0B1F3B] transition-colors"
+                          >
+                            <span>ID Staf</span>
+                            {userSortKey === 'staffId' ? (
+                              userSortDir === 'asc' ? (
+                                <ChevronUp className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                            )}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => toggleUserSort('role')}
+                            className="inline-flex items-center gap-1 hover:text-[#0B1F3B] transition-colors"
+                          >
+                            <span>Peranan</span>
+                            {userSortKey === 'role' ? (
+                              userSortDir === 'asc' ? (
+                                <ChevronUp className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                            )}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => toggleUserSort('status')}
+                            className="inline-flex items-center gap-1 hover:text-[#0B1F3B] transition-colors"
+                          >
+                            <span>Status</span>
+                            {userSortKey === 'status' ? (
+                              userSortDir === 'asc' ? (
+                                <ChevronUp className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                            )}
+                          </button>
+                        </th>
                         <th className="py-2.5 pl-3 font-semibold text-right">Tindakan</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredUsers.map((u) => (
+                      {sortedFilteredUsers.map((u) => (
                         <tr key={u.uid} className="hover:bg-slate-50">
                           <td className="py-3 pr-3">
                             <p className="font-semibold text-[#0B1F3B]">{u.displayName}</p>
@@ -1547,468 +1639,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
           )}
 
-          {/* 9. EXPERTISE, COMPETENCY & DROPLIST CATALOGS */}
-          {section === 'categories' && (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-6">
-              <div>
-                <h3 className="text-base font-bold text-[#0B1F3B]">
-                  Katalog Piawai Dropdown &amp; Kompetensi Digital / AI
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Senarai ini mengawal pilihan dropdown dalam Borang Profil (Tab D Institusi, Tab E Kepakaran, Tab F Kemahiran Aplikasi &amp; Pengetahuan, Tab H Tahun Penerbitan) dan Kompetensi IAB. Hanya Admin dibenarkan mengubah senarai ini.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Expertise Categories */}
-                <div className="space-y-3">
-                  <h4 className="text-sm font-bold text-[#0B1F3B]">Bidang Kepakaran Utama ({expCategories.length})</h4>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newExpCat}
-                      onChange={(e) => setNewExpCat(e.target.value)}
-                      placeholder="Tambah bidang kepakaran..."
-                      className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = newExpCat.trim();
-                        if (!val || expCategories.includes(val)) return;
-                        setExpCategories([...expCategories, val]);
-                        setNewExpCat('');
-                      }}
-                      className="px-3 py-2 text-xs font-semibold text-white bg-[#0B1F3B] rounded-lg"
-                    >
-                      Tambah
-                    </button>
-                  </div>
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                    {expCategories.map((cat) => (
-                      <div
-                        key={cat}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
-                      >
-                        <span>{cat}</span>
-                        <button
-                          type="button"
-                          onClick={() => setExpCategories(expCategories.filter((x) => x !== cat))}
-                          className="text-slate-400 hover:text-red-700"
-                          aria-label={`Padam ${cat}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Kemahiran Aplikasi Droplist */}
-                <div className="space-y-3">
-                  <h4 className="text-sm font-bold text-[#0B1F3B]">
-                    Kemahiran Aplikasi ({appSkillCategories.length})
-                  </h4>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newAppSkillCat}
-                      onChange={(e) => setNewAppSkillCat(e.target.value)}
-                      placeholder="cth: Canva AI, NotebookLM..."
-                      className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = newAppSkillCat.trim();
-                        if (!val || appSkillCategories.includes(val)) return;
-                        setAppSkillCategories([...appSkillCategories, val]);
-                        setNewAppSkillCat('');
-                      }}
-                      className="px-3 py-2 text-xs font-semibold text-white bg-[#0B1F3B] rounded-lg"
-                    >
-                      Tambah
-                    </button>
-                  </div>
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                    {appSkillCategories.map((cat, idx) => (
-                      <div
-                        key={`${cat}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
-                      >
-                        {editingAppIdx === idx ? (
-                          <div className="flex-1 flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={editingAppVal}
-                              onChange={(e) => setEditingAppVal(e.target.value)}
-                              className="flex-1 px-2 py-1 text-xs bg-white border border-slate-300 rounded"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const v = editingAppVal.trim();
-                                if (!v) return;
-                                setAppSkillCategories(appSkillCategories.map((x, i) => (i === idx ? v : x)));
-                                setEditingAppIdx(null);
-                              }}
-                              className="text-emerald-700 hover:text-emerald-900"
-                              aria-label="Simpan"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <span>{cat}</span>
-                        )}
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingAppIdx(idx);
-                              setEditingAppVal(cat);
-                            }}
-                            className="text-slate-400 hover:text-[#0B1F3B]"
-                            aria-label={`Edit ${cat}`}
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAppSkillCategories(appSkillCategories.filter((_, i) => i !== idx))}
-                            className="text-slate-400 hover:text-red-700"
-                            aria-label={`Padam ${cat}`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Kemahiran Pengetahuan Droplist */}
-                <div className="space-y-3">
-                  <h4 className="text-sm font-bold text-[#0B1F3B]">
-                    Kemahiran Pengetahuan ({knowSkillCategories.length})
-                  </h4>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newKnowSkillCat}
-                      onChange={(e) => setNewKnowSkillCat(e.target.value)}
-                      placeholder="cth: Digital Leadership..."
-                      className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = newKnowSkillCat.trim();
-                        if (!val || knowSkillCategories.includes(val)) return;
-                        setKnowSkillCategories([...knowSkillCategories, val]);
-                        setNewKnowSkillCat('');
-                      }}
-                      className="px-3 py-2 text-xs font-semibold text-white bg-[#0B1F3B] rounded-lg"
-                    >
-                      Tambah
-                    </button>
-                  </div>
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                    {knowSkillCategories.map((cat, idx) => (
-                      <div
-                        key={`${cat}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
-                      >
-                        {editingKnowIdx === idx ? (
-                          <div className="flex-1 flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={editingKnowVal}
-                              onChange={(e) => setEditingKnowVal(e.target.value)}
-                              className="flex-1 px-2 py-1 text-xs bg-white border border-slate-300 rounded"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const v = editingKnowVal.trim();
-                                if (!v) return;
-                                setKnowSkillCategories(knowSkillCategories.map((x, i) => (i === idx ? v : x)));
-                                setEditingKnowIdx(null);
-                              }}
-                              className="text-emerald-700 hover:text-emerald-900"
-                              aria-label="Simpan"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <span>{cat}</span>
-                        )}
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingKnowIdx(idx);
-                              setEditingKnowVal(cat);
-                            }}
-                            className="text-slate-400 hover:text-[#0B1F3B]"
-                            aria-label={`Edit ${cat}`}
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setKnowSkillCategories(knowSkillCategories.filter((_, i) => i !== idx))}
-                            className="text-slate-400 hover:text-red-700"
-                            aria-label={`Padam ${cat}`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-4 border-t border-slate-200">
-                {/* Senarai Institusi (Tab D) */}
-                <div className="space-y-3">
-                  <h4 className="text-sm font-bold text-[#0B1F3B]">
-                    Senarai Institusi Tab D ({institutionCategories.length})
-                  </h4>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newInstitutionCat}
-                      onChange={(e) => setNewInstitutionCat(e.target.value)}
-                      placeholder="cth: UMP / UTAR..."
-                      className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = newInstitutionCat.trim();
-                        if (!val || institutionCategories.includes(val)) return;
-                        setInstitutionCategories([...institutionCategories, val]);
-                        setNewInstitutionCat('');
-                      }}
-                      className="px-3 py-2 text-xs font-semibold text-white bg-[#0B1F3B] rounded-lg"
-                    >
-                      Tambah
-                    </button>
-                  </div>
-                  <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-                    {institutionCategories.map((inst, idx) => (
-                      <div
-                        key={`${inst}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
-                      >
-                        {editingInstIdx === idx ? (
-                          <div className="flex-1 flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={editingInstVal}
-                              onChange={(e) => setEditingInstVal(e.target.value)}
-                              className="flex-1 px-2 py-1 text-xs bg-white border border-slate-300 rounded"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const v = editingInstVal.trim();
-                                if (!v) return;
-                                setInstitutionCategories(
-                                  institutionCategories.map((x, i) => (i === idx ? v : x))
-                                );
-                                setEditingInstIdx(null);
-                              }}
-                              className="text-emerald-700 hover:text-emerald-900"
-                              aria-label="Simpan"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <span>{inst}</span>
-                        )}
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingInstIdx(idx);
-                              setEditingInstVal(inst);
-                            }}
-                            className="text-slate-400 hover:text-[#0B1F3B]"
-                            aria-label={`Edit ${inst}`}
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setInstitutionCategories(institutionCategories.filter((_, i) => i !== idx))
-                            }
-                            className="text-slate-400 hover:text-red-700"
-                            aria-label={`Padam ${inst}`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Senarai Tahun Penerbitan (Tab H) */}
-                <div className="space-y-3">
-                  <h4 className="text-sm font-bold text-[#0B1F3B]">
-                    Senarai Tahun Tab H ({publicationYears.length})
-                  </h4>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newPubYear}
-                      onChange={(e) => setNewPubYear(e.target.value)}
-                      placeholder="cth: 2031..."
-                      className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono-tabular"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = newPubYear.trim();
-                        if (!val || publicationYears.includes(val)) return;
-                        setPublicationYears([...publicationYears, val]);
-                        setNewPubYear('');
-                      }}
-                      className="px-3 py-2 text-xs font-semibold text-white bg-[#0B1F3B] rounded-lg"
-                    >
-                      Tambah
-                    </button>
-                  </div>
-                  <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-                    {publicationYears.map((yr, idx) => (
-                      <div
-                        key={`${yr}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono-tabular"
-                      >
-                        <span>{yr}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPublicationYears(publicationYears.filter((_, i) => i !== idx))
-                          }
-                          className="text-slate-400 hover:text-red-700"
-                          aria-label={`Padam ${yr}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Senarai Modul IAB (Kompetensi IAB) */}
-                <div className="space-y-3">
-                  <h4 className="text-sm font-bold text-[#0B1F3B]">
-                    Senarai Modul IAB ({iabModules.length})
-                  </h4>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newIabModule}
-                      onChange={(e) => setNewIabModule(e.target.value)}
-                      placeholder="cth: Modul AI / NPQEL..."
-                      className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = newIabModule.trim();
-                        if (!val || iabModules.includes(val)) return;
-                        setIabModules([...iabModules, val]);
-                        setNewIabModule('');
-                      }}
-                      className="px-3 py-2 text-xs font-semibold text-white bg-[#0B1F3B] rounded-lg"
-                    >
-                      Tambah
-                    </button>
-                  </div>
-                  <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-                    {iabModules.map((mod, idx) => (
-                      <div
-                        key={`${mod}-${idx}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
-                      >
-                        {editingIabModIdx === idx ? (
-                          <div className="flex-1 flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={editingIabModVal}
-                              onChange={(e) => setEditingIabModVal(e.target.value)}
-                              className="flex-1 px-2 py-1 text-xs bg-white border border-slate-300 rounded"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const v = editingIabModVal.trim();
-                                if (!v) return;
-                                setIabModules(iabModules.map((x, i) => (i === idx ? v : x)));
-                                setEditingIabModIdx(null);
-                              }}
-                              className="text-emerald-700 hover:text-emerald-900"
-                              aria-label="Simpan"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <span>{mod}</span>
-                        )}
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingIabModIdx(idx);
-                              setEditingIabModVal(mod);
-                            }}
-                            className="text-slate-400 hover:text-[#0B1F3B]"
-                            aria-label={`Edit ${mod}`}
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setIabModules(iabModules.filter((_, i) => i !== idx))}
-                            className="text-slate-400 hover:text-red-700"
-                            aria-label={`Padam ${mod}`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleSaveCategoriesAndSettings}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                >
-                  <Save className="w-4 h-4" />
-                  Simpan Katalog Kategori
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* 10. SYSTEM SETTINGS */}
+          {/* 9. SYSTEM SETTINGS */}
           {section === 'settings' && (
             <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
               <div>
-                <h3 className="text-base font-bold text-[#0B1F3B]">Tetapan Sistem & Had Muat Naik</h3>
+                <h3 className="text-base font-bold text-[#0B1F3B]">Tetapan Sistem &amp; Had Muat Naik</h3>
                 <p className="text-xs text-slate-500">
                   Konfigurasi nama rasmi platform dan polisi saiz fail maksimum.
                 </p>
@@ -2062,7 +1697,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={handleSaveCategoriesAndSettings}
+                  onClick={handleSaveSystemSettings}
                   className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
                 >
                   <Save className="w-4 h-4" />
@@ -2072,7 +1707,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
           )}
 
-          {/* 11. AUDIT LOGS */}
+          {/* 10. AUDIT LOGS */}
           {section === 'audit' && (
             <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2086,7 +1721,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => exportAuditLogsToExcel(filteredAuditLogs)}
+                  onClick={() => exportAuditLogsToExcel(sortedFilteredAuditLogs)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-lg shrink-0"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -2094,7 +1729,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </button>
               </div>
 
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <input
                   type="text"
                   value={auditSearch}
@@ -2111,21 +1746,143 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <option value="success">Berjaya</option>
                   <option value="failure">Gagal</option>
                 </select>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="audit-limit-select" className="text-xs font-semibold text-slate-600">
+                    Paparan:
+                  </label>
+                  <select
+                    id="audit-limit-select"
+                    value={auditDisplayLimit}
+                    onChange={(e) =>
+                      setAuditDisplayLimit(e.target.value as '10' | '20' | '30' | '50' | '100' | 'ALL')
+                    }
+                    className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-mono-tabular"
+                  >
+                    <option value="10">10</option>
+                    <option value="20">20</option>
+                    <option value="30">30</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                    <option value="ALL">Semua</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>
+                  Memaparkan <strong className="text-[#0B1F3B] font-mono-tabular">{displayedAuditLogs.length}</strong>{' '}
+                  daripada <strong className="text-[#0B1F3B] font-mono-tabular">{sortedFilteredAuditLogs.length}</strong>{' '}
+                  rekod
+                </span>
+                {auditSortKey && (
+                  <button
+                    type="button"
+                    onClick={() => setAuditSortKey(null)}
+                    className="text-[#0B1F3B] hover:underline font-medium"
+                  >
+                    Set semula susunan (terkini di atas)
+                  </button>
+                )}
               </div>
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-500">
-                      <th className="py-2.5 pr-3 font-semibold">Aktiviti</th>
-                      <th className="py-2.5 px-3 font-semibold">Pelaku</th>
-                      <th className="py-2.5 px-3 font-semibold">Sasaran</th>
-                      <th className="py-2.5 px-3 font-semibold">Status</th>
-                      <th className="py-2.5 pl-3 font-semibold">Butiran</th>
+                      <th className="py-2.5 pr-3 font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => toggleAuditSort('actionType')}
+                          className="inline-flex items-center gap-1 hover:text-[#0B1F3B] transition-colors"
+                        >
+                          <span>Aktiviti</span>
+                          {auditSortKey === 'actionType' ? (
+                            auditSortDir === 'asc' ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                          )}
+                        </button>
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => toggleAuditSort('actorEmail')}
+                          className="inline-flex items-center gap-1 hover:text-[#0B1F3B] transition-colors"
+                        >
+                          <span>Pelaku</span>
+                          {auditSortKey === 'actorEmail' ? (
+                            auditSortDir === 'asc' ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                          )}
+                        </button>
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => toggleAuditSort('target')}
+                          className="inline-flex items-center gap-1 hover:text-[#0B1F3B] transition-colors"
+                        >
+                          <span>Sasaran</span>
+                          {auditSortKey === 'target' ? (
+                            auditSortDir === 'asc' ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                          )}
+                        </button>
+                      </th>
+                      <th className="py-2.5 px-3 font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => toggleAuditSort('outcome')}
+                          className="inline-flex items-center gap-1 hover:text-[#0B1F3B] transition-colors"
+                        >
+                          <span>Status</span>
+                          {auditSortKey === 'outcome' ? (
+                            auditSortDir === 'asc' ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                          )}
+                        </button>
+                      </th>
+                      <th className="py-2.5 pl-3 font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => toggleAuditSort('details')}
+                          className="inline-flex items-center gap-1 hover:text-[#0B1F3B] transition-colors"
+                        >
+                          <span>Butiran</span>
+                          {auditSortKey === 'details' ? (
+                            auditSortDir === 'asc' ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-[#0B1F3B]" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="w-3 h-3 text-slate-400" />
+                          )}
+                        </button>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredAuditLogs.map((l) => (
+                    {displayedAuditLogs.map((l) => (
                       <tr key={l.id}>
                         <td className="py-2.5 pr-3 font-mono-tabular font-semibold text-[#0B1F3B]">
                           {l.actionType}
@@ -2263,7 +2020,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
           )}
 
-          {/* 14. PROFILE COMPLETION MONITORING */}
+          {/* 13. PROFILE COMPLETION MONITORING */}
           {section === 'monitoring' && (
             <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2272,7 +2029,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     Pemantauan Kelengkapan Profil Pegawai ({monitoredProfiles.length})
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Kenal pasti pegawai yang belum melengkapkan Seksyen A–J atau belum memuat naik gambar profil.
+                    Kelengkapan 100% memerlukan pengisian lengkap bagi Profil Pegawai, Kelulusan Akademik, Pengalaman Mengajar (dikecualikan untuk L4 &amp; L5), dan Pencapaian.
                   </p>
                 </div>
                 <select
@@ -2281,9 +2038,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                 >
                   <option value="ALL">Semua Pegawai</option>
-                  <option value="INCOMPLETE">Belum Lengkap (&lt; 80%)</option>
+                  <option value="INCOMPLETE">Belum Lengkap (&lt; 100%)</option>
                   <option value="NO_PHOTO">Tiada Gambar Profil</option>
-                  <option value="COMPLETE">Lengkap (&ge; 80%)</option>
+                  <option value="COMPLETE">Lengkap (100%)</option>
                 </select>
               </div>
 
@@ -2312,7 +2069,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         <td className="py-3 px-3 text-right">
                           <span
                             className={`font-mono-tabular font-bold ${
-                              p.completionPercent >= 80
+                              p.completionPercent >= 100
                                 ? 'text-emerald-700'
                                 : p.completionPercent >= 50
                                 ? 'text-amber-700'

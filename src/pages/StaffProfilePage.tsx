@@ -5,7 +5,9 @@ import {
   Eye,
   Link2,
   Save,
+  Settings,
 } from 'lucide-react';
+import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { CertificateManager } from '../components/CertificateManager';
 import { DriveImage } from '../components/DriveImage';
 import { PhotoEditorModal } from '../components/PhotoEditorModal';
@@ -13,8 +15,9 @@ import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import {
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
+  DEFAULT_SERVICE_SCHEMES,
+  DEFAULT_SERVICE_STATUSES,
   SERVICE_GRADES_HAKIKI,
-  SERVICE_GRADES_KUP,
   SERVICE_POSITIONS,
   computeProfileCompletion,
   computeYearsOfService,
@@ -26,6 +29,7 @@ import {
   getStaffProfileBundle,
   getSystemSettings,
   saveFullStaffProfile,
+  saveSystemSettings,
 } from '../services/firestoreService';
 import type {
   Certificate,
@@ -37,15 +41,18 @@ import type {
   ProfilePhoto,
   Publication,
   Qualification,
+  StaffAchievementsRecord,
   StaffPrivatePII,
   StaffProfile,
   SystemSetting,
+  TeachingExperienceRecord,
 } from '../types/iab';
 
 interface StaffProfilePageProps {
   targetStaffId?: string | null;
   organizations: OrganizationCenter[];
   departments: Department[];
+  sysSettings?: SystemSetting | null;
   onClearTarget?: () => void;
   onSystemSettingsUpdated?: () => Promise<void> | void;
 }
@@ -63,6 +70,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   targetStaffId,
   organizations,
   departments,
+  sysSettings: propSysSettings,
   onClearTarget,
   onSystemSettingsUpdated,
 }) => {
@@ -78,14 +86,20 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   const [mode, setMode] = useState<'view' | 'edit' | 'preview'>(isOwnProfile ? 'edit' : 'view');
   const [activeTab, setActiveTab] = useState<ProfileSectionTab>('A_C');
 
-  const [sysSettings, setSysSettings] = useState<SystemSetting | null>(null);
+  const [sysSettings, setSysSettings] = useState<SystemSetting | null>(propSysSettings || null);
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [catalogModalKind, setCatalogModalKind] = useState<
+    null | 'position' | 'grade' | 'scheme' | 'status'
+  >(null);
+  const [savingCatalog, setSavingCatalog] = useState(false);
 
   // Core state
   const [profile, setProfile] = useState<StaffProfile | null>(null);
   const [pii, setPii] = useState<StaffPrivatePII | null>(null);
   const [qualifications, setQualifications] = useState<Qualification[]>([]);
   const [expertise, setExpertise] = useState<ExpertiseRecord | null>(null);
+  const [teachingExperience, setTeachingExperience] = useState<TeachingExperienceRecord | null>(null);
+  const [staffAchievements, setStaffAchievements] = useState<StaffAchievementsRecord | null>(null);
   const [competencyItems, setCompetencyItems] = useState<CompetencyItem[]>([]);
   const [publications, setPublications] = useState<Publication[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
@@ -131,6 +145,49 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   const [projectExp, setProjectExp] = useState('');
   const [professionalExp, setProfessionalExp] = useState('');
 
+  useEffect(() => {
+    if (propSysSettings) {
+      setSysSettings(propSysSettings);
+    }
+  }, [propSysSettings]);
+
+  const positionOptions = useMemo(
+    () =>
+      sysSettings?.positionCategories?.length
+        ? sysSettings.positionCategories
+        : SERVICE_POSITIONS,
+    [sysSettings?.positionCategories]
+  );
+
+  const gradeHakikiOptions = useMemo(
+    () =>
+      sysSettings?.gradeCategories?.length
+        ? sysSettings.gradeCategories
+        : SERVICE_GRADES_HAKIKI,
+    [sysSettings?.gradeCategories]
+  );
+
+  const gradeKupOptions = useMemo(
+    () => Array.from(new Set([...gradeHakikiOptions, 'TIDAK BERKENAAN'])),
+    [gradeHakikiOptions]
+  );
+
+  const serviceSchemeOptions = useMemo(
+    () =>
+      sysSettings?.serviceSchemeCategories?.length
+        ? sysSettings.serviceSchemeCategories
+        : DEFAULT_SERVICE_SCHEMES,
+    [sysSettings?.serviceSchemeCategories]
+  );
+
+  const serviceStatusOptions = useMemo(
+    () =>
+      sysSettings?.serviceStatusCategories?.length
+        ? sysSettings.serviceStatusCategories
+        : DEFAULT_SERVICE_STATUSES,
+    [sysSettings?.serviceStatusCategories]
+  );
+
   const applicationSkillOptions = useMemo(
     () =>
       sysSettings?.applicationSkillCategories?.length
@@ -154,11 +211,13 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
         getStaffProfileBundle(effectiveStaffId, userAccount),
         getSystemSettings().catch(() => null),
       ]);
-      setSysSettings(settings);
+      if (settings) setSysSettings(settings);
       setProfile(bundle.profile);
       setPii(bundle.pii);
       setQualifications(bundle.qualifications);
       setExpertise(bundle.expertise);
+      setTeachingExperience(bundle.teachingExperience);
+      setStaffAchievements(bundle.staffAchievements);
       setCompetencyItems(bundle.competencies?.items || []);
       setPublications(bundle.publications);
       setCertificates(bundle.certificates);
@@ -233,6 +292,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   const resolvedHeadOfCenter = selectedCenter?.headName?.trim() || 'TIADA MAKLUMAT';
   const resolvedHeadOfDepartment = selectedDept?.headName?.trim() || 'TIADA MAKLUMAT';
 
+  const resolvedRoleForCompletion =
+    profile?.role || (isOwnProfile ? userAccount?.role : undefined);
+
   const liveCompletion = useMemo(() => {
     return computeProfileCompletion({
       profile: {
@@ -247,8 +309,10 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
         primaryExpertise,
         digitalCompetencies: competencyItems.map((i) => i.categoryName),
         hasPhoto: Boolean(photo || profile?.hasPhoto),
+        role: profile?.role,
       },
       pii: { phone },
+      role: resolvedRoleForCompletion,
       qualificationsCount: qualifications.length,
       expertise: {
         primaryExpertise,
@@ -260,6 +324,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
         projectExp,
         professionalExp,
       },
+      teachingExperience,
+      staffAchievements,
       competencies: { items: competencyItems },
       publicationsCount: publications.length,
       certificatesCount: certificates.length,
@@ -275,6 +341,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
     departmentId,
     profile?.highestQualification,
     profile?.hasPhoto,
+    profile?.role,
+    resolvedRoleForCompletion,
     primaryExpertise,
     competencyItems,
     photo,
@@ -286,6 +354,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
     coachExp,
     projectExp,
     professionalExp,
+    teachingExperience,
+    staffAchievements,
     publications.length,
     certificates.length,
   ]);
@@ -397,6 +467,99 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       setSaving(false);
     }
   };
+
+  const handleSaveCatalogModal = async (updatedByKey: Record<string, string[]>) => {
+    if (!userAccount?.isAdmin || !catalogModalKind) return;
+    setSavingCatalog(true);
+    try {
+      if (catalogModalKind === 'position') {
+        await saveSystemSettings({ positionCategories: updatedByKey.position || [] });
+      } else if (catalogModalKind === 'grade') {
+        await saveSystemSettings({ gradeCategories: updatedByKey.grade || [] });
+      } else if (catalogModalKind === 'scheme') {
+        await saveSystemSettings({ serviceSchemeCategories: updatedByKey.scheme || [] });
+      } else if (catalogModalKind === 'status') {
+        await saveSystemSettings({ serviceStatusCategories: updatedByKey.status || [] });
+      }
+      const latest = await getSystemSettings().catch(() => null);
+      if (latest) setSysSettings(latest);
+      await onSystemSettingsUpdated?.();
+      showToast('success', 'Senarai pilihan berjaya dikemas kini.');
+      setCatalogModalKind(null);
+    } catch (err: any) {
+      showToast('error', err?.message || 'Gagal menyimpan senarai pilihan.');
+    } finally {
+      setSavingCatalog(false);
+    }
+  };
+
+  const catalogModalConfig = useMemo((): {
+    title: string;
+    description: string;
+    tabs: CatalogTabConfig[];
+  } => {
+    if (catalogModalKind === 'position') {
+      return {
+        title: 'Urus Senarai Jawatan (Admin)',
+        description: 'Tambah, sunting atau padam pilihan Jawatan bagi Maklumat Perkhidmatan.',
+        tabs: [
+          {
+            key: 'position',
+            label: 'Senarai Jawatan',
+            placeholder: 'Contoh: Pensyarah Cemerlang',
+            items: positionOptions,
+          },
+        ],
+      };
+    }
+    if (catalogModalKind === 'grade') {
+      return {
+        title: 'Urus Senarai Gred (Admin)',
+        description:
+          'Senarai gred digunakan untuk Gred Hakiki & Gred KUP (TIDAK BERKENAAN ditambah automatik untuk Gred KUP).',
+        tabs: [
+          {
+            key: 'grade',
+            label: 'Senarai Gred',
+            placeholder: 'Contoh: DG15 / F14',
+            items: gradeHakikiOptions,
+          },
+        ],
+      };
+    }
+    if (catalogModalKind === 'scheme') {
+      return {
+        title: 'Urus Senarai Skim Perkhidmatan (Admin)',
+        description: 'Tambah, sunting atau padam pilihan Skim Perkhidmatan.',
+        tabs: [
+          {
+            key: 'scheme',
+            label: 'Skim Perkhidmatan',
+            placeholder: 'Contoh: Pegawai Perkhidmatan Pendidikan',
+            items: serviceSchemeOptions,
+          },
+        ],
+      };
+    }
+    return {
+      title: 'Urus Senarai Status Perkhidmatan (Admin)',
+      description: 'Tambah, sunting atau padam pilihan Status Perkhidmatan.',
+      tabs: [
+        {
+          key: 'status',
+          label: 'Status Perkhidmatan',
+          placeholder: 'Contoh: Sementara / Sambilan',
+          items: serviceStatusOptions,
+        },
+      ],
+    };
+  }, [
+    catalogModalKind,
+    positionOptions,
+    gradeHakikiOptions,
+    serviceSchemeOptions,
+    serviceStatusOptions,
+  ]);
 
   const getEffectiveSkillType = (item: CompetencyItem): CompetencySkillType => {
     if (item.skillType === 'aplikasi' || item.skillType === 'pengetahuan') return item.skillType;
@@ -786,7 +949,18 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                   <h3 className="text-base font-bold text-[#0B1F3B] mb-4">B. Maklumat Perkhidmatan</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Jawatan</label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">Jawatan</label>
+                        {userAccount?.isAdmin && canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setCatalogModalKind('position')}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                          >
+                            <Settings className="w-3 h-3" /> Edit (Admin)
+                          </button>
+                        )}
+                      </div>
                       <select
                         disabled={!canEdit || mode !== 'edit'}
                         value={position}
@@ -794,10 +968,10 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
                       >
                         <option value="">-- Pilih Jawatan --</option>
-                        {position && !SERVICE_POSITIONS.includes(position) && (
+                        {position && !positionOptions.includes(position) && (
                           <option value={position}>{position}</option>
                         )}
-                        {SERVICE_POSITIONS.map((pos) => (
+                        {positionOptions.map((pos) => (
                           <option key={pos} value={pos}>
                             {pos}
                           </option>
@@ -805,7 +979,18 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Gred Hakiki</label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">Gred Hakiki</label>
+                        {userAccount?.isAdmin && canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setCatalogModalKind('grade')}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                          >
+                            <Settings className="w-3 h-3" /> Edit (Admin)
+                          </button>
+                        )}
+                      </div>
                       <select
                         disabled={!canEdit || mode !== 'edit'}
                         value={grade}
@@ -813,10 +998,10 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
                       >
                         <option value="">-- Pilih Gred Hakiki --</option>
-                        {grade && !SERVICE_GRADES_HAKIKI.includes(grade) && (
+                        {grade && !gradeHakikiOptions.includes(grade) && (
                           <option value={grade}>{grade}</option>
                         )}
-                        {SERVICE_GRADES_HAKIKI.map((g) => (
+                        {gradeHakikiOptions.map((g) => (
                           <option key={g} value={g}>
                             {g}
                           </option>
@@ -824,17 +1009,28 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Gred KUP</label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">Gred KUP</label>
+                        {userAccount?.isAdmin && canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setCatalogModalKind('grade')}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                          >
+                            <Settings className="w-3 h-3" /> Edit (Admin)
+                          </button>
+                        )}
+                      </div>
                       <select
                         disabled={!canEdit || mode !== 'edit'}
                         value={kupGrade}
                         onChange={(e) => setKupGrade(e.target.value)}
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
                       >
-                        {kupGrade && !SERVICE_GRADES_KUP.includes(kupGrade) && (
+                        {kupGrade && !gradeKupOptions.includes(kupGrade) && (
                           <option value={kupGrade}>{kupGrade}</option>
                         )}
-                        {SERVICE_GRADES_KUP.map((g) => (
+                        {gradeKupOptions.map((g) => (
                           <option key={g} value={g}>
                             {g}
                           </option>
@@ -842,14 +1038,34 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Skim Perkhidmatan</label>
-                      <input
-                        type="text"
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">Skim Perkhidmatan</label>
+                        {userAccount?.isAdmin && canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setCatalogModalKind('scheme')}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                          >
+                            <Settings className="w-3 h-3" /> Edit (Admin)
+                          </button>
+                        )}
+                      </div>
+                      <select
                         disabled={!canEdit || mode !== 'edit'}
                         value={scheme}
                         onChange={(e) => setScheme(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg disabled:bg-slate-50"
-                      />
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
+                      >
+                        <option value="">-- Pilih Skim Perkhidmatan --</option>
+                        {scheme && !serviceSchemeOptions.includes(scheme) && (
+                          <option value={scheme}>{scheme}</option>
+                        )}
+                        {serviceSchemeOptions.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">Tarikh Lantikan</label>
@@ -866,17 +1082,33 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Status Perkhidmatan</label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700">Status Perkhidmatan</label>
+                        {userAccount?.isAdmin && canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setCatalogModalKind('status')}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                          >
+                            <Settings className="w-3 h-3" /> Edit (Admin)
+                          </button>
+                        )}
+                      </div>
                       <select
                         disabled={!canEdit || mode !== 'edit'}
                         value={serviceStatus}
                         onChange={(e) => setServiceStatus(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg disabled:bg-slate-50"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
                       >
-                        <option value="Tetap">Tetap</option>
-                        <option value="Kontrak">Kontrak</option>
-                        <option value="Pinjaman">Pinjaman / Kader</option>
-                        <option value="Cuti Belajar">Cuti Belajar</option>
+                        <option value="">-- Pilih Status Perkhidmatan --</option>
+                        {serviceStatus && !serviceStatusOptions.includes(serviceStatus) && (
+                          <option value={serviceStatus}>{serviceStatus}</option>
+                        )}
+                        {serviceStatusOptions.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div>
@@ -1063,6 +1295,18 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
         onClose={() => setPhotoModalOpen(false)}
         onSaved={loadBundle}
       />
+
+      {userAccount?.isAdmin && (
+        <AdminCatalogModal
+          open={Boolean(catalogModalKind)}
+          title={catalogModalConfig.title}
+          description={catalogModalConfig.description}
+          tabs={catalogModalConfig.tabs}
+          saving={savingCatalog}
+          onClose={() => setCatalogModalKind(null)}
+          onSave={handleSaveCatalogModal}
+        />
+      )}
     </div>
   );
 };

@@ -129,22 +129,33 @@ export async function getSystemSettings(): Promise<SystemSetting | null> {
 }
 
 export async function saveSystemSettings(data: {
-  systemName: string;
-  institutionName: string;
-  expertiseCategories: string[];
-  competencyCategories: string[];
+  systemName?: string;
+  institutionName?: string;
+  expertiseCategories?: string[];
+  competencyCategories?: string[];
   applicationSkillCategories?: string[];
   knowledgeSkillCategories?: string[];
   institutionCategories?: string[];
   publicationYears?: string[];
   iabModules?: string[];
+  positionCategories?: string[];
+  gradeCategories?: string[];
+  serviceSchemeCategories?: string[];
+  serviceStatusCategories?: string[];
+  iabTeachingTypeCategories?: string[];
+  schoolSubjectCategories?: string[];
+  externalTeachingTypeCategories?: string[];
+  apcAwardCategories?: string[];
+  innovationTypeCategories?: string[];
+  innovationRoleCategories?: string[];
+  innovationLevelCategories?: string[];
 }): Promise<void> {
   const uid = auth.currentUser?.uid || 'system';
   const path = 'system_settings/main';
   const cleanList = (arr: string[] | undefined, max: number) =>
     Array.from(new Set((arr || []).map((s) => String(s).trim().slice(0, 160)).filter(Boolean))).slice(0, max);
 
-  const safeExp = cleanList(data.expertiseCategories, 60);
+  const safeExp = data.expertiseCategories ? cleanList(data.expertiseCategories, 60) : undefined;
   const safeApp = data.applicationSkillCategories
     ? cleanList(data.applicationSkillCategories, 60)
     : undefined;
@@ -160,35 +171,84 @@ export async function saveSystemSettings(data: {
   const safeIabModules = data.iabModules
     ? cleanList(data.iabModules, 100)
     : undefined;
+  const safePositions = data.positionCategories
+    ? cleanList(data.positionCategories, 60)
+    : undefined;
+  const safeGrades = data.gradeCategories
+    ? cleanList(data.gradeCategories, 60)
+    : undefined;
+  const safeSchemes = data.serviceSchemeCategories
+    ? cleanList(data.serviceSchemeCategories, 60)
+    : undefined;
+  const safeStatuses = data.serviceStatusCategories
+    ? cleanList(data.serviceStatusCategories, 40)
+    : undefined;
+  const safeIabTeachTypes = data.iabTeachingTypeCategories
+    ? cleanList(data.iabTeachingTypeCategories, 60)
+    : undefined;
+  const safeSchoolSubjects = data.schoolSubjectCategories
+    ? cleanList(data.schoolSubjectCategories, 100)
+    : undefined;
+  const safeExtTeachTypes = data.externalTeachingTypeCategories
+    ? cleanList(data.externalTeachingTypeCategories, 60)
+    : undefined;
+  const safeApc = data.apcAwardCategories
+    ? cleanList(data.apcAwardCategories, 40)
+    : undefined;
+  const safeInvTypes = data.innovationTypeCategories
+    ? cleanList(data.innovationTypeCategories, 40)
+    : undefined;
+  const safeInvRoles = data.innovationRoleCategories
+    ? cleanList(data.innovationRoleCategories, 40)
+    : undefined;
+  const safeInvLevels = data.innovationLevelCategories
+    ? cleanList(data.innovationLevelCategories, 40)
+    : undefined;
+
   const mergedComp =
     safeApp || safeKnow
       ? cleanList([...(safeApp || []), ...(safeKnow || [])], 120)
-      : cleanList(data.competencyCategories, 120);
+      : data.competencyCategories
+        ? cleanList(data.competencyCategories, 120)
+        : undefined;
 
   try {
     const existing = await getDoc(doc(db, 'system_settings', 'main'));
     if (existing.exists()) {
       const updatePayload: Record<string, unknown> = {
-        systemName: data.systemName.slice(0, 160),
-        institutionName: data.institutionName.slice(0, 160),
-        expertiseCategories: safeExp,
-        competencyCategories: mergedComp,
         updatedAt: serverTimestamp(),
         updatedBy: uid,
       };
+      if (data.systemName !== undefined) updatePayload.systemName = data.systemName.slice(0, 160);
+      if (data.institutionName !== undefined) updatePayload.institutionName = data.institutionName.slice(0, 160);
+      if (safeExp) updatePayload.expertiseCategories = safeExp;
+      if (mergedComp) updatePayload.competencyCategories = mergedComp;
       if (safeApp) updatePayload.applicationSkillCategories = safeApp;
       if (safeKnow) updatePayload.knowledgeSkillCategories = safeKnow;
       if (safeInst) updatePayload.institutionCategories = safeInst;
       if (safeYears) updatePayload.publicationYears = safeYears;
       if (safeIabModules) updatePayload.iabModules = safeIabModules;
+      if (safePositions) updatePayload.positionCategories = safePositions;
+      if (safeGrades) updatePayload.gradeCategories = safeGrades;
+      if (safeSchemes) updatePayload.serviceSchemeCategories = safeSchemes;
+      if (safeStatuses) updatePayload.serviceStatusCategories = safeStatuses;
+      if (safeIabTeachTypes) updatePayload.iabTeachingTypeCategories = safeIabTeachTypes;
+      if (safeSchoolSubjects) updatePayload.schoolSubjectCategories = safeSchoolSubjects;
+      if (safeExtTeachTypes) updatePayload.externalTeachingTypeCategories = safeExtTeachTypes;
+      if (safeApc) updatePayload.apcAwardCategories = safeApc;
+      if (safeInvTypes) updatePayload.innovationTypeCategories = safeInvTypes;
+      if (safeInvRoles) updatePayload.innovationRoleCategories = safeInvRoles;
+      if (safeInvLevels) updatePayload.innovationLevelCategories = safeInvLevels;
       await updateDoc(doc(db, 'system_settings', 'main'), updatePayload);
     } else {
-      await setDoc(doc(db, 'system_settings', 'main'), {
+      const createPayload: Record<string, unknown> = {
         id: 'main',
-        systemName: data.systemName.slice(0, 160),
-        institutionName: data.institutionName.slice(0, 160),
-        expertiseCategories: safeExp,
-        competencyCategories: mergedComp,
+        systemName: (data.systemName || 'Sistem Pengurusan Modal Insan dan Kepakaran IAB').slice(0, 160),
+        institutionName: (
+          data.institutionName || 'Institut Aminuddin Baki (IAB), Kementerian Pendidikan Malaysia'
+        ).slice(0, 160),
+        expertiseCategories: safeExp || DEFAULT_EXPERTISE_CATEGORIES,
+        competencyCategories: mergedComp || DEFAULT_COMPETENCY_CATEGORIES,
         applicationSkillCategories: safeApp || DEFAULT_APPLICATION_SKILL_CATEGORIES,
         knowledgeSkillCategories: safeKnow || DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
         institutionCategories: safeInst || DEFAULT_INSTITUTION_CATEGORIES,
@@ -199,7 +259,19 @@ export async function saveSystemSettings(data: {
         updatedAt: serverTimestamp(),
         createdBy: uid,
         updatedBy: uid,
-      });
+      };
+      if (safePositions) createPayload.positionCategories = safePositions;
+      if (safeGrades) createPayload.gradeCategories = safeGrades;
+      if (safeSchemes) createPayload.serviceSchemeCategories = safeSchemes;
+      if (safeStatuses) createPayload.serviceStatusCategories = safeStatuses;
+      if (safeIabTeachTypes) createPayload.iabTeachingTypeCategories = safeIabTeachTypes;
+      if (safeSchoolSubjects) createPayload.schoolSubjectCategories = safeSchoolSubjects;
+      if (safeExtTeachTypes) createPayload.externalTeachingTypeCategories = safeExtTeachTypes;
+      if (safeApc) createPayload.apcAwardCategories = safeApc;
+      if (safeInvTypes) createPayload.innovationTypeCategories = safeInvTypes;
+      if (safeInvRoles) createPayload.innovationRoleCategories = safeInvRoles;
+      if (safeInvLevels) createPayload.innovationLevelCategories = safeInvLevels;
+      await setDoc(doc(db, 'system_settings', 'main'), createPayload);
     }
     await logAudit({
       actionType: 'UPDATE_SYSTEM_SETTINGS',
@@ -670,6 +742,85 @@ export async function getStaffProfileBundle(
   }
 }
 
+async function syncProfileCompletionForStaff(
+  staffId: string,
+  overrides?: {
+    qualificationsCount?: number;
+    highestQualification?: string;
+    teachingExperience?: TeachingExperienceRecord | null;
+    staffAchievements?: StaffAchievementsRecord | null;
+  }
+): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid || !staffId) return;
+  try {
+    const profileRef = doc(db, 'staff_profiles', staffId);
+    const profileSnap = await getDoc(profileRef).catch(() => null);
+    if (!profileSnap || !profileSnap.exists()) return;
+    const profile = profileSnap.data() as StaffProfile;
+
+    const [qualSnap, teachSnap, achSnap, expSnap] = await Promise.all([
+      overrides?.qualificationsCount === undefined
+        ? getDocs(query(collection(db, 'qualifications'), where('staffId', '==', staffId))).catch(() => null)
+        : Promise.resolve(null),
+      overrides?.teachingExperience === undefined
+        ? getDoc(doc(db, 'teaching_experiences', staffId)).catch(() => null)
+        : Promise.resolve(null),
+      overrides?.staffAchievements === undefined
+        ? getDoc(doc(db, 'staff_achievements', staffId)).catch(() => null)
+        : Promise.resolve(null),
+      getDoc(doc(db, 'expertise', staffId)).catch(() => null),
+    ]);
+
+    const qualificationsCount =
+      overrides?.qualificationsCount !== undefined
+        ? overrides.qualificationsCount
+        : qualSnap
+          ? qualSnap.docs.filter((d) => (d.data() as Qualification).status === 'active').length
+          : 0;
+    const teachingExperience =
+      overrides?.teachingExperience !== undefined
+        ? overrides.teachingExperience
+        : teachSnap && teachSnap.exists()
+          ? (teachSnap.data() as TeachingExperienceRecord)
+          : null;
+    const staffAchievements =
+      overrides?.staffAchievements !== undefined
+        ? overrides.staffAchievements
+        : achSnap && achSnap.exists()
+          ? (achSnap.data() as StaffAchievementsRecord)
+          : null;
+    const expertise = expSnap && expSnap.exists() ? (expSnap.data() as ExpertiseRecord) : null;
+
+    const profileForCalc: Partial<StaffProfile> =
+      overrides?.highestQualification !== undefined
+        ? { ...profile, highestQualification: overrides.highestQualification }
+        : profile;
+
+    const { completionPercent, missingSections } = computeProfileCompletion({
+      profile: profileForCalc,
+      role: profile.role,
+      qualificationsCount,
+      expertise,
+      teachingExperience,
+      staffAchievements,
+    });
+
+    const updatePayload: Record<string, unknown> = {
+      completionPercent: Math.max(0, Math.min(100, Math.round(Number(completionPercent) || 0))),
+      missingSections: missingSections.map((s) => String(s).trim().slice(0, 160)).filter(Boolean).slice(0, 12),
+      updatedAt: serverTimestamp(),
+      updatedBy: actorUid,
+    };
+    if (overrides?.highestQualification !== undefined) {
+      updatePayload.highestQualification = String(overrides.highestQualification || '').trim().slice(0, 80);
+    }
+    await updateDoc(profileRef, updatePayload).catch(() => {});
+  } catch {
+    // Non-fatal completion sync
+  }
+}
+
 export async function saveFullStaffProfile(params: {
   profile: Omit<StaffProfile, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'>;
   pii: Omit<StaffPrivatePII, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'>;
@@ -684,11 +835,28 @@ export async function saveFullStaffProfile(params: {
     throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula sebelum menyimpan profil.');
   }
   const staffId = params.profile.staffId;
+  const [teachSnap, achSnap, existingUserSnap] = await Promise.all([
+    getDoc(doc(db, 'teaching_experiences', staffId)).catch(() => null),
+    getDoc(doc(db, 'staff_achievements', staffId)).catch(() => null),
+    params.profile.role ? Promise.resolve(null) : getDoc(doc(db, 'users', actorUid)).catch(() => null),
+  ]);
+  const teachingExperience =
+    teachSnap && teachSnap.exists() ? (teachSnap.data() as TeachingExperienceRecord) : null;
+  const staffAchievements =
+    achSnap && achSnap.exists() ? (achSnap.data() as StaffAchievementsRecord) : null;
+  const actorUserRole =
+    existingUserSnap && existingUserSnap.exists()
+      ? (existingUserSnap.data() as Partial<UserAccount>).role
+      : undefined;
+
   const { completionPercent, missingSections } = computeProfileCompletion({
     profile: params.profile,
     pii: params.pii,
+    role: params.profile.role || actorUserRole,
     qualificationsCount: params.qualificationsCount,
     expertise: params.expertise,
+    teachingExperience,
+    staffAchievements,
     competencies: params.competencies,
     publicationsCount: params.publicationsCount,
     certificatesCount: params.certificatesCount,
@@ -1242,27 +1410,16 @@ export async function saveStaffCompetencies(params: {
       });
     }
 
-    // Best-effort sync to staff_profiles summary fields if profile doc exists
+    // Best-effort sync of digitalCompetencies summary field if profile doc exists
     const profileRef = doc(db, 'staff_profiles', staffId);
     const profileSnap = await getDoc(profileRef).catch(() => null);
     if (profileSnap && profileSnap.exists()) {
       const compNames = Array.from(new Set(safeItems.map((i) => i.categoryName))).slice(0, 60);
-      const profileUpdate: Record<string, unknown> = {
+      await updateDoc(profileRef, {
         digitalCompetencies: compNames,
         updatedAt: serverTimestamp(),
         updatedBy: actorUid,
-      };
-      if (params.completion) {
-        profileUpdate.completionPercent = Math.max(
-          0,
-          Math.min(100, Math.round(Number(params.completion.completionPercent) || 0))
-        );
-        profileUpdate.missingSections = (params.completion.missingSections || [])
-          .map((s) => String(s).trim().slice(0, 160))
-          .filter(Boolean)
-          .slice(0, 12);
-      }
-      await updateDoc(profileRef, profileUpdate).catch(() => {});
+      }).catch(() => {});
     }
 
     await logAudit({
@@ -1483,7 +1640,7 @@ export async function addOrUpdateQualification(
       }
       await updateDoc(doc(db, 'qualifications', safeQual.id), updatePayload);
     }
-    // Sync highestQualification on staff_profiles
+    // Sync highestQualification & profile completion on staff_profiles
     const qSnap = await getDocs(
       query(collection(db, 'qualifications'), where('staffId', '==', safeQual.staffId))
     );
@@ -1491,28 +1648,25 @@ export async function addOrUpdateQualification(
       .map((d) => d.data() as Qualification)
       .filter((x) => x.status === 'active');
     const highest = getHighestQualificationFromList(activeQuals);
-    await updateDoc(doc(db, 'staff_profiles', safeQual.staffId), {
+    await syncProfileCompletionForStaff(safeQual.staffId, {
+      qualificationsCount: activeQuals.length,
       highestQualification: highest,
-      updatedAt: serverTimestamp(),
-      updatedBy: uid,
-    }).catch(() => {});
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
 export async function deleteQualification(qualId: string, staffId: string): Promise<void> {
-  const uid = auth.currentUser?.uid || 'system';
   try {
     await deleteDoc(doc(db, 'qualifications', qualId));
     const qSnap = await getDocs(query(collection(db, 'qualifications'), where('staffId', '==', staffId)));
     const activeQuals = qSnap.docs.map((d) => d.data() as Qualification).filter((x) => x.status === 'active');
     const highest = getHighestQualificationFromList(activeQuals);
-    await updateDoc(doc(db, 'staff_profiles', staffId), {
+    await syncProfileCompletionForStaff(staffId, {
+      qualificationsCount: activeQuals.length,
       highestQualification: highest,
-      updatedAt: serverTimestamp(),
-      updatedBy: uid,
-    }).catch(() => {});
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `qualifications/${qualId}`);
   }
@@ -2829,16 +2983,7 @@ export async function saveStaffAchievements(params: {
       });
     }
 
-    await logAudit({
-      actionType: 'UPDATE_STAFF_ACHIEVEMENTS',
-      targetType: 'staff_achievements',
-      targetId: staffId,
-      staffId,
-      outcome: 'success',
-      details: `Mengemas kini rekod pencapaian (${safeApc.length} APC, ${safeInnovations.length} inovasi, ${safeResearch.length} penulisan/penyelidikan, ${safeOthers.length} lain-lain).`,
-    });
-
-    return {
+    const savedAch: StaffAchievementsRecord = {
       id: staffId,
       staffId,
       uid: finalUid,
@@ -2852,6 +2997,19 @@ export async function saveStaffAchievements(params: {
       createdBy: actorUid,
       updatedBy: actorUid,
     };
+
+    await syncProfileCompletionForStaff(staffId, { staffAchievements: savedAch });
+
+    await logAudit({
+      actionType: 'UPDATE_STAFF_ACHIEVEMENTS',
+      targetType: 'staff_achievements',
+      targetId: staffId,
+      staffId,
+      outcome: 'success',
+      details: `Mengemas kini rekod pencapaian (${safeApc.length} APC, ${safeInnovations.length} inovasi, ${safeOthers.length} lain-lain).`,
+    });
+
+    return savedAch;
   } catch (err) {
     handleFirestoreError(err, op, path);
   }
@@ -2930,16 +3088,7 @@ export async function saveTeachingExperience(params: {
       await setDoc(ref, writePayloadForDiag);
     }
 
-    await logAudit({
-      actionType: 'UPDATE_TEACHING_EXPERIENCE',
-      targetType: 'teaching_experiences',
-      targetId: staffId,
-      staffId,
-      outcome: 'success',
-      details: `Mengemas kini pengalaman mengajar (${safeIab.length} IAB, ${safeSchool.length} Sekolah, ${safeExternal.length} Luar).`,
-    });
-
-    return {
+    const savedTeach: TeachingExperienceRecord = {
       id: staffId,
       staffId,
       uid: finalUid,
@@ -2952,6 +3101,19 @@ export async function saveTeachingExperience(params: {
       createdBy: actorUid,
       updatedBy: actorUid,
     };
+
+    await syncProfileCompletionForStaff(staffId, { teachingExperience: savedTeach });
+
+    await logAudit({
+      actionType: 'UPDATE_TEACHING_EXPERIENCE',
+      targetType: 'teaching_experiences',
+      targetId: staffId,
+      staffId,
+      outcome: 'success',
+      details: `Mengemas kini pengalaman mengajar (${safeIab.length} IAB, ${safeSchool.length} Sekolah, ${safeExternal.length} Luar).`,
+    });
+
+    return savedTeach;
   } catch (err) {
     const baseMsg = err instanceof Error ? err.message : String(err);
     if (baseMsg.toLowerCase().includes('permission')) {

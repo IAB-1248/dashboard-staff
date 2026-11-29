@@ -717,6 +717,9 @@ service cloud.firestore {
         'id', 'systemName', 'institutionName', 'expertiseCategories', 'competencyCategories',
         'applicationSkillCategories', 'knowledgeSkillCategories',
         'institutionCategories', 'publicationYears', 'iabModules',
+        'positionCategories', 'gradeCategories', 'serviceSchemeCategories', 'serviceStatusCategories',
+        'iabTeachingTypeCategories', 'schoolSubjectCategories', 'externalTeachingTypeCategories',
+        'apcAwardCategories', 'innovationTypeCategories', 'innovationRoleCategories', 'innovationLevelCategories',
         'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
       ])
       && isValidId(data.id)
@@ -729,6 +732,17 @@ service cloud.firestore {
       && (!('institutionCategories' in data) || isValidStringList(data.institutionCategories, 120))
       && (!('publicationYears' in data) || isValidStringList(data.publicationYears, 40))
       && (!('iabModules' in data) || isValidStringList(data.iabModules, 100))
+      && (!('positionCategories' in data) || isValidStringList(data.positionCategories, 60))
+      && (!('gradeCategories' in data) || isValidStringList(data.gradeCategories, 60))
+      && (!('serviceSchemeCategories' in data) || isValidStringList(data.serviceSchemeCategories, 60))
+      && (!('serviceStatusCategories' in data) || isValidStringList(data.serviceStatusCategories, 40))
+      && (!('iabTeachingTypeCategories' in data) || isValidStringList(data.iabTeachingTypeCategories, 60))
+      && (!('schoolSubjectCategories' in data) || isValidStringList(data.schoolSubjectCategories, 100))
+      && (!('externalTeachingTypeCategories' in data) || isValidStringList(data.externalTeachingTypeCategories, 60))
+      && (!('apcAwardCategories' in data) || isValidStringList(data.apcAwardCategories, 40))
+      && (!('innovationTypeCategories' in data) || isValidStringList(data.innovationTypeCategories, 40))
+      && (!('innovationRoleCategories' in data) || isValidStringList(data.innovationRoleCategories, 40))
+      && (!('innovationLevelCategories' in data) || isValidStringList(data.innovationLevelCategories, 40))
       && data.status == 'active'
       && isValidString(data.createdBy, 1, 128)
       && isValidString(data.updatedBy, 1, 128);

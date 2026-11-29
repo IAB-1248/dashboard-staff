@@ -7,8 +7,10 @@ import type {
   PublicationType,
   Qualification,
   QualificationLevel,
+  StaffAchievementsRecord,
   StaffPrivatePII,
   StaffProfile,
+  TeachingExperienceRecord,
   UserRole,
 } from '../types/iab';
 
@@ -309,6 +311,48 @@ export const SERVICE_GRADES_KUP: string[] = [
 
 export const COMMON_GRADES = SERVICE_GRADES_HAKIKI;
 
+export const DEFAULT_SERVICE_SCHEMES: string[] = [
+  'Pegawai Perkhidmatan Pendidikan',
+  'Pegawai Teknologi Maklumat',
+  'Penolong Pegawai Teknologi Maklumat',
+  'Pegawai Tadbir dan Diplomatik',
+  'Pembantu Tadbir (Perkeranian/Operasi)',
+  'Pembantu Khidmat Am',
+  'Juruteknik Komputer',
+  'Lain-lain',
+];
+
+export const DEFAULT_SERVICE_STATUSES: string[] = [
+  'Tetap',
+  'Kontrak',
+  'Pinjaman / Kader',
+  'Cuti Belajar',
+];
+
+export const DEFAULT_SCHOOL_SUBJECTS: string[] = [
+  'Bahasa Melayu',
+  'Bahasa Inggeris',
+  'Matematik',
+  'Sains',
+  'Sejarah',
+  'Geografi',
+  'Pendidikan Islam',
+  'Pendidikan Moral',
+  'Matematik Tambahan',
+  'Fizik',
+  'Kimia',
+  'Biologi',
+  'Prinsip Perakaunan',
+  'Ekonomi',
+  'Perniagaan',
+  'Reka Bentuk dan Teknologi (RBT)',
+  'Asas Sains Komputer',
+  'Sains Komputer',
+  'Pendidikan Jasmani dan Kesihatan',
+  'Pendidikan Seni Visual',
+  'Lain-lain',
+];
+
 export const DEFAULT_INSTITUTION_CATEGORIES: string[] = [
   'UM',
   'UKM',
@@ -452,47 +496,73 @@ export function computeProfileCompletion(params: {
   pii?: Partial<StaffPrivatePII> | null;
   qualificationsCount: number;
   expertise?: Partial<ExpertiseRecord> | null;
+  teachingExperience?: Partial<TeachingExperienceRecord> | null;
+  staffAchievements?: Partial<StaffAchievementsRecord> | null;
   competencies?: Partial<CompetencyRecord> | null;
-  publicationsCount: number;
-  certificatesCount: number;
+  publicationsCount?: number;
+  certificatesCount?: number;
+  role?: UserRole;
 }): { completionPercent: number; missingSections: string[] } {
-  const missing: string[] = [];
-  let score = 0;
+  const effectiveRole = params.role || params.profile.role;
+  const isTeachingExempt = effectiveRole === 'L4' || effectiveRole === 'L5';
 
-  // 1. Semua profil pegawai (40%)
+  // 1. Profil Pegawai
   const hasProfile =
     Boolean(params.profile.fullName?.trim()) &&
     Boolean(params.profile.officialEmail?.trim()) &&
     Boolean(params.profile.position?.trim()) &&
     Boolean(params.profile.centerId?.trim()) &&
     Boolean(params.profile.departmentId?.trim());
-  if (hasProfile) {
-    score += 40;
-  } else {
-    missing.push('1. Semua profil pegawai');
-  }
 
-  // 2. Kelulusan akademik (30%)
+  // 2. Kelulusan Akademik
   const hasAcademic =
     params.qualificationsCount > 0 || Boolean(params.profile.highestQualification?.trim());
-  if (hasAcademic) {
-    score += 30;
-  } else {
-    missing.push('2. Kelulusan akademik');
-  }
 
-  // 3. Pengalaman Mengajar (30%)
+  // 3. Pengalaman Mengajar (dikecualikan bagi L4 dan L5)
+  const te = params.teachingExperience;
   const exp = params.expertise;
   const hasTeaching = Boolean(
-    exp?.teachingExp?.trim() ||
+    (te?.iabTeachingList && te.iabTeachingList.length > 0) ||
+      (te?.schoolTeachingList && te.schoolTeachingList.length > 0) ||
+      (te?.externalTeachingList && te.externalTeachingList.length > 0) ||
+      exp?.teachingExp?.trim() ||
       (exp?.iabTeachingList && exp.iabTeachingList.length > 0) ||
       (exp?.schoolTeachingList && exp.schoolTeachingList.length > 0) ||
       (exp?.externalTeachingList && exp.externalTeachingList.length > 0)
   );
-  if (hasTeaching) {
-    score += 30;
+
+  // 4. Pencapaian (APC, Inovasi, Lain-lain Pencapaian / Pengiktirafan)
+  const ach = params.staffAchievements;
+  const hasAchievements = Boolean(
+    (ach?.apcAwards && ach.apcAwards.length > 0) ||
+      (ach?.innovations && ach.innovations.length > 0) ||
+      (ach?.otherAchievements && ach.otherAchievements.length > 0)
+  );
+
+  const missing: string[] = [];
+  let score = 0;
+
+  if (isTeachingExempt) {
+    if (hasProfile) score += 34;
+    else missing.push('1. Profil Pegawai');
+
+    if (hasAcademic) score += 33;
+    else missing.push('2. Kelulusan Akademik');
+
+    if (hasAchievements) score += 33;
+    else missing.push('4. Pencapaian');
   } else {
-    missing.push('3. Pengalaman Mengajar');
+    if (hasProfile) score += 25;
+    else missing.push('1. Profil Pegawai');
+
+    if (hasAcademic) score += 25;
+    else missing.push('2. Kelulusan Akademik');
+
+    if (hasTeaching) score += 25;
+    else missing.push('3. Pengalaman Mengajar');
+
+    if (hasAchievements) score += 25;
+    else missing.push('4. Pencapaian');
   }
 
   return {

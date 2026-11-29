@@ -3,12 +3,7 @@ import { Edit3, GraduationCap, Loader2, Plus, Save, Settings, Trash2, Users, X, 
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import {
-  DEFAULT_APPLICATION_SKILL_CATEGORIES,
-  DEFAULT_EXPERTISE_CATEGORIES,
-  DEFAULT_IAB_MODULES,
   DEFAULT_INSTITUTION_CATEGORIES,
-  DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
-  DEFAULT_PUBLICATION_YEARS,
   QUALIFICATION_LEVELS,
   sortQualificationsHighestFirst,
 } from '../lib/constants';
@@ -183,32 +178,8 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
     }
     setSavingInstList(true);
     try {
-      const appCats = sysSettings?.applicationSkillCategories?.length
-        ? sysSettings.applicationSkillCategories
-        : DEFAULT_APPLICATION_SKILL_CATEGORIES;
-      const knowCats = sysSettings?.knowledgeSkillCategories?.length
-        ? sysSettings.knowledgeSkillCategories
-        : DEFAULT_KNOWLEDGE_SKILL_CATEGORIES;
-
       await saveSystemSettings({
-        systemName:
-          sysSettings?.systemName || 'Sistem Pengurusan Modal Insan dan Kepakaran IAB',
-        institutionName:
-          sysSettings?.institutionName ||
-          'Institut Aminuddin Baki (IAB), Kementerian Pendidikan Malaysia',
-        expertiseCategories: sysSettings?.expertiseCategories?.length
-          ? sysSettings.expertiseCategories
-          : DEFAULT_EXPERTISE_CATEGORIES,
-        competencyCategories: Array.from(new Set([...appCats, ...knowCats])),
-        applicationSkillCategories: appCats,
-        knowledgeSkillCategories: knowCats,
         institutionCategories: cleaned,
-        publicationYears: sysSettings?.publicationYears?.length
-          ? sysSettings.publicationYears
-          : DEFAULT_PUBLICATION_YEARS,
-        iabModules: sysSettings?.iabModules?.length
-          ? sysSettings.iabModules
-          : DEFAULT_IAB_MODULES,
       });
       const updated = await getSystemSettings().catch(() => null);
       if (updated) setSysSettings(updated);

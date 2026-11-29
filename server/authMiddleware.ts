@@ -343,6 +343,43 @@ export async function verifyDriveFileAccess(
     }
   }
 
+  // Fallback check: check if driveFileId is referenced in caller's or scoped staff records (achievements, qualifications, teaching, functions)
+  if (caller.staffId) {
+    const collectionsToCheck = ['staff_achievements', 'academic_qualifications', 'teaching_experience', 'staff_functions'];
+    for (const col of collectionsToCheck) {
+      const docData = await firestoreGetAsCaller(`${col}/${caller.staffId}`, caller.idToken).catch(() => null);
+      if (docData && JSON.stringify(docData).includes(driveFileId)) {
+        return {
+          allowed: true,
+          recordType: `${col}_document`,
+          ownerUid: String(docData.uid || caller.uid),
+          staffId: caller.staffId,
+        };
+      }
+    }
+  }
+
+  if ((caller.role === 'L1' && caller.centerId) || (caller.role === 'L2' && caller.departmentId)) {
+    const field = caller.role === 'L1' ? 'centerId' : 'departmentId';
+    const val = caller.role === 'L1' ? caller.centerId : caller.departmentId;
+    const profiles = await firestoreQueryByFieldAsCaller('staff_profiles', field, val, caller.idToken, 100);
+    for (const p of profiles) {
+      if (p.staffId) {
+        for (const col of ['staff_achievements', 'academic_qualifications', 'teaching_experience', 'staff_functions']) {
+          const docData = await firestoreGetAsCaller(`${col}/${p.staffId}`, caller.idToken).catch(() => null);
+          if (docData && JSON.stringify(docData).includes(driveFileId)) {
+            return {
+              allowed: true,
+              recordType: `${col}_document`,
+              ownerUid: String(docData.uid || ''),
+              staffId: p.staffId,
+            };
+          }
+        }
+      }
+    }
+  }
+
   // Check display profile photos
   const displayPhoto = await findScopedRecordByDriveFileId(
     'profile_photos',

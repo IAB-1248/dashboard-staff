@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CloudUpload, Download, ExternalLink, FileText } from 'lucide-react';
+import { CloudUpload, Download, FileText } from 'lucide-react';
 import { DriveImage } from '../components/DriveImage';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
@@ -33,12 +33,6 @@ import type {
 interface ProfessionalProfilePdfPageProps {
   profiles: StaffProfile[];
   initialStaffId?: string | null;
-}
-
-function formatSafeUrl(raw: string): string {
-  const t = raw.trim();
-  if (!t) return '';
-  return /^https?:\/\//i.test(t) ? t : `https://${t}`;
 }
 
 export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProps> = ({
@@ -228,11 +222,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   const ach = bundle?.staffAchievements;
   const apcAwards = ach?.apcAwards || [];
   const innovations = ach?.innovations || [];
-  const achResearch = ach?.researchOutputs || [];
   const otherAchievements = ach?.otherAchievements || [];
 
   const totalAchievementsCount =
-    apcAwards.length + innovations.length + achResearch.length + otherAchievements.length;
+    apcAwards.length + innovations.length + otherAchievements.length;
 
   return (
     <div className="space-y-6">
@@ -437,7 +430,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   <p className="text-slate-700">
                     <strong>Pencapaian:</strong>{' '}
                     {totalAchievementsCount > 0
-                      ? `${apcAwards.length} APC · ${innovations.length} Inovasi · ${achResearch.length} Penerbitan/Kajian · ${otherAchievements.length} Lain-lain`
+                      ? `${apcAwards.length} APC · ${innovations.length} Inovasi · ${otherAchievements.length} Lain-lain`
                       : 'Tiada rekod pencapaian'}
                   </p>
                 </div>
@@ -893,41 +886,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                         </div>
                       )}
 
-                      {achResearch.length > 0 && (
-                        <div className="p-4 border border-slate-200 rounded-lg">
-                          <p className="font-bold text-[#0B1F3B] mb-1">
-                            C. Penerbitan & Penyelidikan (Pencapaian)
-                          </p>
-                          <ul className="space-y-1 text-slate-700">
-                            {achResearch.map((r, idx) => (
-                              <li key={r.id}>
-                                {idx + 1}. [{r.outputType}] {r.title} — {r.role} ·{' '}
-                                {r.publisherOrJournal || '-'} ({r.indexing},{' '}
-                                <span className="font-mono-tabular">{r.year}</span>)
-                                {r.identifier ? ` · ${r.identifier}` : ''}
-                                {r.url && (
-                                  <>
-                                    {' '}
-                                    <a
-                                      href={formatSafeUrl(r.url)}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-0.5 text-[#0B1F3B] underline"
-                                    >
-                                      Pautan <ExternalLink className="w-3 h-3" />
-                                    </a>
-                                  </>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-
                       {otherAchievements.length > 0 && (
                         <div className="p-4 border border-slate-200 rounded-lg">
                           <p className="font-bold text-[#0B1F3B] mb-1">
-                            D. Lain-lain Pencapaian / Pengiktirafan
+                            C. Lain-lain Pencapaian / Pengiktirafan
                           </p>
                           <ul className="space-y-1 text-slate-700">
                             {otherAchievements.map((o, idx) => (

@@ -437,6 +437,17 @@ export interface SystemSetting {
   institutionCategories?: string[];
   publicationYears?: string[];
   iabModules?: string[];
+  positionCategories?: string[];
+  gradeCategories?: string[];
+  serviceSchemeCategories?: string[];
+  serviceStatusCategories?: string[];
+  iabTeachingTypeCategories?: string[];
+  schoolSubjectCategories?: string[];
+  externalTeachingTypeCategories?: string[];
+  apcAwardCategories?: string[];
+  innovationTypeCategories?: string[];
+  innovationRoleCategories?: string[];
+  innovationLevelCategories?: string[];
   status: 'active';
   createdAt?: unknown;
   updatedAt?: unknown;

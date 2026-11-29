@@ -49,28 +49,29 @@ function getDefaultRouteForUser(account: UserAccount): AppRoute {
 
 function canAccessRoute(route: AppRoute, account: UserAccount): boolean {
   if (account.isAdmin) return true;
+  const isL1ToL3 = account.role === 'L1' || account.role === 'L2' || account.role === 'L3';
   switch (route) {
     case 'profile':
     case 'academic-qualifications':
     case 'teaching-experience':
+    case 'pencapaian':
+    case 'kompetensi-iab':
+    case 'digital-competencies':
+    case 'professional-pdf':
+      return true;
     case 'fungsi-latihan':
     case 'fungsi-konsultasi':
     case 'fungsi-penyelidikan':
     case 'fungsi-penerbitan':
     case 'fungsi-pentaksiran':
     case 'fungsi-pemikir':
-    case 'pencapaian':
-    case 'kompetensi-iab':
-    case 'digital-competencies':
-    case 'professional-pdf':
-      return true;
+      return isL1ToL3;
     case 'center-dashboard':
       return account.role === 'L1';
     case 'department-dashboard':
+    case 'expertise-directory':
     case 'capacity-analysis':
       return account.role === 'L1' || account.role === 'L2';
-    case 'expertise-directory':
-      return account.role === 'L1' || account.role === 'L2' || account.role === 'L3' || account.role === 'L4';
     case 'admin':
       return false;
     default:
@@ -206,6 +207,7 @@ const AppContent: React.FC = () => {
           targetStaffId={inspectStaffId}
           organizations={organizations}
           departments={departments}
+          sysSettings={sysSettings}
           onClearTarget={() => setInspectStaffId(null)}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -224,6 +226,8 @@ const AppContent: React.FC = () => {
         <PengalamanMengajarPage
           userAccount={userAccount}
           profiles={countableProfiles}
+          sysSettings={sysSettings}
+          onSystemSettingsUpdated={refreshSystemSettings}
         />
       )}
 
@@ -295,6 +299,8 @@ const AppContent: React.FC = () => {
         <PencapaianPage
           userAccount={userAccount}
           profiles={countableProfiles}
+          sysSettings={sysSettings}
+          onSystemSettingsUpdated={refreshSystemSettings}
         />
       )}
 

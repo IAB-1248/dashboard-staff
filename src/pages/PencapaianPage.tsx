@@ -1,15 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
-  BookOpenCheck,
   Edit3,
   ExternalLink,
   Eye,
-  FileText,
   Lightbulb,
   Loader2,
   Plus,
   Save,
+  Settings,
   Sparkles,
   Trash2,
   Trophy,
@@ -17,12 +16,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import {
-  ACHIEVEMENT_INDEXING_OPTIONS,
-  ACHIEVEMENT_RESEARCH_ROLES,
-  ACHIEVEMENT_RESEARCH_TYPES,
   APC_AWARD_PRESETS,
   INNOVATION_LEVELS,
   INNOVATION_ROLES,
@@ -41,9 +38,11 @@ import {
 } from '../services/apiClient';
 import {
   getStaffAchievements,
+  getSystemSettings,
   makeRecordId,
   saveCertificateMetadata,
   saveStaffAchievements,
+  saveSystemSettings,
 } from '../services/firestoreService';
 import type {
   AchievementResearchRecord,
@@ -53,12 +52,15 @@ import type {
   OtherAchievementRecord,
   StaffAchievementsRecord,
   StaffProfile,
+  SystemSetting,
   UserAccount,
 } from '../types/iab';
 
 interface PencapaianPageProps {
   userAccount: UserAccount;
   profiles: StaffProfile[];
+  sysSettings?: SystemSetting | null;
+  onSystemSettingsUpdated?: () => Promise<void> | void;
 }
 
 const YEAR_OPTIONS = Array.from({ length: 41 }, (_, i) => String(2030 - i));
@@ -74,6 +76,8 @@ function formatSafeExternalUrl(raw: string): string {
 export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   userAccount,
   profiles,
+  sysSettings: propSysSettings,
+  onSystemSettingsUpdated,
 }) => {
   const { showToast } = useToast();
   const canSwitchStaff =
@@ -84,6 +88,9 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
 
   const [record, setRecord] = useState<StaffAchievementsRecord | null>(null);
   const [driveStatus, setDriveStatus] = useState<DriveStatusResponse | null>(null);
+  const [sysSettings, setSysSettings] = useState<SystemSetting | null>(propSysSettings || null);
+  const [catalogModalKind, setCatalogModalKind] = useState<null | 'apc' | 'innovation'>(null);
+  const [savingCatalog, setSavingCatalog] = useState(false);
 
   // Preview Modal
   const [previewModal, setPreviewModal] = useState<{
@@ -133,24 +140,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const [invFile, setInvFile] = useState<File | null>(null);
   const [invFormError, setInvFormError] = useState('');
 
-  // BAHAGIAN C: Penerbitan & Penyelidikan Modal state
-  const [resModalOpen, setResModalOpen] = useState(false);
-  const [editingResId, setEditingResId] = useState<string | null>(null);
-  const [resOutputType, setResOutputType] = useState<string>(ACHIEVEMENT_RESEARCH_TYPES[0]);
-  const [resTitle, setResTitle] = useState('');
-  const [resRole, setResRole] = useState<string>(ACHIEVEMENT_RESEARCH_ROLES[0]);
-  const [resPublisher, setResPublisher] = useState('');
-  const [resIdentifier, setResIdentifier] = useState('');
-  const [resYear, setResYear] = useState(String(new Date().getFullYear()));
-  const [resIndexing, setResIndexing] = useState<string>(ACHIEVEMENT_INDEXING_OPTIONS[4]);
-  const [resField, setResField] = useState('');
-  const [resUrl, setResUrl] = useState('');
-  const [resExistingDriveId, setResExistingDriveId] = useState('');
-  const [resExistingFileName, setResExistingFileName] = useState('');
-  const [resFile, setResFile] = useState<File | null>(null);
-  const [resFormError, setResFormError] = useState('');
-
-  // BAHAGIAN D: Lain-lain Pencapaian Modal state
+  // BAHAGIAN C: Lain-lain Pencapaian Modal state
   const [otherModalOpen, setOtherModalOpen] = useState(false);
   const [editingOtherId, setEditingOtherId] = useState<string | null>(null);
   const [othTitle, setOthTitle] = useState('');
@@ -167,6 +157,50 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const [othExistingFileName, setOthExistingFileName] = useState('');
   const [othFile, setOthFile] = useState<File | null>(null);
   const [othFormError, setOthFormError] = useState('');
+
+  useEffect(() => {
+    if (propSysSettings) {
+      setSysSettings(propSysSettings);
+    } else {
+      getSystemSettings()
+        .then(setSysSettings)
+        .catch(() => null);
+    }
+  }, [propSysSettings]);
+
+  const apcOptions = useMemo(
+    () =>
+      sysSettings?.apcAwardCategories?.length
+        ? sysSettings.apcAwardCategories
+        : APC_AWARD_PRESETS,
+    [sysSettings?.apcAwardCategories]
+  );
+
+
+
+  const innovationTypeOptions = useMemo(
+    () =>
+      sysSettings?.innovationTypeCategories?.length
+        ? sysSettings.innovationTypeCategories
+        : INNOVATION_TYPES,
+    [sysSettings?.innovationTypeCategories]
+  );
+
+  const innovationRoleOptions = useMemo(
+    () =>
+      sysSettings?.innovationRoleCategories?.length
+        ? sysSettings.innovationRoleCategories
+        : INNOVATION_ROLES,
+    [sysSettings?.innovationRoleCategories]
+  );
+
+  const innovationLevelOptions = useMemo(
+    () =>
+      sysSettings?.innovationLevelCategories?.length
+        ? sysSettings.innovationLevelCategories
+        : INNOVATION_LEVELS,
+    [sysSettings?.innovationLevelCategories]
+  );
 
   useEffect(() => {
     if (!selectedStaffId && userAccount.staffId) {
@@ -210,6 +244,19 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const innovationList = record?.innovations || [];
   const researchList = record?.researchOutputs || [];
   const otherList = record?.otherAchievements || [];
+
+  const existingApcNames = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of apcList) {
+      if (editingApcId && item.id === editingApcId) continue;
+      if (item.awardName) set.add(item.awardName.trim().toLowerCase());
+    }
+    return set;
+  }, [apcList, editingApcId]);
+
+  const availableApcOptions = useMemo(() => {
+    return apcOptions.filter((opt) => !existingApcNames.has(opt.trim().toLowerCase()));
+  }, [apcOptions, existingApcNames]);
 
   const persistAchievements = async (next: {
     apcAwards: ApcAwardRecord[];
@@ -285,7 +332,8 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   // =========================================================
   const openAddApc = () => {
     setEditingApcId(null);
-    setApcPreset(APC_AWARD_PRESETS[0]);
+    const firstOpt = availableApcOptions[0] || apcOptions[0] || APC_AWARD_PRESETS[0];
+    setApcPreset(firstOpt);
     setApcCustomName('');
     setApcYear(String(new Date().getFullYear()));
     setApcExistingDriveId('');
@@ -298,7 +346,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
 
   const openEditApc = (item: ApcAwardRecord) => {
     setEditingApcId(item.id);
-    if ((APC_AWARD_PRESETS as readonly string[]).includes(item.awardName)) {
+    if (apcOptions.includes(item.awardName)) {
       setApcPreset(item.awardName);
       setApcCustomName('');
     } else {
@@ -320,6 +368,17 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
       apcPreset === 'Lain-lain' ? apcCustomName.trim() : apcPreset.trim();
     if (!resolvedAwardName) {
       setApcFormError('Sila nyatakan nama anugerah APC.');
+      return;
+    }
+    const duplicate = apcList.find(
+      (item) =>
+        item.awardName.trim().toLowerCase() === resolvedAwardName.toLowerCase() &&
+        item.id !== editingApcId
+    );
+    if (duplicate) {
+      setApcFormError(
+        `Anugerah "${resolvedAwardName}" telah wujud dalam rekod APC anda. Anda tidak boleh mengisi nama anugerah yang sama dua kali.`
+      );
       return;
     }
     if (!apcYear.trim()) {
@@ -414,9 +473,9 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const openAddInnovation = () => {
     setEditingInvId(null);
     setInvName('');
-    setInvType(INNOVATION_TYPES[0]);
-    setInvRole(INNOVATION_ROLES[0]);
-    setInvLevel(INNOVATION_LEVELS[0]);
+    setInvType(innovationTypeOptions[0] || INNOVATION_TYPES[0]);
+    setInvRole(innovationRoleOptions[0] || INNOVATION_ROLES[0]);
+    setInvLevel(innovationLevelOptions[0] || INNOVATION_LEVELS[0]);
     setInvRecognition('');
     setInvYear(String(new Date().getFullYear()));
     setInvUrl('');
@@ -430,9 +489,9 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const openEditInnovation = (item: InnovationRecord) => {
     setEditingInvId(item.id);
     setInvName(item.projectName);
-    setInvType(item.innovationType || INNOVATION_TYPES[0]);
-    setInvRole(item.role || INNOVATION_ROLES[0]);
-    setInvLevel(item.level || INNOVATION_LEVELS[0]);
+    setInvType(item.innovationType || innovationTypeOptions[0] || INNOVATION_TYPES[0]);
+    setInvRole(item.role || innovationRoleOptions[0] || INNOVATION_ROLES[0]);
+    setInvLevel(item.level || innovationLevelOptions[0] || INNOVATION_LEVELS[0]);
     setInvRecognition(item.recognition || '');
     setInvYear(item.year || String(new Date().getFullYear()));
     setInvUrl(item.evidenceUrl || '');
@@ -461,6 +520,31 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
         uploadedDriveId = up.fileId;
         driveId = up.fileId;
         fileName = up.fileName;
+
+        const targetUid =
+          activeProfile?.uid || (isOwnRecord ? userAccount.uid : '') || userAccount.uid;
+        const centerId = activeProfile?.centerId || userAccount.centerId || '';
+        const departmentId = activeProfile?.departmentId || userAccount.departmentId || '';
+        await saveCertificateMetadata(
+          {
+            id: makeRecordId('CERT'),
+            staffId: selectedStaffId,
+            uid: targetUid,
+            centerId,
+            departmentId,
+            title: `Inovasi: ${invName.trim()} (${invYear.trim()})`,
+            category: 'Sijil Pengiktirafan',
+            certificateDate: `${invYear.trim()}-01-01`,
+            driveFileId: up.fileId,
+            driveFolderId: up.folderId,
+            fileName: up.fileName,
+            mimeType: up.mimeType,
+            fileSize: up.size,
+            uploadedBy: userAccount.uid,
+            status: 'active',
+          },
+          true
+        );
       }
 
       const nextEntry: InnovationRecord = {
@@ -502,106 +586,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   };
 
   // =========================================================
-  // BAHAGIAN C: PENERBITAN & PENYELIDIKAN HANDLERS
-  // =========================================================
-  const openAddResearch = () => {
-    setEditingResId(null);
-    setResOutputType(ACHIEVEMENT_RESEARCH_TYPES[0]);
-    setResTitle('');
-    setResRole(ACHIEVEMENT_RESEARCH_ROLES[0]);
-    setResPublisher('');
-    setResIdentifier('');
-    setResYear(String(new Date().getFullYear()));
-    setResIndexing(ACHIEVEMENT_INDEXING_OPTIONS[4]);
-    setResField('');
-    setResUrl('');
-    setResExistingDriveId('');
-    setResExistingFileName('');
-    setResFile(null);
-    setResFormError('');
-    setResModalOpen(true);
-  };
-
-  const openEditResearch = (item: AchievementResearchRecord) => {
-    setEditingResId(item.id);
-    setResOutputType(item.outputType || ACHIEVEMENT_RESEARCH_TYPES[0]);
-    setResTitle(item.title);
-    setResRole(item.role || ACHIEVEMENT_RESEARCH_ROLES[0]);
-    setResPublisher(item.publisherOrJournal || '');
-    setResIdentifier(item.identifier || '');
-    setResYear(item.year || String(new Date().getFullYear()));
-    setResIndexing(item.indexing || ACHIEVEMENT_INDEXING_OPTIONS[4]);
-    setResField(item.field || '');
-    setResUrl(item.url || '');
-    setResExistingDriveId(item.evidenceDriveFileId || '');
-    setResExistingFileName(item.evidenceFileName || '');
-    setResFile(null);
-    setResFormError('');
-    setResModalOpen(true);
-  };
-
-  const handleSaveResearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resTitle.trim()) {
-      setResFormError('Sila masukkan tajuk penuh penerbitan atau kajian.');
-      return;
-    }
-
-    setSaving(true);
-    setResFormError('');
-    let uploadedDriveId = '';
-    try {
-      let driveId = resExistingDriveId;
-      let fileName = resExistingFileName;
-      if (resFile) {
-        const up = await uploadEvidenceToDrive(resFile, 'Dokumen Lain');
-        uploadedDriveId = up.fileId;
-        driveId = up.fileId;
-        fileName = up.fileName;
-      }
-
-      const nextEntry: AchievementResearchRecord = {
-        id: editingResId || makeRecordId('ACHR'),
-        outputType: resOutputType,
-        title: resTitle.trim(),
-        role: resRole,
-        publisherOrJournal: resPublisher.trim(),
-        identifier: resIdentifier.trim(),
-        year: resYear.trim(),
-        indexing: resIndexing,
-        field: resField.trim(),
-        url: resUrl.trim(),
-        evidenceDriveFileId: driveId,
-        evidenceFileName: fileName,
-      };
-
-      const nextList = editingResId
-        ? researchList.map((item) => (item.id === editingResId ? nextEntry : item))
-        : [...researchList, nextEntry];
-
-      await persistAchievements({
-        apcAwards: apcList,
-        innovations: innovationList,
-        researchOutputs: nextList,
-        otherAchievements: otherList,
-      });
-
-      setResModalOpen(false);
-      showToast('success', 'Rekod penerbitan & penyelidikan berjaya disimpan.');
-    } catch (err: unknown) {
-      if (uploadedDriveId) {
-        await deleteDriveFileApi(uploadedDriveId).catch(() => {});
-      }
-      const message = err instanceof Error ? err.message : 'Gagal menyimpan rekod penerbitan.';
-      setResFormError(message);
-      showToast('error', message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // =========================================================
-  // BAHAGIAN D: LAIN-LAIN PENCAPAIAN HANDLERS
+  // BAHAGIAN C: LAIN-LAIN PENCAPAIAN HANDLERS
   // =========================================================
   const openAddOther = () => {
     setEditingOtherId(null);
@@ -659,6 +644,31 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
         uploadedDriveId = up.fileId;
         driveId = up.fileId;
         fileName = up.fileName;
+
+        const targetUid =
+          activeProfile?.uid || (isOwnRecord ? userAccount.uid : '') || userAccount.uid;
+        const centerId = activeProfile?.centerId || userAccount.centerId || '';
+        const departmentId = activeProfile?.departmentId || userAccount.departmentId || '';
+        await saveCertificateMetadata(
+          {
+            id: makeRecordId('CERT'),
+            staffId: selectedStaffId,
+            uid: targetUid,
+            centerId,
+            departmentId,
+            title: `Pencapaian: ${othTitle.trim()} (${othDateOrYear.trim()})`,
+            category: 'Sijil Pengiktirafan',
+            certificateDate: `${othDateOrYear.trim() || new Date().getFullYear()}-01-01`,
+            driveFileId: up.fileId,
+            driveFolderId: up.folderId,
+            fileName: up.fileName,
+            mimeType: up.mimeType,
+            fileSize: up.size,
+            uploadedBy: userAccount.uid,
+            status: 'active',
+          },
+          true
+        );
       }
 
       const nextEntry: OtherAchievementRecord = {
@@ -704,7 +714,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   };
 
   const requestDelete = (
-    section: 'apc' | 'inv' | 'res' | 'other',
+    section: 'apc' | 'inv' | 'other',
     id: string,
     label: string
   ) => {
@@ -719,8 +729,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
             apcAwards: section === 'apc' ? apcList.filter((i) => i.id !== id) : apcList,
             innovations:
               section === 'inv' ? innovationList.filter((i) => i.id !== id) : innovationList,
-            researchOutputs:
-              section === 'res' ? researchList.filter((i) => i.id !== id) : researchList,
+            researchOutputs: researchList,
             otherAchievements:
               section === 'other' ? otherList.filter((i) => i.id !== id) : otherList,
           });
@@ -735,6 +744,85 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     });
   };
 
+  const handleSaveCatalogModal = async (updatedByKey: Record<string, string[]>) => {
+    if (!userAccount.isAdmin || !catalogModalKind) return;
+    setSavingCatalog(true);
+    try {
+      if (catalogModalKind === 'apc') {
+        await saveSystemSettings({
+          apcAwardCategories: updatedByKey.apc || [],
+        });
+      } else if (catalogModalKind === 'innovation') {
+        await saveSystemSettings({
+          innovationTypeCategories: updatedByKey.innovationType || [],
+          innovationRoleCategories: updatedByKey.innovationRole || [],
+          innovationLevelCategories: updatedByKey.innovationLevel || [],
+        });
+      }
+      const latest = await getSystemSettings().catch(() => null);
+      if (latest) setSysSettings(latest);
+      await onSystemSettingsUpdated?.();
+      showToast('success', 'Senarai pilihan pencapaian berjaya dikemas kini.');
+      setCatalogModalKind(null);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Gagal menyimpan senarai pilihan.';
+      showToast('error', message);
+    } finally {
+      setSavingCatalog(false);
+    }
+  };
+
+  const catalogModalConfig = useMemo((): {
+    title: string;
+    description: string;
+    tabs: CatalogTabConfig[];
+  } => {
+    if (catalogModalKind === 'apc') {
+      return {
+        title: 'Urus Senarai Nama Anugerah APC (Admin)',
+        description: 'Tambah, sunting atau padam pilihan Nama Anugerah APC bagi Bahagian A.',
+        tabs: [
+          {
+            key: 'apc',
+            label: 'Nama Anugerah APC',
+            placeholder: 'Contoh: APC Kali Kelima',
+            items: apcOptions,
+          },
+        ],
+      };
+    }
+    return {
+      title: 'Urus Senarai Pilihan Inovasi (Admin)',
+      description: 'Urus pilihan Jenis Inovasi, Peranan Pegawai dan Peringkat bagi Bahagian B.',
+      tabs: [
+        {
+          key: 'innovationType',
+          label: 'Jenis Inovasi',
+          placeholder: 'Contoh: Pedagogi / Pengurusan',
+          items: innovationTypeOptions,
+        },
+        {
+          key: 'innovationRole',
+          label: 'Peranan Pegawai',
+          placeholder: 'Contoh: Penasihat / Pembangun',
+          items: innovationRoleOptions,
+        },
+        {
+          key: 'innovationLevel',
+          label: 'Peringkat',
+          placeholder: 'Contoh: Institut / Kementerian',
+          items: innovationLevelOptions,
+        },
+      ],
+    };
+  }, [
+    catalogModalKind,
+    apcOptions,
+    innovationTypeOptions,
+    innovationRoleOptions,
+    innovationLevelOptions,
+  ]);
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -746,7 +834,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
           <div>
             <h1 className="text-xl font-extrabold text-[#0B1F3B]">Pencapaian</h1>
             <p className="text-xs text-slate-500 mt-1">
-              Rekod rasmi Anugerah Perkhidmatan Cemerlang (APC), inovasi, penerbitan dan penyelidikan, serta pengiktirafan profesional pegawai.
+              Rekod rasmi Anugerah Perkhidmatan Cemerlang (APC), inovasi serta pengiktirafan profesional pegawai.
             </p>
           </div>
         </div>
@@ -797,16 +885,27 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   </p>
                 </div>
               </div>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={openAddApc}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah APC
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {userAccount.isAdmin && canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('apc')}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                  >
+                    <Settings className="w-3.5 h-3.5" /> Edit Senarai APC (Admin)
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={openAddApc}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah APC
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -907,16 +1006,27 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   </p>
                 </div>
               </div>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={openAddInnovation}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah Inovasi
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {userAccount.isAdmin && canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('innovation')}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                  >
+                    <Settings className="w-3.5 h-3.5" /> Edit Senarai Inovasi (Admin)
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={openAddInnovation}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah Inovasi
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1017,146 +1127,14 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
             </div>
           </section>
 
-          {/* BAHAGIAN C: PENERBITAN & PENYELIDIKAN */}
-          <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <BookOpenCheck className="w-5 h-5 text-[#C69738] shrink-0 mt-0.5" />
-                <div>
-                  <h2 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wide">
-                    BAHAGIAN C: Penerbitan & Penyelidikan
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Rekod penulisan, penerbitan, penyelidikan, kajian dan hasil intelektual.
-                  </p>
-                </div>
-              </div>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={openAddResearch}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah Penerbitan / Kajian
-                </button>
-              )}
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-12">Bil.</th>
-                    <th className="py-3 px-4">Jenis Hasil</th>
-                    <th className="py-3 px-4">Tajuk</th>
-                    <th className="py-3 px-4">Peranan</th>
-                    <th className="py-3 px-4">Penerbit / Jurnal</th>
-                    <th className="py-3 px-4">ISBN / ISSN / DOI</th>
-                    <th className="py-3 px-4 w-20">Tahun Terbit</th>
-                    <th className="py-3 px-4">Indeks</th>
-                    <th className="py-3 px-4">Bidang</th>
-                    <th className="py-3 px-4">Pautan & Bukti</th>
-                    {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {researchList.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canEdit ? 11 : 10}
-                        className="py-8 px-4 text-center text-slate-500"
-                      >
-                        Tiada rekod penerbitan & penyelidikan didaftarkan.
-                      </td>
-                    </tr>
-                  ) : (
-                    researchList.map((item, idx) => (
-                      <tr key={item.id} className="hover:bg-slate-50/60">
-                        <td className="py-3 px-4 font-mono-tabular text-slate-500">{idx + 1}.</td>
-                        <td className="py-3 px-4 text-slate-700">{item.outputType}</td>
-                        <td className="py-3 px-4 font-semibold text-[#0B1F3B] max-w-[240px]">
-                          {item.title}
-                        </td>
-                        <td className="py-3 px-4 text-slate-700">{item.role}</td>
-                        <td className="py-3 px-4 text-slate-700">
-                          {item.publisherOrJournal || '-'}
-                        </td>
-                        <td className="py-3 px-4 font-mono-tabular text-slate-700">
-                          {item.identifier || '-'}
-                        </td>
-                        <td className="py-3 px-4 font-mono-tabular text-slate-700">{item.year}</td>
-                        <td className="py-3 px-4 text-slate-700">{item.indexing}</td>
-                        <td className="py-3 px-4 text-slate-700">{item.field || '-'}</td>
-                        <td className="py-3 px-4">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {item.evidenceDriveFileId && (
-                              <button
-                                type="button"
-                                disabled={loadingPreviewId === item.evidenceDriveFileId}
-                                onClick={() =>
-                                  handleOpenPreview(item.evidenceDriveFileId!, item.title)
-                                }
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] hover:underline"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                                Dokumen
-                              </button>
-                            )}
-                            {item.url && (
-                              <a
-                                href={formatSafeExternalUrl(item.url)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] hover:underline"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                                URL
-                              </a>
-                            )}
-                            {!item.evidenceDriveFileId && !item.url && (
-                              <span className="text-slate-400">Tiada</span>
-                            )}
-                          </div>
-                        </td>
-                        {canEdit && (
-                          <td className="py-3 px-4 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openEditResearch(item)}
-                                className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                                title="Edit"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => requestDelete('res', item.id, item.title)}
-                                className="p-1 text-red-600 hover:text-red-800"
-                                title="Padam"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          {/* BAHAGIAN D: LAIN-LAIN PENCAPAIAN / PENGIKTIRAFAN */}
+          {/* BAHAGIAN C: LAIN-LAIN PENCAPAIAN / PENGIKTIRAFAN */}
           <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
                 <Sparkles className="w-5 h-5 text-[#C69738] shrink-0 mt-0.5" />
                 <div>
                   <h2 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wide">
-                    BAHAGIAN D: Lain-lain Pencapaian / Pengiktirafan
+                    BAHAGIAN C: Lain-lain Pencapaian / Pengiktirafan
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Rekod pencapaian peribadi profesional, sukan, seni dan budaya, teknologi, keusahawanan, kesukarelawanan dan pencapaian khas.
@@ -1321,12 +1299,17 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   onChange={(e) => setApcPreset(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
-                  {APC_AWARD_PRESETS.map((opt) => (
+                  {availableApcOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>
                   ))}
-                  <option value="Lain-lain">Lain-lain (Nyatakan)</option>
+                  {editingApcId && !availableApcOptions.includes(apcPreset) && apcPreset !== 'Lain-lain' && (
+                    <option value={apcPreset}>{apcPreset}</option>
+                  )}
+                  {!availableApcOptions.includes('Lain-lain') && (
+                    <option value="Lain-lain">Lain-lain (Nyatakan)</option>
+                  )}
                 </select>
                 {apcPreset === 'Lain-lain' && (
                   <input
@@ -1460,7 +1443,10 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     onChange={(e) => setInvType(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
-                    {INNOVATION_TYPES.map((opt) => (
+                    {invType && !innovationTypeOptions.includes(invType) && (
+                      <option value={invType}>{invType}</option>
+                    )}
+                    {innovationTypeOptions.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
                       </option>
@@ -1474,7 +1460,10 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     onChange={(e) => setInvRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
-                    {INNOVATION_ROLES.map((opt) => (
+                    {invRole && !innovationRoleOptions.includes(invRole) && (
+                      <option value={invRole}>{invRole}</option>
+                    )}
+                    {innovationRoleOptions.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
                       </option>
@@ -1488,7 +1477,10 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     onChange={(e) => setInvLevel(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
-                    {INNOVATION_LEVELS.map((opt) => (
+                    {invLevel && !innovationLevelOptions.includes(invLevel) && (
+                      <option value={invLevel}>{invLevel}</option>
+                    )}
+                    {innovationLevelOptions.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
                       </option>
@@ -1594,206 +1586,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
       )}
 
       {/* ========================================================= */}
-      {/* MODAL BAHAGIAN C: PENERBITAN & PENYELIDIKAN               */}
-      {/* ========================================================= */}
-      {resModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="bg-white rounded-xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-xl">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0B1F3B]">
-                {editingResId
-                  ? 'Edit Rekod Penerbitan & Penyelidikan'
-                  : 'Tambah Penerbitan & Penyelidikan'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setResModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveResearch} className="p-5 space-y-4 text-xs overflow-y-auto">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Jenis Hasil *</label>
-                  <select
-                    value={resOutputType}
-                    onChange={(e) => setResOutputType(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {ACHIEVEMENT_RESEARCH_TYPES.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Peranan *</label>
-                  <select
-                    value={resRole}
-                    onChange={(e) => setResRole(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {ACHIEVEMENT_RESEARCH_ROLES.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">Tajuk Penuh *</label>
-                  <input
-                    type="text"
-                    required
-                    value={resTitle}
-                    onChange={(e) => setResTitle(e.target.value)}
-                    placeholder="Tajuk penuh penerbitan atau kajian"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Nama Penerbit / Jurnal
-                  </label>
-                  <input
-                    type="text"
-                    value={resPublisher}
-                    onChange={(e) => setResPublisher(e.target.value)}
-                    placeholder="Nama penerbit atau jurnal"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    ISBN / ISSN / DOI (jika ada)
-                  </label>
-                  <input
-                    type="text"
-                    value={resIdentifier}
-                    onChange={(e) => setResIdentifier(e.target.value)}
-                    placeholder="Contoh: 978-983-..."
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono-tabular"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Tahun Terbit *</label>
-                  <select
-                    value={resYear}
-                    onChange={(e) => setResYear(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono-tabular"
-                  >
-                    {YEAR_OPTIONS.map((yr) => (
-                      <option key={yr} value={yr}>
-                        {yr}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Indeks *</label>
-                  <select
-                    value={resIndexing}
-                    onChange={(e) => setResIndexing(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {ACHIEVEMENT_INDEXING_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">Bidang</label>
-                  <input
-                    type="text"
-                    value={resField}
-                    onChange={(e) => setResField(e.target.value)}
-                    placeholder="Bidang penyelidikan atau penulisan"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Pautan (URL penerbitan jika ada)
-                  </label>
-                  <input
-                    type="text"
-                    value={resUrl}
-                    onChange={(e) => setResUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Bukti (Muka depan / DOI / Surat / Dokumen)
-                  </label>
-                  {resExistingDriveId && !resFile && (
-                    <div className="mb-2 flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
-                      <span className="text-slate-700 truncate">
-                        Fail sedia ada: {resExistingFileName || resExistingDriveId}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenPreview(resExistingDriveId, resTitle || 'Bukti Penerbitan')}
-                        className="text-[#0B1F3B] font-semibold hover:underline shrink-0"
-                      >
-                        Preview
-                      </button>
-                    </div>
-                  )}
-                  <label className="flex items-center justify-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50">
-                    <FileText className="w-4 h-4 text-slate-500" />
-                    <span className="text-slate-600">
-                      {resFile ? resFile.name : 'Pilih fail dokumen bukti (PDF / JPG / PNG)'}
-                    </span>
-                    <input
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      onChange={(e) => setResFile(e.target.files?.[0] || null)}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {resFormError && (
-                <p className="text-xs text-red-600 font-medium">{resFormError}</p>
-              )}
-
-              <div className="pt-2 flex justify-end gap-2 border-t border-slate-200">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => setResModalOpen(false)}
-                  className="px-4 py-2 text-xs text-slate-600 hover:text-slate-900"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  {saving ? 'Menyimpan...' : 'Simpan Penerbitan / Kajian'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* MODAL BAHAGIAN D: LAIN-LAIN PENCAPAIAN                    */}
+      {/* MODAL BAHAGIAN C: LAIN-LAIN PENCAPAIAN                    */}
       {/* ========================================================= */}
       {otherModalOpen && (
         <div
@@ -2059,6 +1852,18 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
           await fn();
         }}
       />
+
+      {userAccount.isAdmin && (
+        <AdminCatalogModal
+          open={Boolean(catalogModalKind)}
+          title={catalogModalConfig.title}
+          description={catalogModalConfig.description}
+          tabs={catalogModalConfig.tabs}
+          saving={savingCatalog}
+          onClose={() => setCatalogModalKind(null)}
+          onSave={handleSaveCatalogModal}
+        />
+      )}
     </div>
   );
 };

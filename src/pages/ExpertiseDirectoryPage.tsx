@@ -70,9 +70,28 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     return m;
   }, [competencyRecords]);
 
+  const isL2Locked = userAccount?.role === 'L2' && !userAccount?.isAdmin;
+
+  const accessibleDepts = useMemo(() => {
+    if (isL2Locked) {
+      return departments.filter((d) => d.id === userAccount?.departmentId);
+    }
+    if (userAccount?.role === 'L1' && !userAccount?.isAdmin) {
+      return departments.filter((d) => d.centerId === userAccount.centerId);
+    }
+    return departments;
+  }, [departments, isL2Locked, userAccount?.role, userAccount?.isAdmin, userAccount?.departmentId, userAccount?.centerId]);
+
   const countableProfiles = useMemo(
-    () => profiles.filter((p) => isCountableStaff(p)),
-    [profiles]
+    () =>
+      profiles.filter((p) => {
+        if (!isCountableStaff(p)) return false;
+        if (isL2Locked && userAccount?.departmentId && p.departmentId !== userAccount.departmentId) {
+          return false;
+        }
+        return true;
+      }),
+    [profiles, isL2Locked, userAccount?.departmentId]
   );
 
   const expertiseCategories = sysSettings?.expertiseCategories?.length
@@ -180,12 +199,13 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
           </div>
 
           <select
-            value={deptFilter}
+            value={isL2Locked ? userAccount?.departmentId || '' : deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
-            className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+            disabled={isL2Locked}
+            className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-600"
           >
-            <option value="ALL">Semua Jabatan</option>
-            {departments.map((d) => (
+            {!isL2Locked && <option value="ALL">Semua Jabatan</option>}
+            {accessibleDepts.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
               </option>

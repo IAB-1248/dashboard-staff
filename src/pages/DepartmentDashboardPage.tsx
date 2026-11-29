@@ -156,7 +156,7 @@ function isProfileAndIabComplete(
   profile: StaffProfile,
   iabMap: Map<string, IabCompetencyRecord>
 ): boolean {
-  return (profile.completionPercent || 0) >= 80 && iabMap.has(profile.staffId);
+  return (profile.completionPercent || 0) >= 100 && iabMap.has(profile.staffId);
 }
 
 export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = ({

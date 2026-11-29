@@ -76,142 +76,172 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
 
   const isAdmin = userAccount.isAdmin;
   const role = userAccount.role;
+  const canViewDashboard = isAdmin || role === 'L1' || role === 'L2';
+  const canViewFunctions = isAdmin || role === 'L1' || role === 'L2' || role === 'L3';
 
-  const allNavItems: NavItem[] = [
+  interface NavGroup {
+    key: string;
+    heading?: string;
+    items: NavItem[];
+  }
+
+  // Build clean grouped sections matching role matrix
+  const rawSections: NavGroup[] = [
     {
-      id: 'admin',
-      label: 'Pentadbiran Sistem',
-      icon: ShieldCheck,
-      visible: isAdmin,
+      key: 'admin',
+      items: [
+        {
+          id: 'admin',
+          label: 'Pentadbiran Sistem',
+          icon: ShieldCheck,
+          visible: isAdmin,
+        },
+      ],
     },
     {
-      id: 'center-dashboard',
-      label: 'Dashboard Pusat',
-      icon: LayoutDashboard,
-      visible: isAdmin || role === 'L1',
+      key: 'dashboard',
+      heading: 'DASHBOARD',
+      items: [
+        {
+          id: 'center-dashboard',
+          label: 'Pusat',
+          icon: LayoutDashboard,
+          visible: isAdmin || role === 'L1',
+        },
+        {
+          id: 'department-dashboard',
+          label: 'Jabatan',
+          icon: Building2,
+          visible: canViewDashboard,
+        },
+        {
+          id: 'expertise-directory',
+          label: 'Direktori Kepakaran',
+          icon: Users,
+          visible: canViewDashboard,
+        },
+        {
+          id: 'capacity-analysis',
+          label: 'Analisis Kapasiti Kepakaran',
+          icon: TrendingUp,
+          visible: canViewDashboard,
+        },
+      ],
     },
     {
-      id: 'department-dashboard',
-      label: 'Dashboard Jabatan',
-      icon: Building2,
-      visible: isAdmin || role === 'L1' || role === 'L2',
+      key: 'info-peribadi',
+      heading: 'INFO PERIBADI',
+      items: [
+        {
+          id: 'professional-pdf',
+          label: 'Profil Profesional',
+          icon: FileText,
+          visible: true,
+        },
+      ],
     },
     {
-      id: 'profile',
-      label: 'Profil Pegawai',
-      icon: UserCircle2,
-      visible: true,
-    },
-    {
-      id: 'academic-qualifications',
-      label: 'Kelulusan Akademik',
-      icon: GraduationCap,
-      visible: true,
-    },
-    {
-      id: 'teaching-experience',
-      label: 'Pengalaman Mengajar',
-      icon: Briefcase,
-      visible: true,
-    },
-    {
-      id: 'pencapaian',
-      label: 'Pencapaian',
-      icon: Trophy,
-      visible: true,
-    },
-    {
-      id: 'kompetensi-iab',
-      label: 'Kompetensi IAB',
-      icon: Award,
-      visible: true,
-    },
-    {
-      id: 'digital-competencies',
-      label: 'Kompetensi Digital dan AI',
-      icon: Cpu,
-      visible: true,
-    },
-    {
-      id: 'fungsi-latihan',
-      label: 'Fungsi 1: Latihan dan Pembangunan',
-      icon: BookOpen,
-      visible: true,
-    },
-    {
-      id: 'fungsi-konsultasi',
-      label: 'Fungsi 2: Khidmat Pembangunan Organisasi (Konsultasi)',
-      icon: Handshake,
-      visible: true,
-    },
-    {
-      id: 'fungsi-penyelidikan',
-      label: 'Fungsi 3: Penyelidikan',
-      icon: FlaskConical,
-      visible: true,
-    },
-    {
-      id: 'fungsi-penerbitan',
-      label: 'Fungsi 4: Penerbitan',
-      icon: BookMarked,
-      visible: true,
-    },
-    {
-      id: 'fungsi-pentaksiran',
-      label: 'Fungsi 5: Pentaksiran',
-      icon: ClipboardCheck,
-      visible: true,
-    },
-    {
-      id: 'fungsi-pemikir',
-      label: 'Fungsi 6: Pasukan Pemikir',
-      icon: Lightbulb,
-      visible: true,
-    },
-    {
-      id: 'expertise-directory',
-      label: 'Direktori Kepakaran',
-      icon: Users,
-      visible: isAdmin || role === 'L1' || role === 'L2' || role === 'L3' || role === 'L4',
-    },
-    {
-      id: 'professional-pdf',
-      label: 'Profil Profesional',
-      icon: FileText,
-      visible: true,
-    },
-    {
-      id: 'capacity-analysis',
-      label: 'Analisis Kapasiti Kepakaran',
-      icon: TrendingUp,
-      visible: isAdmin || role === 'L1' || role === 'L2',
+      key: 'kemaskini',
+      heading: 'KEMASKINI',
+      items: [
+        {
+          id: 'profile',
+          label: 'Profil Pegawai',
+          icon: UserCircle2,
+          visible: true,
+        },
+        {
+          id: 'academic-qualifications',
+          label: 'Kelulusan Akademik',
+          icon: GraduationCap,
+          visible: true,
+        },
+        {
+          id: 'teaching-experience',
+          label: 'Pengalaman Mengajar',
+          icon: Briefcase,
+          visible: true,
+        },
+        {
+          id: 'pencapaian',
+          label: 'Pencapaian',
+          icon: Trophy,
+          visible: true,
+        },
+        {
+          id: 'kompetensi-iab',
+          label: 'Kompetensi IAB',
+          icon: Award,
+          visible: true,
+        },
+        {
+          id: 'digital-competencies',
+          label: 'Kompetensi Digital dan AI',
+          icon: Cpu,
+          visible: true,
+        },
+        {
+          id: 'fungsi-latihan',
+          label: 'Fungsi 1: Latihan dan Pembangunan',
+          icon: BookOpen,
+          visible: canViewFunctions,
+        },
+        {
+          id: 'fungsi-konsultasi',
+          label: 'Fungsi 2: Khidmat Pembangunan Organisasi (Konsultasi)',
+          icon: Handshake,
+          visible: canViewFunctions,
+        },
+        {
+          id: 'fungsi-penyelidikan',
+          label: 'Fungsi 3: Penyelidikan',
+          icon: FlaskConical,
+          visible: canViewFunctions,
+        },
+        {
+          id: 'fungsi-penerbitan',
+          label: 'Fungsi 4: Penerbitan',
+          icon: BookMarked,
+          visible: canViewFunctions,
+        },
+        {
+          id: 'fungsi-pentaksiran',
+          label: 'Fungsi 5: Pentaksiran',
+          icon: ClipboardCheck,
+          visible: canViewFunctions,
+        },
+        {
+          id: 'fungsi-pemikir',
+          label: 'Fungsi 6: Pasukan Pemikir',
+          icon: Lightbulb,
+          visible: canViewFunctions,
+        },
+      ],
     },
   ];
-  const navItems: NavItem[] = allNavItems.filter((item) => item.visible);
+
+  const groupedSections: NavGroup[] = rawSections
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((i) => i.visible),
+    }))
+    .filter((group) => group.items.length > 0);
 
   const handleNav = (id: AppRoute) => {
     onNavigate(id);
     setMobileOpen(false);
   };
 
-  return (
-    <div className="min-h-screen bg-slate-50 flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-[264px] lg:fixed lg:inset-y-0 bg-[#0B1F3B] text-white border-r border-[#14325C] z-30">
-        <div className="px-5 py-5 border-b border-white/10 flex items-center gap-3">
-          <IabCrest className="w-9 h-9 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-sm font-bold tracking-tight text-white truncate">
-              Portal Modal Insan
+  const renderNavGroups = () => (
+    <div className="space-y-4">
+      {groupedSections.map((group) => (
+        <div key={group.key} className="space-y-1">
+          {group.heading && (
+            <p className="px-3.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {group.heading}
             </p>
-            <p className="text-xs text-[#F5D076] truncate">
-              Institut Aminuddin Baki
-            </p>
-          </div>
-        </div>
-
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Navigasi utama">
-          {navItems.map((item) => {
+          )}
+          {group.items.map((item) => {
             const Icon = item.icon;
             const active = activeRoute === item.id;
             return (
@@ -230,6 +260,29 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
               </button>
             );
           })}
+        </div>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-[264px] lg:fixed lg:inset-y-0 bg-[#0B1F3B] text-white border-r border-[#14325C] z-30">
+        <div className="px-5 py-5 border-b border-white/10 flex items-center gap-3">
+          <IabCrest className="w-9 h-9 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-sm font-bold tracking-tight text-white truncate">
+              Portal Modal Insan
+            </p>
+            <p className="text-xs text-[#F5D076] truncate">
+              Institut Aminuddin Baki
+            </p>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Navigasi utama">
+          {renderNavGroups()}
         </nav>
 
         <div className="p-4 border-t border-white/10 bg-[#08172D]">
@@ -273,26 +326,8 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = activeRoute === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleNav(item.id)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                      active
-                        ? 'bg-[#14325C] text-[#F5D076] border border-[#C69738]/40'
-                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
+            <nav className="flex-1 px-3 py-4 overflow-y-auto">
+              {renderNavGroups()}
             </nav>
             <div className="p-4 border-t border-white/10">
               <button

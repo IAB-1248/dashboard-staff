@@ -83,10 +83,25 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     return Array.from(new Set([...appSkillCategories, ...knowSkillCategories]));
   }, [skillTypeView, appSkillCategories, knowSkillCategories]);
 
+  const isL2Locked = userAccount?.role === 'L2' && !userAccount?.isAdmin;
+
+  const accessibleDepts = useMemo(() => {
+    if (isL2Locked) {
+      return departments.filter((d) => d.id === userAccount?.departmentId);
+    }
+    if (userAccount?.role === 'L1' && !userAccount?.isAdmin) {
+      return departments.filter((d) => d.centerId === userAccount.centerId);
+    }
+    return departments;
+  }, [departments, isL2Locked, userAccount?.role, userAccount?.isAdmin, userAccount?.departmentId, userAccount?.centerId]);
+
   const scopedProfiles = useMemo(() => {
     return profiles.filter((p) => {
       if (!isCountableStaff(p)) return false;
-      if (deptFilter !== 'ALL' && p.departmentId !== deptFilter) return false;
+      if (isL2Locked && userAccount?.departmentId && p.departmentId !== userAccount.departmentId) {
+        return false;
+      }
+      if (!isL2Locked && deptFilter !== 'ALL' && p.departmentId !== deptFilter) return false;
       if (
         categoryFilter !== 'ALL' &&
         p.primaryExpertise !== categoryFilter &&
@@ -96,7 +111,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
       }
       return true;
     });
-  }, [profiles, deptFilter, categoryFilter]);
+  }, [profiles, isL2Locked, userAccount?.departmentId, deptFilter, categoryFilter]);
 
   const totalDenominator = scopedProfiles.length;
   const filledExpertiseCount = scopedProfiles.filter((p) => Boolean(p.primaryExpertise?.trim())).length;
@@ -105,7 +120,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     const items = compMap.get(p.staffId) || [];
     return items.length > 0 || (p.digitalCompetencies?.length || 0) > 0;
   }).length;
-  const incompleteProfilesCount = scopedProfiles.filter((p) => (p.completionPercent || 0) < 80).length;
+  const incompleteProfilesCount = scopedProfiles.filter((p) => (p.completionPercent || 0) < 100).length;
   const avgCompletion =
     totalDenominator > 0
       ? Math.round(scopedProfiles.reduce((acc, p) => acc + (p.completionPercent || 0), 0) / totalDenominator)
@@ -217,12 +232,15 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <select
-              value={deptFilter}
+              value={isL2Locked ? userAccount?.departmentId || '' : deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
-              className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+              disabled={isL2Locked}
+              className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-600"
             >
-              <option value="ALL">Semua Jabatan ({userAccount?.role === 'L2' ? 'Skop L2' : 'Organisasi'})</option>
-              {departments.map((d) => (
+              {!isL2Locked && (
+                <option value="ALL">Semua Jabatan ({userAccount?.role === 'L1' ? 'Pusat' : 'Organisasi'})</option>
+              )}
+              {accessibleDepts.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
                 </option>
@@ -265,7 +283,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             <div>
               <strong>Peringatan Kualiti Data:</strong> Terdapat{' '}
               <span className="font-mono-tabular font-semibold">{unfilledExpertiseCount}</span> profil belum mengisi kepakaran utama dan{' '}
-              <span className="font-mono-tabular font-semibold">{incompleteProfilesCount}</span> profil berada di bawah 80% kelengkapan.
+              <span className="font-mono-tabular font-semibold">{incompleteProfilesCount}</span> profil berada di bawah 100% kelengkapan.
               Elakkan membuat kesimpulan muktamad kekurangan pakar selagi rekod belum dilengkapkan.
             </div>
           </div>

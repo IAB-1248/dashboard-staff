@@ -24,7 +24,6 @@ import {
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
   DEFAULT_PUBLICATION_YEARS,
   buildSafeDriveFilePrefix,
-  computeProfileCompletion,
 } from '../lib/constants';
 import {
   deleteDriveFileApi,
@@ -268,29 +267,6 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
     const centerId = activeProfile?.centerId || userAccount.centerId || '';
     const departmentId = activeProfile?.departmentId || userAccount.departmentId || '';
     const targetUid = activeProfile?.uid || (isOwnRecord ? userAccount.uid : '');
-    const updatedCertCount = newCert ? certificates.length + 1 : certificates.length;
-
-    const nextComp = computeProfileCompletion({
-      profile: {
-        fullName: activeProfile?.fullName || (isOwnRecord ? userAccount.displayName : ''),
-        officialEmail: activeProfile?.officialEmail || (isOwnRecord ? userAccount.email : ''),
-        position: activeProfile?.position || '',
-        grade: activeProfile?.grade || '',
-        scheme: activeProfile?.scheme || '',
-        centerId,
-        departmentId,
-        highestQualification: activeProfile?.highestQualification || '',
-        primaryExpertise: bundleExp?.primaryExpertise || activeProfile?.primaryExpertise || '',
-        digitalCompetencies: nextItems.map((i) => i.categoryName),
-        hasPhoto: Boolean(bundlePhoto || activeProfile?.hasPhoto),
-      },
-      pii: bundlePii,
-      qualificationsCount: bundleQuals.length,
-      expertise: bundleExp,
-      competencies: { items: nextItems },
-      publicationsCount: bundlePubs.length,
-      certificatesCount: updatedCertCount,
-    });
 
     const saved = await saveStaffCompetencies({
       staffId: selectedStaffId,
@@ -298,7 +274,6 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
       centerId,
       departmentId,
       items: nextItems,
-      completion: nextComp,
     });
     setCompetencyItems(saved);
     if (newCert) {
