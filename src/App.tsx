@@ -29,6 +29,7 @@ import {
   subscribeScopedCompetencies,
   subscribeScopedIabCompetencies,
   subscribeScopedStaffProfiles,
+  subscribeUsers,
 } from './services/firestoreService';
 import type {
   AppRoute,
@@ -88,6 +89,7 @@ const AppContent: React.FC = () => {
   const [organizations, setOrganizations] = useState<OrganizationCenter[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [profiles, setProfiles] = useState<StaffProfile[]>([]);
+  const [allUsers, setAllUsers] = useState<UserAccount[]>([]);
   const [competencyRecords, setCompetencyRecords] = useState<CompetencyRecord[]>([]);
   const [iabCompetencyRecords, setIabCompetencyRecords] = useState<IabCompetencyRecord[]>([]);
   const [sysSettings, setSysSettings] = useState<SystemSetting | null>(null);
@@ -113,6 +115,7 @@ const AppContent: React.FC = () => {
       setOrganizations([]);
       setDepartments([]);
       setProfiles([]);
+      setAllUsers([]);
       setCompetencyRecords([]);
       setIabCompetencyRecords([]);
       setSysSettings(null);
@@ -130,6 +133,10 @@ const AppContent: React.FC = () => {
     const unsubProfiles = subscribeScopedStaffProfiles(userAccount, setProfiles);
     const unsubCompetencies = subscribeScopedCompetencies(userAccount, setCompetencyRecords);
     const unsubIabCompetencies = subscribeScopedIabCompetencies(userAccount, setIabCompetencyRecords);
+    const unsubUsers = userAccount.isAdmin ? subscribeUsers(setAllUsers) : () => {};
+    if (!userAccount.isAdmin) {
+      setAllUsers([]);
+    }
     refreshSystemSettings();
 
     return () => {
@@ -138,6 +145,7 @@ const AppContent: React.FC = () => {
       unsubProfiles();
       unsubCompetencies();
       unsubIabCompetencies();
+      unsubUsers();
     };
   }, [
     userAccount?.uid,
@@ -154,6 +162,71 @@ const AppContent: React.FC = () => {
     () => profiles.filter((p) => isCountableStaff(p)),
     [profiles]
   );
+
+  // Untuk L0 Admin pada bahagian KEMASKINI: semua akaun dalam Senarai Akaun Pengguna Sistem boleh dipilih & dibaca
+  const adminKemaskiniProfiles = useMemo(() => {
+    if (!userAccount?.isAdmin) return countableProfiles;
+
+    const orgNameMap = new Map(organizations.map((o) => [o.id, o.name]));
+    const deptNameMap = new Map(departments.map((d) => [d.id, d.name]));
+    const merged = new Map<string, StaffProfile>();
+
+    for (const p of profiles) {
+      if (p.staffId) {
+        merged.set(p.staffId, p);
+      }
+    }
+
+    for (const u of allUsers) {
+      const sid = (u.staffId || '').trim() || `IAB-STF-${u.uid.slice(0, 6).toUpperCase()}`;
+      const existing = merged.get(sid);
+      if (existing) {
+        if (!existing.uid && u.uid) {
+          merged.set(sid, { ...existing, uid: u.uid, role: existing.role || u.role });
+        }
+        continue;
+      }
+      merged.set(sid, {
+        id: sid,
+        staffId: sid,
+        uid: u.uid,
+        fullName: u.displayName || u.email || sid,
+        officialEmail: u.email || '',
+        role: u.role,
+        position: '',
+        grade: '',
+        kupGrade: 'TIDAK BERKENAAN',
+        scheme: '',
+        isLecturer: u.role === 'L1' || u.role === 'L2' || u.role === 'L3',
+        centerId: u.centerId || '',
+        centerName: orgNameMap.get(u.centerId || '') || '',
+        departmentId: u.departmentId || '',
+        departmentName: deptNameMap.get(u.departmentId || '') || '',
+        unit: '',
+        orgPosition: '',
+        headOfCenter: '',
+        headOfDepartment: '',
+        highestQualification: '',
+        primaryExpertise: '',
+        secondaryExpertise: '',
+        digitalCompetencies: [],
+        expertiseKeywords: [],
+        completionPercent: 0,
+        missingSections: [],
+        hasPhoto: false,
+        photoDisplayUrl: '',
+        certificateCount: 0,
+        publicationCount: 0,
+        status: u.status === 'active' ? 'active' : 'draft',
+        createdBy: u.createdBy || u.uid,
+        updatedBy: u.updatedBy || u.uid,
+      });
+    }
+
+    return Array.from(merged.values()).sort((a, b) =>
+      (a.fullName || '').localeCompare(b.fullName || '', 'ms')
+    );
+  }, [userAccount?.isAdmin, countableProfiles, profiles, allUsers, organizations, departments]);
 
   if (loading) {
     return (
@@ -205,6 +278,7 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'profile' && (
         <StaffProfilePage
           targetStaffId={inspectStaffId}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -216,7 +290,7 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'academic-qualifications' && (
         <AcademicQualificationsPage
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -225,7 +299,7 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'teaching-experience' && (
         <PengalamanMengajarPage
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -235,7 +309,7 @@ const AppContent: React.FC = () => {
         <StaffFunctionsPage
           activeSection="latihan"
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -246,7 +320,7 @@ const AppContent: React.FC = () => {
         <StaffFunctionsPage
           activeSection="konsultasi"
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -257,7 +331,7 @@ const AppContent: React.FC = () => {
         <ResearchAndPublicationPage
           mode="penyelidikan"
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -267,7 +341,7 @@ const AppContent: React.FC = () => {
         <ResearchAndPublicationPage
           mode="penerbitan"
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -277,7 +351,7 @@ const AppContent: React.FC = () => {
         <StaffFunctionsPage
           activeSection="pentaksiran"
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -288,7 +362,7 @@ const AppContent: React.FC = () => {
         <StaffFunctionsPage
           activeSection="pemikir"
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -298,7 +372,7 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'pencapaian' && (
         <PencapaianPage
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -307,7 +381,7 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'kompetensi-iab' && (
         <KompetensiIabPage
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -316,7 +390,7 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'digital-competencies' && (
         <DigitalCompetencyPage
           userAccount={userAccount}
-          profiles={countableProfiles}
+          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -330,7 +404,7 @@ const AppContent: React.FC = () => {
           sysSettings={sysSettings}
           organizations={organizations}
           departments={departments}
-          onInspectProfile={handleInspectProfile}
+          onGeneratePdfFor={handleGeneratePdfFor}
         />
       )}
 
@@ -341,7 +415,7 @@ const AppContent: React.FC = () => {
           iabCompetencyRecords={iabCompetencyRecords}
           sysSettings={sysSettings}
           departments={departments}
-          onInspectProfile={handleInspectProfile}
+          onGeneratePdfFor={handleGeneratePdfFor}
         />
       )}
 
@@ -349,6 +423,7 @@ const AppContent: React.FC = () => {
         <ExpertiseDirectoryPage
           profiles={countableProfiles}
           competencyRecords={competencyRecords}
+          iabCompetencyRecords={iabCompetencyRecords}
           sysSettings={sysSettings}
           departments={departments}
           onInspectProfile={handleInspectProfile}
@@ -364,6 +439,7 @@ const AppContent: React.FC = () => {
         <CapacityAnalysisPage
           profiles={countableProfiles}
           competencyRecords={competencyRecords}
+          iabCompetencyRecords={iabCompetencyRecords}
           sysSettings={sysSettings}
           departments={departments}
         />

@@ -4,6 +4,7 @@ import {
   Briefcase,
   Building2,
   Edit3,
+  Eye,
   Loader2,
   Plus,
   Save,
@@ -140,9 +141,15 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
     }
   }, [userAccount.staffId, selectedStaffId]);
 
+  const [adminEditMode, setAdminEditMode] = useState(false);
+
+  useEffect(() => {
+    setAdminEditMode(false);
+  }, [selectedStaffId]);
+
   const activeProfile = profiles.find((p) => p.staffId === selectedStaffId);
   const isOwnRecord = selectedStaffId === userAccount.staffId;
-  const canEdit = userAccount.isAdmin || isOwnRecord;
+  const canEdit = isOwnRecord || (userAccount.isAdmin && adminEditMode);
 
   const loadTeachingRecords = async (staffIdToLoad: string) => {
     if (!staffIdToLoad) return;
@@ -464,29 +471,52 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
           </div>
         </div>
 
-        {canSwitchStaff && profiles.length > 0 && (
-          <div className="flex items-center gap-2 min-w-[260px]">
-            <Users className="w-4 h-4 text-slate-500 shrink-0" />
-            <select
-              value={selectedStaffId}
-              onChange={(e) => setSelectedStaffId(e.target.value)}
-              aria-label="Pilih Pegawai"
-              className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
-            >
-              {!profiles.some((p) => p.staffId === userAccount.staffId) &&
-                userAccount.staffId && (
-                  <option value={userAccount.staffId}>
-                    {userAccount.displayName} (Rekod Saya)
+        <div className="flex flex-wrap items-center gap-2">
+          {canSwitchStaff && profiles.length > 0 && (
+            <div className="flex items-center gap-2 min-w-[260px]">
+              <Users className="w-4 h-4 text-slate-500 shrink-0" />
+              <select
+                value={selectedStaffId}
+                onChange={(e) => setSelectedStaffId(e.target.value)}
+                aria-label="Pilih Pegawai"
+                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
+              >
+                {!profiles.some((p) => p.staffId === userAccount.staffId) &&
+                  userAccount.staffId && (
+                    <option value={userAccount.staffId}>
+                      {userAccount.displayName} (Rekod Saya)
+                    </option>
+                  )}
+                {profiles.map((p) => (
+                  <option key={p.staffId} value={p.staffId}>
+                    {p.fullName} ({p.staffId})
                   </option>
-                )}
-              {profiles.map((p) => (
-                <option key={p.staffId} value={p.staffId}>
-                  {p.fullName} ({p.staffId})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+                ))}
+              </select>
+            </div>
+          )}
+          {userAccount.isAdmin && !isOwnRecord && (
+            <button
+              type="button"
+              onClick={() => setAdminEditMode((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                adminEditMode
+                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                  : 'bg-[#0B1F3B] text-white border-[#0B1F3B] hover:bg-[#14325C]'
+              }`}
+            >
+              {adminEditMode ? (
+                <>
+                  <Eye className="w-3.5 h-3.5" /> Mod Lihat Sahaja
+                </>
+              ) : (
+                <>
+                  <Edit3 className="w-3.5 h-3.5" /> Kemas Kini
+                </>
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (

@@ -6,6 +6,8 @@ import {
   Link2,
   Save,
   Settings,
+  UserCircle2,
+  Users,
 } from 'lucide-react';
 import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { CertificateManager } from '../components/CertificateManager';
@@ -50,6 +52,7 @@ import type {
 
 interface StaffProfilePageProps {
   targetStaffId?: string | null;
+  profiles?: StaffProfile[];
   organizations: OrganizationCenter[];
   departments: Department[];
   sysSettings?: SystemSetting | null;
@@ -68,6 +71,7 @@ function splitCsv(val: string): string[] {
 
 export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   targetStaffId,
+  profiles = [],
   organizations,
   departments,
   sysSettings: propSysSettings,
@@ -77,8 +81,21 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   const { userAccount, firebaseUser, linkGoogleProviderToCurrentUser } = useAuth();
   const { showToast } = useToast();
 
-  const effectiveStaffId = targetStaffId || userAccount?.staffId || '';
-  const isOwnProfile = !targetStaffId || targetStaffId === userAccount?.staffId;
+  const canSwitchStaff = Boolean(userAccount?.isAdmin);
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(
+    targetStaffId || userAccount?.staffId || ''
+  );
+
+  useEffect(() => {
+    if (targetStaffId) {
+      setSelectedStaffId(targetStaffId);
+    } else if (!selectedStaffId && userAccount?.staffId) {
+      setSelectedStaffId(userAccount.staffId);
+    }
+  }, [targetStaffId, userAccount?.staffId]);
+
+  const effectiveStaffId = selectedStaffId || targetStaffId || userAccount?.staffId || '';
+  const isOwnProfile = !effectiveStaffId || effectiveStaffId === userAccount?.staffId;
   const canEdit = Boolean(isOwnProfile || userAccount?.isAdmin);
 
   const [loading, setLoading] = useState(true);
@@ -226,9 +243,10 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       const p = bundle.profile;
       const priv = bundle.pii;
       const exp = bundle.expertise;
+      const targetStub = profiles.find((x) => x.staffId === effectiveStaffId);
 
-      setFullName(p?.fullName || (isOwnProfile ? userAccount.displayName : ''));
-      setOfficialEmail(p?.officialEmail || (isOwnProfile ? userAccount.email : ''));
+      setFullName(p?.fullName || (isOwnProfile ? userAccount.displayName : targetStub?.fullName || ''));
+      setOfficialEmail(p?.officialEmail || (isOwnProfile ? userAccount.email : targetStub?.officialEmail || ''));
       setPhone(priv?.phone || '');
       setGender(priv?.gender || '');
       setIcNumber(priv?.icNumber || '');
@@ -238,7 +256,11 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       setGrade(p?.grade || '');
       setKupGrade(p?.kupGrade || 'TIDAK BERKENAAN');
       setScheme(p?.scheme || 'Pegawai Perkhidmatan Pendidikan');
-      setIsLecturer(p?.isLecturer ?? (userAccount.role === 'L1' || userAccount.role === 'L2' || userAccount.role === 'L3'));
+      setIsLecturer(
+        p?.isLecturer ??
+          targetStub?.isLecturer ??
+          (userAccount.role === 'L1' || userAccount.role === 'L2' || userAccount.role === 'L3')
+      );
       const loadedApptDate = priv?.appointmentDate || '';
       setAppointmentDate(loadedApptDate);
       setServiceStatus(priv?.serviceStatus || 'Tetap');
@@ -246,8 +268,13 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
         loadedApptDate ? computeYearsOfService(loadedApptDate) : (priv?.yearsOfService ?? 0)
       );
 
-      const cid = p?.centerId || userAccount.centerId || organizations[0]?.id || '';
-      const did = p?.departmentId || userAccount.departmentId || '';
+      const cid =
+        p?.centerId ||
+        targetStub?.centerId ||
+        (isOwnProfile ? userAccount.centerId : '') ||
+        organizations[0]?.id ||
+        '';
+      const did = p?.departmentId || targetStub?.departmentId || (isOwnProfile ? userAccount.departmentId : '') || '';
       setCenterId(cid);
       setDepartmentId(did);
       setUnit(p?.unit || '');
@@ -292,8 +319,13 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   const resolvedHeadOfCenter = selectedCenter?.headName?.trim() || 'TIADA MAKLUMAT';
   const resolvedHeadOfDepartment = selectedDept?.headName?.trim() || 'TIADA MAKLUMAT';
 
+  const activeProfileStub = useMemo(
+    () => profiles.find((x) => x.staffId === effectiveStaffId),
+    [profiles, effectiveStaffId]
+  );
+
   const resolvedRoleForCompletion =
-    profile?.role || (isOwnProfile ? userAccount?.role : undefined);
+    profile?.role || activeProfileStub?.role || (isOwnProfile ? userAccount?.role : undefined);
 
   const liveCompletion = useMemo(() => {
     return computeProfileCompletion({
@@ -370,15 +402,17 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
     setSaving(true);
     try {
       const ownUid = firebaseUser?.uid || userAccount.uid;
-      const targetUid = profile?.uid || (isOwnProfile ? ownUid : '');
+      const targetUid = profile?.uid || activeProfileStub?.uid || (isOwnProfile ? ownUid : '');
       const centerName = selectedCenter?.name || profile?.centerName || '';
       const departmentName = selectedDept?.name || profile?.departmentName || '';
+      const resolvedRole = profile?.role || activeProfileStub?.role || (isOwnProfile ? userAccount.role : undefined);
 
       await saveFullStaffProfile({
         profile: {
           id: effectiveStaffId,
           staffId: effectiveStaffId,
           uid: targetUid,
+          ...(resolvedRole ? { role: resolvedRole } : {}),
           fullName: fullName.trim(),
           officialEmail: officialEmail.trim().toLowerCase(),
           position: position.trim(),
@@ -592,17 +626,69 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   }
 
   const hasGoogleLinked = firebaseUser?.providerData.some((p) => p.providerId === 'google.com');
+  const isEditableActive = canEdit && mode === 'edit';
 
   return (
     <div className="space-y-6">
-      {targetStaffId && onClearTarget && (
+      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-xl bg-[#0B1F3B] text-[#F5D076] flex items-center justify-center shrink-0">
+            <UserCircle2 className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-extrabold text-[#0B1F3B]">Profil Pegawai</h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Maklumat peribadi, perkhidmatan, organisasi serta gambar dan sijil rasmi pegawai IAB.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {canSwitchStaff && (profiles.length > 0 || Boolean(userAccount?.staffId)) && (
+            <div className="flex items-center gap-2 min-w-[280px]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
+                NAMA PEGAWAI
+              </span>
+              <Users className="w-4 h-4 text-slate-500 shrink-0" />
+              <select
+                value={effectiveStaffId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedStaffId(nextId);
+                  if (targetStaffId && nextId !== targetStaffId) {
+                    onClearTarget?.();
+                  }
+                }}
+                aria-label="NAMA PEGAWAI"
+                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
+              >
+                {!profiles.some((p) => p.staffId === userAccount?.staffId) && userAccount?.staffId && (
+                  <option value={userAccount.staffId}>
+                    {userAccount.displayName} (Rekod Saya)
+                  </option>
+                )}
+                {profiles.map((p) => (
+                  <option key={p.staffId} value={p.staffId}>
+                    {p.fullName} ({p.staffId})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {targetStaffId && effectiveStaffId === targetStaffId && !isOwnProfile && onClearTarget && (
         <div className="flex items-center justify-between bg-[#0B1F3B] text-white px-4 py-3 rounded-xl text-xs">
           <span>
             Sedang memaparkan profil pegawai: <strong>{fullName || targetStaffId}</strong> ({targetStaffId})
           </span>
           <button
             type="button"
-            onClick={onClearTarget}
+            onClick={() => {
+              setSelectedStaffId(userAccount?.staffId || '');
+              onClearTarget();
+            }}
             className="px-3 py-1 bg-white/15 hover:bg-white/25 rounded-md font-semibold"
           >
             Kembali ke Profil Saya
@@ -912,36 +998,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg disabled:bg-slate-50"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Nama Ketua Jabatan (Autofill)
-                      </label>
-                      <input
-                        type="text"
-                        readOnly
-                        disabled
-                        value={resolvedHeadOfDepartment}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-100 text-slate-700 cursor-not-allowed"
-                      />
-                      <p className="text-[11px] text-slate-500 mt-1">
-                        Diambil daripada pangkalan data jabatan (tidak boleh diedit).
-                      </p>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Nama Ketua Pusat (Autofill)
-                      </label>
-                      <input
-                        type="text"
-                        readOnly
-                        disabled
-                        value={resolvedHeadOfCenter}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-100 text-slate-700 cursor-not-allowed"
-                      />
-                      <p className="text-[11px] text-slate-500 mt-1">
-                        Diambil daripada pangkalan data pusat (tidak boleh diedit).
-                      </p>
-                    </div>
+
                   </div>
                 </div>
 
@@ -951,7 +1008,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <label className="block text-xs font-semibold text-slate-700">Jawatan</label>
-                        {userAccount?.isAdmin && canEdit && (
+                        {userAccount?.isAdmin && isEditableActive && (
                           <button
                             type="button"
                             onClick={() => setCatalogModalKind('position')}
@@ -981,7 +1038,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <label className="block text-xs font-semibold text-slate-700">Gred Hakiki</label>
-                        {userAccount?.isAdmin && canEdit && (
+                        {userAccount?.isAdmin && isEditableActive && (
                           <button
                             type="button"
                             onClick={() => setCatalogModalKind('grade')}
@@ -1011,7 +1068,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <label className="block text-xs font-semibold text-slate-700">Gred KUP</label>
-                        {userAccount?.isAdmin && canEdit && (
+                        {userAccount?.isAdmin && isEditableActive && (
                           <button
                             type="button"
                             onClick={() => setCatalogModalKind('grade')}
@@ -1040,7 +1097,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <label className="block text-xs font-semibold text-slate-700">Skim Perkhidmatan</label>
-                        {userAccount?.isAdmin && canEdit && (
+                        {userAccount?.isAdmin && isEditableActive && (
                           <button
                             type="button"
                             onClick={() => setCatalogModalKind('scheme')}
@@ -1084,7 +1141,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <label className="block text-xs font-semibold text-slate-700">Status Perkhidmatan</label>
-                        {userAccount?.isAdmin && canEdit && (
+                        {userAccount?.isAdmin && isEditableActive && (
                           <button
                             type="button"
                             onClick={() => setCatalogModalKind('status')}
@@ -1201,30 +1258,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg disabled:bg-slate-50"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Ketua Pusat (Autofill)
-                      </label>
-                      <input
-                        type="text"
-                        readOnly
-                        disabled
-                        value={resolvedHeadOfCenter}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-100 text-slate-700 cursor-not-allowed"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Ketua Jabatan (Autofill)
-                      </label>
-                      <input
-                        type="text"
-                        readOnly
-                        disabled
-                        value={resolvedHeadOfDepartment}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-100 text-slate-700 cursor-not-allowed"
-                      />
-                    </div>
+
                   </div>
                 </div>
               </div>
@@ -1254,7 +1288,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       )}
                     </div>
                   </div>
-                  {canEdit && (
+                  {isEditableActive && (
                     <button
                       type="button"
                       onClick={() => setPhotoModalOpen(true)}
@@ -1274,7 +1308,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                   centerId={centerId}
                   departmentId={departmentId}
                   certificates={certificates}
-                  canEdit={canEdit}
+                  canEdit={isEditableActive}
                   onChanged={loadBundle}
                 />
               </div>

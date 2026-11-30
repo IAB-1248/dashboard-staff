@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Edit3, GraduationCap, Loader2, Plus, Save, Settings, Trash2, Users, X, Check } from 'lucide-react';
+import { Edit3, Eye, GraduationCap, Loader2, Plus, Save, Settings, Trash2, Users, X, Check } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import {
@@ -75,10 +75,16 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
     }
   }, [userAccount.staffId, selectedStaffId]);
 
+  const [adminEditMode, setAdminEditMode] = useState(false);
+
+  useEffect(() => {
+    setAdminEditMode(false);
+  }, [selectedStaffId]);
+
   const activeProfile =
     profiles.find((p) => p.staffId === selectedStaffId) || targetProfile;
   const isOwnRecord = selectedStaffId === userAccount.staffId;
-  const canEdit = userAccount.isAdmin || isOwnRecord;
+  const canEdit = isOwnRecord || (userAccount.isAdmin && adminEditMode);
 
   const institutionOptions = useMemo(
     () =>
@@ -230,6 +236,27 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
                 ))}
               </select>
             </div>
+          )}
+          {userAccount.isAdmin && !isOwnRecord && (
+            <button
+              type="button"
+              onClick={() => setAdminEditMode((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                adminEditMode
+                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                  : 'bg-[#0B1F3B] text-white border-[#0B1F3B] hover:bg-[#14325C]'
+              }`}
+            >
+              {adminEditMode ? (
+                <>
+                  <Eye className="w-3.5 h-3.5" /> Mod Lihat Sahaja
+                </>
+              ) : (
+                <>
+                  <Edit3 className="w-3.5 h-3.5" /> Kemas Kini
+                </>
+              )}
+            </button>
           )}
         </div>
       </div>

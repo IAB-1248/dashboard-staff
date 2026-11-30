@@ -12,19 +12,32 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertTriangle, Info } from 'lucide-react';
+import { AlertTriangle, Award, Briefcase, Cpu, Info, Layers, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
   DEFAULT_EXPERTISE_CATEGORIES,
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
+  IAB_CERT_DEFINITIONS,
+  IAB_CERT_SHORT_CODES,
+  RESEARCH_PUBLICATION_TYPES,
+  WRITING_PUBLICATION_TYPES,
   isCountableStaff,
 } from '../lib/constants';
-import { getSystemSettings } from '../services/firestoreService';
+import {
+  getAllExpertiseForScope,
+  getAllPublicationsForScope,
+  getAllStaffFunctionsForScope,
+  getSystemSettings,
+} from '../services/firestoreService';
 import type {
   CompetencyItem,
   CompetencyRecord,
   Department,
+  ExpertiseRecord,
+  IabCompetencyRecord,
+  Publication,
+  StaffFunctionsRecord,
   StaffProfile,
   SystemSetting,
 } from '../types/iab';
@@ -32,20 +45,39 @@ import type {
 interface CapacityAnalysisPageProps {
   profiles: StaffProfile[];
   competencyRecords?: CompetencyRecord[];
+  iabCompetencyRecords?: IabCompetencyRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
 }
 
-const CHART_COLORS = ['#0B1F3B', '#C69738', '#1E40AF', '#0F766E', '#64748B', '#B45309'];
+const IAB_CERT_COLORS = ['#4F46E5', '#7C3AED', '#0284C7', '#0D9488', '#059669', '#D97706'];
+const FUNCTION_COLORS = ['#0284C7', '#0D9488', '#7C3AED', '#D97706', '#059669', '#E11D48'];
+const QUAL_COLORS = ['#0B1F3B', '#0284C7', '#0D9488', '#D97706', '#7C3AED', '#E11D48', '#64748B'];
+const LEVEL_COLORS: Record<CompetencyItem['level'], string> = {
+  Asas: '#F59E0B',
+  Pertengahan: '#8B5CF6',
+  Lanjutan: '#0284C7',
+  Pakar: '#059669',
+};
+
+function pct(count: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.round((count / total) * 100);
+}
 
 export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   profiles,
   competencyRecords = [],
+  iabCompetencyRecords = [],
   sysSettings: propSysSettings,
   departments,
 }) => {
   const { userAccount } = useAuth();
   const [localSettings, setLocalSettings] = useState<SystemSetting | null>(null);
+  const [expertiseMap, setExpertiseMap] = useState<Map<string, ExpertiseRecord>>(new Map());
+  const [functionsMap, setFunctionsMap] = useState<Map<string, StaffFunctionsRecord>>(new Map());
+  const [publicationsMap, setPublicationsMap] = useState<Map<string, Publication[]>>(new Map());
+
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [skillTypeView, setSkillTypeView] = useState<'ALL' | 'aplikasi' | 'pengetahuan'>('ALL');
@@ -53,10 +85,48 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   const sysSettings = propSysSettings || localSettings;
 
   useEffect(() => {
+    if (!userAccount) return;
+    let cancelled = false;
+
+    getAllExpertiseForScope(userAccount)
+      .then((list) => {
+        if (cancelled) return;
+        const m = new Map<string, ExpertiseRecord>();
+        for (const item of list) m.set(item.staffId, item);
+        setExpertiseMap(m);
+      })
+      .catch(() => {});
+
+    getAllStaffFunctionsForScope(userAccount)
+      .then((list) => {
+        if (cancelled) return;
+        const m = new Map<string, StaffFunctionsRecord>();
+        for (const item of list) m.set(item.staffId, item);
+        setFunctionsMap(m);
+      })
+      .catch(() => {});
+
+    getAllPublicationsForScope(userAccount)
+      .then((list) => {
+        if (cancelled) return;
+        const m = new Map<string, Publication[]>();
+        for (const pub of list) {
+          const arr = m.get(pub.staffId) || [];
+          arr.push(pub);
+          m.set(pub.staffId, arr);
+        }
+        setPublicationsMap(m);
+      })
+      .catch(() => {});
+
     if (!propSysSettings) {
       getSystemSettings().then(setLocalSettings).catch(() => {});
     }
-  }, [propSysSettings]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userAccount?.uid, propSysSettings]);
 
   const compMap = useMemo(() => {
     const m = new Map<string, CompetencyItem[]>();
@@ -66,6 +136,14 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     return m;
   }, [competencyRecords]);
 
+  const iabMap = useMemo(() => {
+    const m = new Map<string, IabCompetencyRecord>();
+    for (const rec of iabCompetencyRecords) {
+      m.set(rec.staffId, rec);
+    }
+    return m;
+  }, [iabCompetencyRecords]);
+
   const expertiseCategories = sysSettings?.expertiseCategories?.length
     ? sysSettings.expertiseCategories
     : DEFAULT_EXPERTISE_CATEGORIES;
@@ -73,6 +151,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   const appSkillCategories = sysSettings?.applicationSkillCategories?.length
     ? sysSettings.applicationSkillCategories
     : DEFAULT_APPLICATION_SKILL_CATEGORIES;
+
   const knowSkillCategories = sysSettings?.knowledgeSkillCategories?.length
     ? sysSettings.knowledgeSkillCategories
     : DEFAULT_KNOWLEDGE_SKILL_CATEGORIES;
@@ -93,7 +172,14 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
       return departments.filter((d) => d.centerId === userAccount.centerId);
     }
     return departments;
-  }, [departments, isL2Locked, userAccount?.role, userAccount?.isAdmin, userAccount?.departmentId, userAccount?.centerId]);
+  }, [
+    departments,
+    isL2Locked,
+    userAccount?.role,
+    userAccount?.isAdmin,
+    userAccount?.departmentId,
+    userAccount?.centerId,
+  ]);
 
   const scopedProfiles = useMemo(() => {
     return profiles.filter((p) => {
@@ -120,20 +206,150 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     const items = compMap.get(p.staffId) || [];
     return items.length > 0 || (p.digitalCompetencies?.length || 0) > 0;
   }).length;
+  const filledIabCount = scopedProfiles.filter((p) => {
+    const rec = iabMap.get(p.staffId);
+    if (!rec) return false;
+    const hasCert = (rec.certifications || []).some((c) => c.status === 'Ada');
+    const hasMod = (rec.modules || []).length > 0;
+    return hasCert || hasMod;
+  }).length;
   const incompleteProfilesCount = scopedProfiles.filter((p) => (p.completionPercent || 0) < 100).length;
   const avgCompletion =
     totalDenominator > 0
-      ? Math.round(scopedProfiles.reduce((acc, p) => acc + (p.completionPercent || 0), 0) / totalDenominator)
+      ? Math.round(
+          scopedProfiles.reduce((acc, p) => acc + (p.completionPercent || 0), 0) / totalDenominator
+        )
       : 0;
 
   const dataSufficiencyWarning = avgCompletion < 75 || unfilledExpertiseCount > 0;
 
-  // Competency AI & Digital bar chart (using new Tab F items with fallback to digitalCompetencies)
-  const competencyData = useMemo(() => {
+  // =========================================================
+  // BAHAGIAN 1: KOMPETENSI IAB
+  // =========================================================
+  const iabCertStats = useMemo(() => {
+    return IAB_CERT_DEFINITIONS.map((def, idx) => {
+      const count = scopedProfiles.filter((p) => {
+        const rec = iabMap.get(p.staffId);
+        return (rec?.certifications || []).some((c) => c.key === def.key && c.status === 'Ada');
+      }).length;
+      return {
+        key: def.key,
+        code: IAB_CERT_SHORT_CODES[def.key],
+        label: def.label,
+        count,
+        percent: pct(count, totalDenominator),
+        color: IAB_CERT_COLORS[idx % IAB_CERT_COLORS.length],
+      };
+    });
+  }, [scopedProfiles, iabMap, totalDenominator]);
+
+  const moduleBuilderCount = useMemo(() => {
+    return scopedProfiles.filter((p) => {
+      const rec = iabMap.get(p.staffId);
+      return (rec?.modules || []).length > 0;
+    }).length;
+  }, [scopedProfiles, iabMap]);
+
+  const iabModuleRoleChartData = useMemo(() => {
+    const map = new Map<
+      string,
+      { name: string; fullName: string; KPR: number; PRU: number; Ahli: number; total: number }
+    >();
+    for (const p of scopedProfiles) {
+      const rec = iabMap.get(p.staffId);
+      for (const mod of rec?.modules || []) {
+        const name = mod.moduleName?.trim();
+        if (!name) continue;
+        const entry = map.get(name) || {
+          name: name.length > 28 ? `${name.slice(0, 26)}...` : name,
+          fullName: name,
+          KPR: 0,
+          PRU: 0,
+          Ahli: 0,
+          total: 0,
+        };
+        if (mod.contribution === 'KETUA PAKAR RUJUK (KPR)') entry.KPR += 1;
+        else if (mod.contribution === 'PAKAR RUJUK UTAMA (PRU)') entry.PRU += 1;
+        else entry.Ahli += 1;
+        entry.total += 1;
+        map.set(name, entry);
+      }
+    }
+    return Array.from(map.values())
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 8);
+  }, [scopedProfiles, iabMap]);
+
+  // =========================================================
+  // BAHAGIAN 2: KOMPETENSI DIGITAL & AI
+  // =========================================================
+  const digitalSummary = useMemo(() => {
+    let staffAdvanced = 0;
+    let staffCertified = 0;
+    let aplikasiEntries = 0;
+    let pengetahuanEntries = 0;
+    const levelCounts: Record<CompetencyItem['level'], number> = {
+      Asas: 0,
+      Pertengahan: 0,
+      Lanjutan: 0,
+      Pakar: 0,
+    };
+
+    for (const p of scopedProfiles) {
+      const items = compMap.get(p.staffId) || [];
+      const filteredItems = items.filter(
+        (i) => skillTypeView === 'ALL' || i.skillType === skillTypeView
+      );
+      if (filteredItems.some((i) => i.level === 'Lanjutan' || i.level === 'Pakar')) {
+        staffAdvanced += 1;
+      }
+      if (filteredItems.some((i) => i.hasCertificate)) {
+        staffCertified += 1;
+      }
+      for (const item of items) {
+        if (item.skillType === 'aplikasi') aplikasiEntries += 1;
+        else pengetahuanEntries += 1;
+      }
+      for (const item of filteredItems) {
+        if (levelCounts[item.level] !== undefined) {
+          levelCounts[item.level] += 1;
+        }
+      }
+    }
+
+    const levelDonut = (['Pakar', 'Lanjutan', 'Pertengahan', 'Asas'] as CompetencyItem['level'][])
+      .map((lvl) => ({
+        name: lvl,
+        value: levelCounts[lvl],
+        color: LEVEL_COLORS[lvl],
+      }))
+      .filter((d) => d.value > 0);
+
+    const certDonut = [
+      { name: 'Ada Sijil AI / Digital', value: staffCertified, color: '#059669' },
+      {
+        name: 'Belum Ada Sijil',
+        value: Math.max(0, totalDenominator - staffCertified),
+        color: '#CBD5E1',
+      },
+    ];
+
+    return {
+      staffAdvanced,
+      staffCertified,
+      aplikasiEntries,
+      pengetahuanEntries,
+      levelDonut,
+      certDonut,
+    };
+  }, [scopedProfiles, compMap, skillTypeView, totalDenominator]);
+
+  const competencyBarData = useMemo(() => {
     return competencyCategories.map((cat) => {
-      let asasPertengahan = 0;
-      let lanjutanPakar = 0;
-      let bersijil = 0;
+      let asas = 0;
+      let pertengahan = 0;
+      let lanjutan = 0;
+      let pakar = 0;
 
       for (const p of scopedProfiles) {
         const items = compMap.get(p.staffId) || [];
@@ -143,26 +359,166 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             (skillTypeView === 'ALL' || i.skillType === skillTypeView)
         );
         if (matched.length > 0) {
-          const hasAdvanced = matched.some((m) => m.level === 'Lanjutan' || m.level === 'Pakar');
-          if (hasAdvanced) lanjutanPakar += 1;
-          else asasPertengahan += 1;
-          if (matched.some((m) => m.hasCertificate)) bersijil += 1;
+          const priority = { Pakar: 4, Lanjutan: 3, Pertengahan: 2, Asas: 1 };
+          const best = matched.reduce((acc, cur) =>
+            priority[cur.level] > priority[acc.level] ? cur : acc
+          );
+          if (best.level === 'Pakar') pakar += 1;
+          else if (best.level === 'Lanjutan') lanjutan += 1;
+          else if (best.level === 'Pertengahan') pertengahan += 1;
+          else asas += 1;
         } else if (items.length === 0 && p.digitalCompetencies?.includes(cat)) {
-          asasPertengahan += 1;
+          asas += 1;
         }
       }
 
       return {
         name: cat,
-        asasPertengahan,
-        lanjutanPakar,
-        bersijil,
-        jumlah: asasPertengahan + lanjutanPakar,
+        pakar,
+        lanjutan,
+        pertengahan,
+        asas,
+        jumlah: pakar + lanjutan + pertengahan + asas,
       };
     });
   }, [scopedProfiles, compMap, competencyCategories, skillTypeView]);
 
-  // Qualification Pie
+  // =========================================================
+  // BAHAGIAN 3: KEPAKARAN MENGIKUT FUNGSI
+  // =========================================================
+  const functionCapacityCards = useMemo(() => {
+    let f1Staff = 0;
+    let f1Records = 0;
+    let f2Staff = 0;
+    let f2Records = 0;
+    let f3Staff = 0;
+    let f3Records = 0;
+    let f4Staff = 0;
+    let f4Records = 0;
+    let f5Staff = 0;
+    let f5Records = 0;
+    let f6Staff = 0;
+    let f6Records = 0;
+
+    for (const p of scopedProfiles) {
+      const fn = functionsMap.get(p.staffId);
+      const pubs = publicationsMap.get(p.staffId) || [];
+
+      const latihanCount = (fn?.trainings?.length || 0) + (fn?.programManagements?.length || 0);
+      if (latihanCount > 0) {
+        f1Staff += 1;
+        f1Records += latihanCount;
+      }
+
+      const konsultasiCount = fn?.consultations?.length || 0;
+      if (konsultasiCount > 0) {
+        f2Staff += 1;
+        f2Records += konsultasiCount;
+      }
+
+      const researchCount = pubs.filter((x) => RESEARCH_PUBLICATION_TYPES.includes(x.type)).length;
+      if (researchCount > 0) {
+        f3Staff += 1;
+        f3Records += researchCount;
+      }
+
+      const writingCount = pubs.filter((x) => WRITING_PUBLICATION_TYPES.includes(x.type)).length;
+      if (writingCount > 0) {
+        f4Staff += 1;
+        f4Records += writingCount;
+      }
+
+      const pentaksiranCount =
+        (fn?.npqelSupervisions?.length || 0) + (fn?.programEvaluations?.length || 0);
+      if (pentaksiranCount > 0) {
+        f5Staff += 1;
+        f5Records += pentaksiranCount;
+      }
+
+      const pemikirCount = fn?.thinkTankEntries?.length || 0;
+      if (pemikirCount > 0) {
+        f6Staff += 1;
+        f6Records += pemikirCount;
+      }
+    }
+
+    return [
+      {
+        key: 'fungsi-latihan',
+        code: 'F1',
+        label: 'Latihan & Pembangunan',
+        staffCount: f1Staff,
+        recordCount: f1Records,
+        color: FUNCTION_COLORS[0],
+        bgTint: 'bg-sky-50 border-sky-200',
+        textAccent: 'text-sky-700',
+      },
+      {
+        key: 'fungsi-konsultasi',
+        code: 'F2',
+        label: 'Konsultasi',
+        staffCount: f2Staff,
+        recordCount: f2Records,
+        color: FUNCTION_COLORS[1],
+        bgTint: 'bg-teal-50 border-teal-200',
+        textAccent: 'text-teal-700',
+      },
+      {
+        key: 'fungsi-penyelidikan',
+        code: 'F3',
+        label: 'Penyelidikan',
+        staffCount: f3Staff,
+        recordCount: f3Records,
+        color: FUNCTION_COLORS[2],
+        bgTint: 'bg-violet-50 border-violet-200',
+        textAccent: 'text-violet-700',
+      },
+      {
+        key: 'fungsi-penerbitan',
+        code: 'F4',
+        label: 'Penerbitan',
+        staffCount: f4Staff,
+        recordCount: f4Records,
+        color: FUNCTION_COLORS[3],
+        bgTint: 'bg-amber-50 border-amber-200',
+        textAccent: 'text-amber-700',
+      },
+      {
+        key: 'fungsi-pentaksiran',
+        code: 'F5',
+        label: 'Pentaksiran',
+        staffCount: f5Staff,
+        recordCount: f5Records,
+        color: FUNCTION_COLORS[4],
+        bgTint: 'bg-emerald-50 border-emerald-200',
+        textAccent: 'text-emerald-700',
+      },
+      {
+        key: 'fungsi-pemikir',
+        code: 'F6',
+        label: 'Pasukan Pemikir',
+        staffCount: f6Staff,
+        recordCount: f6Records,
+        color: FUNCTION_COLORS[5],
+        bgTint: 'bg-rose-50 border-rose-200',
+        textAccent: 'text-rose-700',
+      },
+    ];
+  }, [scopedProfiles, functionsMap, publicationsMap]);
+
+  const roleExpCounts = useMemo(() => {
+    let facilitator = 0;
+    let speaker = 0;
+    let coach = 0;
+    for (const p of scopedProfiles) {
+      const exp = expertiseMap.get(p.staffId);
+      if (exp?.facilitatorExp?.trim()) facilitator += 1;
+      if (exp?.speakerExp?.trim()) speaker += 1;
+      if (exp?.coachExp?.trim()) coach += 1;
+    }
+    return { facilitator, speaker, coach };
+  }, [scopedProfiles, expertiseMap]);
+
   const qualPieData = useMemo(() => {
     const m = new Map<string, number>();
     for (const p of scopedProfiles) {
@@ -172,7 +528,6 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     return Array.from(m.entries()).map(([name, value]) => ({ name, value }));
   }, [scopedProfiles]);
 
-  // Lecturer vs Non-lecturer Donut
   const instructorDonutData = useMemo(() => {
     const lecturers = scopedProfiles.filter((p) => p.isLecturer).length;
     const nonLecturers = totalDenominator - lecturers;
@@ -182,7 +537,6 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     ];
   }, [scopedProfiles, totalDenominator]);
 
-  // Gap Analysis Table across all standard expertise categories
   const gapRows = useMemo(() => {
     return expertiseCategories
       .map((cat) => {
@@ -191,27 +545,42 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
         const totalCapable = scopedProfiles.filter(
           (p) => p.primaryExpertise === cat || p.secondaryExpertise === cat
         ).length;
-        const pct = filledExpertiseCount > 0 ? Math.round((totalCapable / filledExpertiseCount) * 100) : 0;
+        const percent = filledExpertiseCount > 0 ? Math.round((totalCapable / filledExpertiseCount) * 100) : 0;
 
         let statusText = 'Kapasiti Mencukupi';
         if (totalCapable === 0) {
-          statusText = dataSufficiencyWarning ? 'Tiada Rekod (Semak Kelengkapan Data)' : 'Jurang Kritikal (0 Pakar)';
+          statusText = dataSufficiencyWarning
+            ? 'Tiada Rekod (Semak Kelengkapan Data)'
+            : 'Jurang Kritikal (0 Pakar)';
         } else if (totalCapable === 1) {
           statusText = 'Risiko Kebergantungan Tunggal (1 Pakar)';
         }
         return {
           category: cat,
+          shortName: cat.length > 26 ? `${cat.slice(0, 24)}...` : cat,
           primaryCount,
           secondaryCount,
           totalCapable,
-          pct,
+          pct: percent,
           statusText,
         };
       })
       .sort((a, b) => a.totalCapable - b.totalCapable);
   }, [scopedProfiles, expertiseCategories, filledExpertiseCount, dataSufficiencyWarning]);
 
-  // Department x Expertise Heatmap Matrix
+  const expertiseChartData = useMemo(
+    () =>
+      [...gapRows]
+        .sort((a, b) => b.totalCapable - a.totalCapable)
+        .map((r) => ({
+          name: r.shortName,
+          fullName: r.category,
+          primaryCount: r.primaryCount,
+          secondaryCount: r.secondaryCount,
+        })),
+    [gapRows]
+  );
+
   const activeDepts = useMemo(() => {
     const ids = new Set(scopedProfiles.map((p) => p.departmentId).filter(Boolean));
     return departments.filter((d) => ids.has(d.id));
@@ -220,25 +589,36 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   const topCategoriesForHeatmap = expertiseCategories.slice(0, 6);
 
   return (
-    <div className="space-y-6">
-      {/* Header & Methodology Notice */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+    <div className="space-y-8">
+      {/* Header, Filters & Methodology Bar */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-bold text-[#0B1F3B]">Analisis Kapasiti Kepakaran Organisasi</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Sokongan keputusan pengurusan berasaskan rekod pangkalan data sebenar (tidak termasuk Admin L0).
-            </p>
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-[#0B1F3B] text-[#F5D076] flex items-center justify-center shrink-0">
+              <Layers className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-extrabold text-[#0B1F3B]">
+                Analisis Kapasiti Kepakaran Organisasi IAB
+              </h1>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Analitik bersepadu berasaskan rekod pangkalan data sebenar merangkumi Kompetensi IAB, Kompetensi Digital &amp; AI serta Kepakaran Mengikut Fungsi (tidak termasuk Admin L0).
+              </p>
+            </div>
           </div>
+
           <div className="flex flex-wrap items-center gap-3">
             <select
               value={isL2Locked ? userAccount?.departmentId || '' : deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
               disabled={isL2Locked}
-              className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-600"
+              aria-label="Tapis Jabatan"
+              className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-600"
             >
               {!isL2Locked && (
-                <option value="ALL">Semua Jabatan ({userAccount?.role === 'L1' ? 'Pusat' : 'Organisasi'})</option>
+                <option value="ALL">
+                  Semua Jabatan ({userAccount?.role === 'L1' ? 'Pusat' : 'Organisasi'})
+                </option>
               )}
               {accessibleDepts.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -249,7 +629,8 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+              aria-label="Tapis Bidang Kepakaran"
+              className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white"
             >
               <option value="ALL">Semua Bidang Kepakaran</option>
               {expertiseCategories.map((c) => (
@@ -261,237 +642,751 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
           </div>
         </div>
 
-        {/* Transparency & Denominator Banner */}
-        <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-start gap-2">
-            <Info className="w-4 h-4 text-[#0B1F3B] shrink-0 mt-0.5" />
+        {/* Summary Overview Metrics */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-slate-600">Jumlah Pegawai (Skop)</p>
+              <Users className="w-4 h-4 text-[#0B1F3B]" />
+            </div>
+            <p className="text-2xl font-extrabold text-[#0B1F3B] font-mono-tabular mt-1.5">
+              {totalDenominator}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5 font-mono-tabular">
+              Purata kelengkapan: {avgCompletion}%
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/60">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-indigo-900">Kompetensi IAB Diisi</p>
+              <Award className="w-4 h-4 text-indigo-600" />
+            </div>
+            <p className="text-2xl font-extrabold text-indigo-950 font-mono-tabular mt-1.5">
+              {filledIabCount}{' '}
+              <span className="text-xs font-semibold text-indigo-700">
+                ({pct(filledIabCount, totalDenominator)}%)
+              </span>
+            </p>
+            <p className="text-[11px] text-indigo-700/80 mt-0.5">
+              Pensijilan &amp; Sumbangan Modul IAB
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-teal-200 bg-teal-50/60">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-teal-900">Kompetensi Digital &amp; AI</p>
+              <Cpu className="w-4 h-4 text-teal-600" />
+            </div>
+            <p className="text-2xl font-extrabold text-teal-950 font-mono-tabular mt-1.5">
+              {filledCompCount}{' '}
+              <span className="text-xs font-semibold text-teal-700">
+                ({pct(filledCompCount, totalDenominator)}%)
+              </span>
+            </p>
+            <p className="text-[11px] text-teal-700/80 mt-0.5">
+              Aplikasi &amp; Pengetahuan AI
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/60">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-amber-900">Kepakaran Utama Diisi</p>
+              <Briefcase className="w-4 h-4 text-amber-600" />
+            </div>
+            <p className="text-2xl font-extrabold text-amber-950 font-mono-tabular mt-1.5">
+              {filledExpertiseCount}{' '}
+              <span className="text-xs font-semibold text-amber-700">
+                ({pct(filledExpertiseCount, totalDenominator)}%)
+              </span>
+            </p>
+            <p className="text-[11px] text-amber-700/80 mt-0.5">
+              {unfilledExpertiseCount} profil belum mengisi bidang utama
+            </p>
+          </div>
+        </div>
+
+        {/* Denominator & Quality Banner */}
+        <div className="space-y-2.5">
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-start gap-2">
+              <Info className="w-4 h-4 text-[#0B1F3B] shrink-0 mt-0.5" />
+              <span>
+                <strong className="text-[#0B1F3B]">Kaedah Pengiraan:</strong> Peratusan kapasiti dikira berdasarkan{' '}
+                <strong className="font-mono-tabular">{totalDenominator}</strong> pegawai dalam skop semasa. Peratusan jadual jurang menggunakan denominator{' '}
+                <strong className="font-mono-tabular">{filledExpertiseCount}</strong> profil yang mengisi kepakaran.
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500 font-mono-tabular shrink-0">
+              Dikemas kini: {new Date().toLocaleDateString('ms-MY')}
+            </span>
+          </div>
+
+          {dataSufficiencyWarning && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                <strong>Peringatan Kualiti Data:</strong> Terdapat{' '}
+                <span className="font-mono-tabular font-semibold">{unfilledExpertiseCount}</span> profil belum mengisi kepakaran utama dan{' '}
+                <span className="font-mono-tabular font-semibold">{incompleteProfilesCount}</span> profil di bawah 100% kelengkapan.
+              </span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ========================================================= */}
+      {/* BAHAGIAN 1: KOMPETENSI IAB                                */}
+      {/* ========================================================= */}
+      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#0B1F3B] to-[#1E3A6D] text-white flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5 text-[#F5D076]" />
+            </div>
             <div>
-              <span className="font-semibold text-[#0B1F3B]">Kaedah Pengiraan & Denominator:</span>{' '}
-              Peratusan kepakaran dikira menggunakan denominator{' '}
-              <span className="font-mono-tabular font-semibold">{filledExpertiseCount}</span> profil yang telah mengisi kepakaran daripada jumlah keseluruhan{' '}
-              <span className="font-mono-tabular font-semibold">{totalDenominator}</span> rekod pegawai.
+              <h2 className="text-sm font-extrabold tracking-wide uppercase">
+                BAHAGIAN 1: KOMPETENSI IAB
+              </h2>
+              <p className="text-xs text-slate-200">
+                Ringkasan 6 Pensijilan Teras IAB serta penglibatan penggubalan &amp; pengendalian modul IAB
+              </p>
             </div>
           </div>
-          <span className="text-[11px] text-slate-500 font-mono-tabular shrink-0">
-            Dikemas kini: {new Date().toLocaleDateString('ms-MY')}
-          </span>
-        </div>
-
-        {dataSufficiencyWarning && (
-          <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-            <div>
-              <strong>Peringatan Kualiti Data:</strong> Terdapat{' '}
-              <span className="font-mono-tabular font-semibold">{unfilledExpertiseCount}</span> profil belum mengisi kepakaran utama dan{' '}
-              <span className="font-mono-tabular font-semibold">{incompleteProfilesCount}</span> profil berada di bawah 100% kelengkapan.
-              Elakkan membuat kesimpulan muktamad kekurangan pakar selagi rekod belum dilengkapkan.
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs text-slate-500">Jumlah Rekod Pegawai (Denominator)</p>
-          <p className="text-2xl font-extrabold text-[#0B1F3B] font-mono-tabular mt-1">{totalDenominator}</p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs text-slate-500">Profil Mengisi Kepakaran</p>
-          <p className="text-2xl font-extrabold text-[#0B1F3B] font-mono-tabular mt-1">
-            {filledExpertiseCount} <span className="text-xs font-normal text-slate-500">({unfilledExpertiseCount} belum diisi)</span>
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs text-slate-500">Profil Mengisi Kompetensi AI/Digital</p>
-          <p className="text-2xl font-extrabold text-[#0B1F3B] font-mono-tabular mt-1">
-            {filledCompCount} <span className="text-xs font-normal text-slate-500">({totalDenominator - filledCompCount} belum diisi)</span>
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs text-slate-500">Purata Kelengkapan Profil</p>
-          <p className="text-2xl font-extrabold text-[#0B1F3B] font-mono-tabular mt-1">{avgCompletion}%</p>
-        </div>
-      </div>
-
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h3 className="text-sm font-bold text-[#0B1F3B]">Kapasiti Kompetensi Digital & AI</h3>
-            <select
-              value={skillTypeView}
-              onChange={(e) => setSkillTypeView(e.target.value as 'ALL' | 'aplikasi' | 'pengetahuan')}
-              className="px-2.5 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-            >
-              <option value="ALL">Semua Kemahiran (Aplikasi & Pengetahuan)</option>
-              <option value="aplikasi">Kemahiran Aplikasi Sahaja</option>
-              <option value="pengetahuan">Kemahiran Pengetahuan Sahaja</option>
-            </select>
-          </div>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={competencyData} layout="vertical" margin={{ left: 30 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-                <YAxis type="category" dataKey="name" width={165} tick={{ fontSize: 10 }} />
-                <Tooltip />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="lanjutanPakar" name="Lanjutan / Pakar" stackId="a" fill="#0B1F3B" />
-                <Bar dataKey="asasPertengahan" name="Asas / Pertengahan" stackId="a" fill="#C69738" />
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="text-xs font-mono-tabular bg-white/10 px-3 py-1.5 rounded-lg">
+            {filledIabCount} / {totalDenominator} Pegawai Aktif
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <h3 className="text-sm font-bold text-[#0B1F3B] mb-3">Taburan Kelayakan Akademik</h3>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={qualPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={72}>
-                    {qualPieData.map((e, i) => (
-                      <Cell key={e.name} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend wrapperStyle={{ fontSize: 10 }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <h3 className="text-sm font-bold text-[#0B1F3B] mb-3">Taburan Tenaga Pengajar</h3>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={instructorDonutData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={42}
-                    outerRadius={72}
+        <div className="p-6 space-y-6">
+          {/* Flashcards Bahagian 1 */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+            {iabCertStats.map((cert) => (
+              <div
+                key={cert.key}
+                className="border border-slate-200 rounded-xl p-3.5 bg-white hover:bg-slate-50/80 transition-colors"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-[11px] font-bold uppercase tracking-wider"
+                    style={{ color: cert.color }}
                   >
-                    <Cell fill="#0B1F3B" />
-                    <Cell fill="#C69738" />
-                  </Pie>
-                  <Tooltip />
-                  <Legend wrapperStyle={{ fontSize: 10 }} />
-                </PieChart>
-              </ResponsiveContainer>
+                    {cert.code}
+                  </span>
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: cert.color }}
+                    aria-hidden="true"
+                  />
+                </div>
+                <p className="text-2xl font-extrabold text-[#0B1F3B] font-mono-tabular mt-1.5">
+                  {cert.count}
+                </p>
+                <p className="text-[11px] font-medium text-slate-700 truncate mt-0.5" title={cert.label}>
+                  {cert.label}
+                </p>
+                <p className="text-[11px] font-mono-tabular text-slate-500 mt-1">
+                  {cert.percent}% daripada skop
+                </p>
+              </div>
+            ))}
+
+            <div className="border border-rose-200 rounded-xl p-3.5 bg-rose-50/60">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700">
+                  MODUL
+                </span>
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-600 shrink-0" aria-hidden="true" />
+              </div>
+              <p className="text-2xl font-extrabold text-rose-950 font-mono-tabular mt-1.5">
+                {moduleBuilderCount}
+              </p>
+              <p className="text-[11px] font-medium text-rose-900 truncate mt-0.5">
+                Sumbangan Modul IAB
+              </p>
+              <p className="text-[11px] font-mono-tabular text-rose-700 mt-1">
+                {pct(moduleBuilderCount, totalDenominator)}% daripada skop
+              </p>
+            </div>
+          </div>
+
+          {/* Graf Bahagian 1 */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Taburan 6 Pensijilan Kompetensi IAB
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Bilangan pemegang sijil aktif mengikut kategori pensijilan IAB
+              </p>
+              <div className="h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={iabCertStats} margin={{ top: 8, right: 12, left: -12, bottom: 8 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis dataKey="code" tick={{ fontSize: 11, fill: '#334155' }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#334155' }} />
+                    <Tooltip
+                      formatter={(value) => [`${value ?? 0} pegawai`, 'Bilangan']}
+                      labelFormatter={(code) => {
+                        const found = iabCertStats.find((c) => c.code === code);
+                        return found ? found.label : String(code);
+                      }}
+                    />
+                    <Bar dataKey="count" name="Bilangan Pegawai" radius={[6, 6, 0, 0]}>
+                      {iabCertStats.map((entry) => (
+                        <Cell key={entry.key} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Sumbangan Modul IAB Mengikut Peranan (KPR / PRU / Ahli)
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                8 modul paling aktif mengikut bilangan penyumbang berdaftar
+              </p>
+              {iabModuleRoleChartData.length === 0 ? (
+                <div className="h-72 flex items-center justify-center bg-slate-50 border border-dashed border-slate-300 rounded-lg text-xs text-slate-500">
+                  Belum ada rekod sumbangan modul IAB didaftarkan dalam skop ini.
+                </div>
+              ) : (
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={iabModuleRoleChartData}
+                      layout="vertical"
+                      margin={{ top: 4, right: 16, left: 10, bottom: 4 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <YAxis type="category" dataKey="name" width={155} tick={{ fontSize: 10 }} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="KPR" name="KPR" stackId="mod" fill="#4F46E5" />
+                      <Bar dataKey="PRU" name="PRU" stackId="mod" fill="#0D9488" />
+                      <Bar
+                        dataKey="Ahli"
+                        name="Ahli"
+                        stackId="mod"
+                        fill="#F59E0B"
+                        radius={[0, 4, 4, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Department x Expertise Heatmap Matrix */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-[#0B1F3B]">Heatmap Kepakaran Mengikut Jabatan</h3>
-          <p className="text-xs text-slate-500">
-            Taburan bilangan pakar (kepakaran utama atau kedua) merentas jabatan dan bidang teras IAB.
-          </p>
-        </div>
-
-        {activeDepts.length === 0 ? (
-          <p className="text-xs text-slate-500 py-4">Tiada data jabatan mencukupi untuk paparan matriks.</p>
-        ) : (
-          <div className="overflow-x-auto border border-slate-200 rounded-lg">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                <tr>
-                  <th className="py-2.5 px-3 font-semibold">Jabatan</th>
-                  {topCategoriesForHeatmap.map((cat) => (
-                    <th key={cat} className="py-2.5 px-3 font-semibold text-center max-w-[140px]">
-                      <span className="line-clamp-2">{cat}</span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activeDepts.map((dept) => {
-                  const deptStaff = scopedProfiles.filter((p) => p.departmentId === dept.id);
-                  return (
-                    <tr key={dept.id}>
-                      <td className="py-2.5 px-3 font-semibold text-[#0B1F3B] whitespace-nowrap">
-                        {dept.name}
-                      </td>
-                      {topCategoriesForHeatmap.map((cat) => {
-                        const count = deptStaff.filter(
-                          (p) => p.primaryExpertise === cat || p.secondaryExpertise === cat
-                        ).length;
-                        const cellBg =
-                          count === 0
-                            ? 'bg-slate-50 text-slate-400'
-                            : count === 1
-                            ? 'bg-[#C69738]/20 text-[#0B1F3B] font-semibold'
-                            : 'bg-[#0B1F3B] text-white font-bold';
-                        return (
-                          <td key={cat} className={`py-2.5 px-3 text-center font-mono-tabular ${cellBg}`}>
-                            {count}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      {/* ========================================================= */}
+      {/* BAHAGIAN 2: KOMPETENSI DIGITAL & AI                       */}
+      {/* ========================================================= */}
+      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#0F766E] to-[#0284C7] text-white flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+              <Cpu className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold tracking-wide uppercase">
+                BAHAGIAN 2: KOMPETENSI DIGITAL &amp; AI
+              </h2>
+              <p className="text-xs text-teal-50">
+                Pemetaan keupayaan Aplikasi dan Pengetahuan AI mengikut tahap penguasaan serta pemilikan sijil
+              </p>
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* Gap Analysis Table */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-        <div>
-          <h3 className="text-sm font-bold text-[#0B1F3B]">Jadual Analisis Jurang Kepakaran</h3>
-          <p className="text-xs text-slate-500">
-            Mengenal pasti bidang kepakaran yang mempunyai kekurangan atau kebergantungan tunggal.
-          </p>
+          <select
+            value={skillTypeView}
+            onChange={(e) => setSkillTypeView(e.target.value as 'ALL' | 'aplikasi' | 'pengetahuan')}
+            aria-label="Tapis Jenis Kemahiran Digital"
+            className="px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-white rounded-lg border border-white/40"
+          >
+            <option value="ALL">Semua Kemahiran (Aplikasi &amp; Pengetahuan)</option>
+            <option value="aplikasi">Kemahiran Aplikasi Sahaja</option>
+            <option value="pengetahuan">Kemahiran Pengetahuan Sahaja</option>
+          </select>
         </div>
-        <div className="overflow-x-auto border border-slate-200 rounded-lg">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-              <tr>
-                <th className="py-2.5 px-3 font-semibold">Bidang Kepakaran</th>
-                <th className="py-2.5 px-3 font-semibold text-right">Pakar Utama</th>
-                <th className="py-2.5 px-3 font-semibold text-right">Pakar Kedua</th>
-                <th className="py-2.5 px-3 font-semibold text-right">Jumlah Kapasiti</th>
-                <th className="py-2.5 px-3 font-semibold text-right">% (drpd {filledExpertiseCount} diisi)</th>
-                <th className="py-2.5 px-3 font-semibold">Status Analisis</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {gapRows.map((row) => (
-                <tr key={row.category} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 px-3 font-semibold text-[#0B1F3B]">{row.category}</td>
-                  <td className="py-2.5 px-3 text-right font-mono-tabular">{row.primaryCount}</td>
-                  <td className="py-2.5 px-3 text-right font-mono-tabular">{row.secondaryCount}</td>
-                  <td className="py-2.5 px-3 text-right font-mono-tabular font-bold">{row.totalCapable}</td>
-                  <td className="py-2.5 px-3 text-right font-mono-tabular">{row.pct}%</td>
-                  <td className="py-2.5 px-3">
-                    <span
-                      className={`font-medium ${
-                        row.totalCapable === 0
-                          ? 'text-red-700'
-                          : row.totalCapable === 1
-                          ? 'text-amber-700'
-                          : 'text-emerald-700'
-                      }`}
+
+        <div className="p-6 space-y-6">
+          {/* Flashcards Bahagian 2 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="border border-teal-200 bg-teal-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-teal-800">Pegawai Mengisi Kompetensi</p>
+              <p className="text-2xl font-extrabold text-teal-950 font-mono-tabular mt-1">
+                {filledCompCount}{' '}
+                <span className="text-xs font-semibold text-teal-700">
+                  ({pct(filledCompCount, totalDenominator)}%)
+                </span>
+              </p>
+              <p className="text-[11px] text-teal-700/80 mt-1">
+                Daripada {totalDenominator} pegawai dalam skop
+              </p>
+            </div>
+
+            <div className="border border-sky-200 bg-sky-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-sky-800">Tahap Lanjutan &amp; Pakar</p>
+              <p className="text-2xl font-extrabold text-sky-950 font-mono-tabular mt-1">
+                {digitalSummary.staffAdvanced}{' '}
+                <span className="text-xs font-semibold text-sky-700">
+                  ({pct(digitalSummary.staffAdvanced, totalDenominator)}%)
+                </span>
+              </p>
+              <p className="text-[11px] text-sky-700/80 mt-1">
+                Pegawai bertahap tinggi dalam AI / Digital
+              </p>
+            </div>
+
+            <div className="border border-emerald-200 bg-emerald-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-emerald-800">Pemegang Sijil AI / Digital</p>
+              <p className="text-2xl font-extrabold text-emerald-950 font-mono-tabular mt-1">
+                {digitalSummary.staffCertified}{' '}
+                <span className="text-xs font-semibold text-emerald-700">
+                  ({pct(digitalSummary.staffCertified, totalDenominator)}%)
+                </span>
+              </p>
+              <p className="text-[11px] text-emerald-700/80 mt-1">
+                Disahkan dengan sijil pentauliahan digital
+              </p>
+            </div>
+
+            <div className="border border-violet-200 bg-violet-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-violet-800">Aplikasi vs Pengetahuan</p>
+              <p className="text-2xl font-extrabold text-violet-950 font-mono-tabular mt-1">
+                {digitalSummary.aplikasiEntries}{' '}
+                <span className="text-sm font-bold text-violet-500">:</span>{' '}
+                {digitalSummary.pengetahuanEntries}
+              </p>
+              <p className="text-[11px] text-violet-700/80 mt-1">
+                Rekod Kemahiran Aplikasi berbanding Pengetahuan
+              </p>
+            </div>
+          </div>
+
+          {/* Graf Bahagian 2 */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Kapasiti Kategori Kompetensi Digital &amp; AI Mengikut Tahap
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Pecahan tahap Pakar, Lanjutan, Pertengahan dan Asas bagi setiap kategori
+              </p>
+              <div className="h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={competencyBarData}
+                    layout="vertical"
+                    margin={{ top: 4, right: 16, left: 16, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <YAxis type="category" dataKey="name" width={165} tick={{ fontSize: 10 }} />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Bar dataKey="pakar" name="Pakar" stackId="lvl" fill="#059669" />
+                    <Bar dataKey="lanjutan" name="Lanjutan" stackId="lvl" fill="#0284C7" />
+                    <Bar dataKey="pertengahan" name="Pertengahan" stackId="lvl" fill="#8B5CF6" />
+                    <Bar
+                      dataKey="asas"
+                      name="Asas"
+                      stackId="lvl"
+                      fill="#F59E0B"
+                      radius={[0, 4, 4, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-6">
+              <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+                <h3 className="text-sm font-bold text-[#0B1F3B] mb-2">
+                  Taburan Tahap Penguasaan Kemahiran
+                </h3>
+                {digitalSummary.levelDonut.length === 0 ? (
+                  <div className="h-48 flex items-center justify-center text-xs text-slate-500">
+                    Tiada rekod tahap kompetensi digital buat masa ini.
+                  </div>
+                ) : (
+                  <div className="h-52">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={digitalSummary.levelDonut}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={38}
+                          outerRadius={66}
+                        >
+                          {digitalSummary.levelDonut.map((e) => (
+                            <Cell key={e.name} fill={e.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+
+              <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+                <h3 className="text-sm font-bold text-[#0B1F3B] mb-2">
+                  Status Pensijilan Digital &amp; AI
+                </h3>
+                <div className="h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={digitalSummary.certDonut}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={38}
+                        outerRadius={66}
+                      >
+                        {digitalSummary.certDonut.map((e) => (
+                          <Cell key={e.name} fill={e.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ========================================================= */}
+      {/* BAHAGIAN 3: KEPAKARAN MENGIKUT FUNGSI                     */}
+      {/* ========================================================= */}
+      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#B45309] to-[#059669] text-white flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+              <Briefcase className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold tracking-wide uppercase">
+                BAHAGIAN 3: KEPAKARAN MENGIKUT FUNGSI
+              </h2>
+              <p className="text-xs text-amber-50">
+                Analisis kapasiti Fungsi 1–6 IAB, bidang kepakaran teras, kelayakan akademik, heatmap jabatan serta jurang kepakaran
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-mono-tabular bg-white/10 px-3 py-1.5 rounded-lg">
+            <span>Fasilitator: {roleExpCounts.facilitator}</span>
+            <span>·</span>
+            <span>Penceramah: {roleExpCounts.speaker}</span>
+            <span>·</span>
+            <span>Coach: {roleExpCounts.coach}</span>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-6">
+          {/* 6 Flashcards Fungsi 1-6 */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {functionCapacityCards.map((fn) => (
+              <div key={fn.key} className={`border rounded-xl p-4 ${fn.bgTint}`}>
+                <div className="flex items-center justify-between">
+                  <span className={`text-[11px] font-bold uppercase tracking-wider ${fn.textAccent}`}>
+                    {fn.code}
+                  </span>
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: fn.color }}
+                    aria-hidden="true"
+                  />
+                </div>
+                <p className="text-2xl font-extrabold text-[#0B1F3B] font-mono-tabular mt-1.5">
+                  {fn.staffCount}
+                </p>
+                <p className="text-xs font-semibold text-slate-800 mt-0.5 truncate" title={fn.label}>
+                  {fn.label}
+                </p>
+                <p className="text-[11px] font-mono-tabular text-slate-600 mt-1">
+                  {fn.recordCount} rekod · {pct(fn.staffCount, totalDenominator)}% staf
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Graf Fungsi & Bidang Kepakaran */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Kapasiti Pegawai Mengikut 6 Fungsi Utama IAB
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Bilangan pegawai yang mempunyai rekod aktif mengikut fungsi teras organisasi
+              </p>
+              <div className="h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={functionCapacityCards}
+                    margin={{ top: 8, right: 12, left: -12, bottom: 16 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis dataKey="code" tick={{ fontSize: 11, fill: '#334155' }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#334155' }} />
+                    <Tooltip
+                      formatter={(value) => [`${value ?? 0} pegawai`, 'Bilangan Aktif']}
+                      labelFormatter={(code) => {
+                        const found = functionCapacityCards.find((f) => f.code === code);
+                        return found ? found.label : String(code);
+                      }}
+                    />
+                    <Bar dataKey="staffCount" name="Bilangan Pegawai" radius={[6, 6, 0, 0]}>
+                      {functionCapacityCards.map((fn) => (
+                        <Cell key={fn.key} fill={fn.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Kapasiti Mengikut Bidang Kepakaran (Utama vs Kedua)
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Taburan bilangan pakar utama dan pakar kedua bagi setiap bidang kepakaran IAB
+              </p>
+              <div className="h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={expertiseChartData}
+                    layout="vertical"
+                    margin={{ top: 4, right: 16, left: 10, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <YAxis type="category" dataKey="name" width={160} tick={{ fontSize: 10 }} />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Bar dataKey="primaryCount" name="Pakar Utama" stackId="exp" fill="#0B1F3B" />
+                    <Bar
+                      dataKey="secondaryCount"
+                      name="Pakar Kedua"
+                      stackId="exp"
+                      fill="#C69738"
+                      radius={[0, 4, 4, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Kelayakan Akademik & Tenaga Pengajar */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B] mb-3">Taburan Kelayakan Akademik</h3>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={qualPieData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={74}
                     >
-                      {row.statusText}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      {qualPieData.map((e, i) => (
+                        <Cell key={e.name} fill={QUAL_COLORS[i % QUAL_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: 10 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B] mb-3">Taburan Tenaga Pengajar</h3>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={instructorDonutData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={44}
+                      outerRadius={74}
+                    >
+                      <Cell fill="#0284C7" />
+                      <Cell fill="#F59E0B" />
+                    </Pie>
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: 10 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Heatmap Kepakaran Mengikut Jabatan */}
+          <div className="border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#0B1F3B]">
+                  Heatmap Kepakaran Mengikut Jabatan
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Taburan bilangan pakar (kepakaran utama atau kedua) merentas jabatan dan bidang teras IAB.
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] text-slate-600">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-slate-100 border border-slate-200" /> 0
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-amber-100 border border-amber-200" /> 1
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-sky-200 border border-sky-300" /> 2
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-3 h-3 rounded bg-emerald-700" /> 3+
+                </span>
+              </div>
+            </div>
+
+            {activeDepts.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4">
+                Tiada data jabatan mencukupi untuk paparan matriks.
+              </p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr>
+                      <th className="py-2.5 px-3 font-semibold">Jabatan</th>
+                      {topCategoriesForHeatmap.map((cat) => (
+                        <th
+                          key={cat}
+                          className="py-2.5 px-3 font-semibold text-center max-w-[140px]"
+                        >
+                          <span className="line-clamp-2">{cat}</span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {activeDepts.map((dept) => {
+                      const deptStaff = scopedProfiles.filter((p) => p.departmentId === dept.id);
+                      return (
+                        <tr key={dept.id}>
+                          <td className="py-2.5 px-3 font-semibold text-[#0B1F3B] whitespace-nowrap">
+                            {dept.name}
+                          </td>
+                          {topCategoriesForHeatmap.map((cat) => {
+                            const count = deptStaff.filter(
+                              (p) => p.primaryExpertise === cat || p.secondaryExpertise === cat
+                            ).length;
+                            const cellBg =
+                              count === 0
+                                ? 'bg-slate-50 text-slate-400'
+                                : count === 1
+                                ? 'bg-amber-100 text-amber-900 font-semibold'
+                                : count === 2
+                                ? 'bg-sky-100 text-sky-900 font-bold'
+                                : 'bg-emerald-700 text-white font-bold';
+                            return (
+                              <td
+                                key={cat}
+                                className={`py-2.5 px-3 text-center font-mono-tabular ${cellBg}`}
+                              >
+                                {count}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Gap Analysis Table */}
+          <div className="border border-slate-200 rounded-xl p-5 space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Jadual Analisis Jurang Kepakaran
+              </h3>
+              <p className="text-xs text-slate-500">
+                Mengenal pasti bidang kepakaran yang mempunyai kekurangan atau kebergantungan tunggal.
+              </p>
+            </div>
+            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="py-2.5 px-3 font-semibold">Bidang Kepakaran</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Pakar Utama</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Pakar Kedua</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Jumlah Kapasiti</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">
+                      % (drpd {filledExpertiseCount} diisi)
+                    </th>
+                    <th className="py-2.5 px-3 font-semibold">Status Analisis</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {gapRows.map((row) => (
+                    <tr key={row.category} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 px-3 font-semibold text-[#0B1F3B]">{row.category}</td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular">{row.primaryCount}</td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular">
+                        {row.secondaryCount}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular font-bold">
+                        {row.totalCapable}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular">{row.pct}%</td>
+                      <td className="py-2.5 px-3">
+                        <span
+                          className={`font-semibold ${
+                            row.totalCapable === 0
+                              ? 'text-red-700'
+                              : row.totalCapable === 1
+                              ? 'text-amber-700'
+                              : 'text-emerald-700'
+                          }`}
+                        >
+                          {row.statusText}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

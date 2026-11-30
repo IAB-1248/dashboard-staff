@@ -52,7 +52,7 @@ interface DepartmentDashboardPageProps {
   iabCompetencyRecords?: IabCompetencyRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
-  onInspectProfile: (staffId: string) => void;
+  onGeneratePdfFor: (staffId: string) => void;
 }
 
 type SectionKey = 'A' | 'B' | 'C';
@@ -165,7 +165,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
   iabCompetencyRecords = [],
   sysSettings,
   departments,
-  onInspectProfile,
+  onGeneratePdfFor,
 }) => {
   const { userAccount } = useAuth();
   const isL2Locked = userAccount?.role === 'L2' && !userAccount?.isAdmin;
@@ -931,10 +931,10 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                               <span className="truncate">{p.fullName}</span>
                               <button
                                 type="button"
-                                onClick={() => onInspectProfile(p.staffId)}
+                                onClick={() => onGeneratePdfFor(p.staffId)}
                                 className="text-[#0B1F3B] font-semibold hover:underline shrink-0"
                               >
-                                Profil
+                                Lihat Profil Profesional
                               </button>
                             </li>
                           ))}
@@ -1177,10 +1177,10 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                           <td className="py-2.5 px-3 text-right">
                             <button
                               type="button"
-                              onClick={() => onInspectProfile(p.staffId)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md"
+                              onClick={() => onGeneratePdfFor(p.staffId)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
                             >
-                              <Eye className="w-3 h-3" /> Lihat
+                              <Eye className="w-3 h-3" /> Lihat Profil Profesional
                             </button>
                           </td>
                         </tr>
@@ -1385,11 +1385,11 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                                 type="button"
                                 onClick={() => {
                                   setActiveModal(null);
-                                  onInspectProfile(p.staffId);
+                                  onGeneratePdfFor(p.staffId);
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
                               >
-                                <Eye className="w-3 h-3" /> Lihat Profil
+                                <Eye className="w-3 h-3" /> Lihat Profil Profesional
                               </button>
                             </td>
                           </tr>

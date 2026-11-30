@@ -7,6 +7,7 @@ import {
   Check,
   Edit3,
   ExternalLink,
+  Eye,
   FlaskConical,
   Loader2,
   Plus,
@@ -115,18 +116,25 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
     }
   }, [userAccount.staffId, selectedStaffId]);
 
+  const [adminEditMode, setAdminEditMode] = useState(false);
+
+  useEffect(() => {
+    setAdminEditMode(false);
+  }, [selectedStaffId, mode]);
+
   const activeProfile =
     profiles.find((p) => p.staffId === selectedStaffId) || targetProfile;
   const isOwnRecord = selectedStaffId === userAccount.staffId;
-  const canEdit = userAccount.isAdmin || isOwnRecord;
+  const canEdit = isOwnRecord || (userAccount.isAdmin && adminEditMode);
 
-  const pubYearOptions = useMemo(
-    () =>
-      sysSettings?.publicationYears?.length
-        ? sysSettings.publicationYears
-        : DEFAULT_PUBLICATION_YEARS,
-    [sysSettings?.publicationYears]
-  );
+  const currentYear = String(new Date().getFullYear());
+
+  const pubYearOptions = useMemo(() => {
+    const base = sysSettings?.publicationYears?.length
+      ? sysSettings.publicationYears
+      : DEFAULT_PUBLICATION_YEARS;
+    return base.includes(currentYear) ? base : [...base, currentYear];
+  }, [sysSettings?.publicationYears, currentYear]);
 
   const filteredPublications = useMemo(() => {
     const allowedSet = new Set<PublicationType>(allowedTypes);
@@ -298,28 +306,51 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
           </div>
         </div>
 
-        {canSwitchStaff && profiles.length > 0 && (
-          <div className="flex items-center gap-2 min-w-[260px]">
-            <Users className="w-4 h-4 text-slate-500 shrink-0" />
-            <select
-              value={selectedStaffId}
-              onChange={(e) => setSelectedStaffId(e.target.value)}
-              aria-label="Pilih Pegawai"
-              className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
+        <div className="flex flex-wrap items-center gap-2">
+          {canSwitchStaff && profiles.length > 0 && (
+            <div className="flex items-center gap-2 min-w-[260px]">
+              <Users className="w-4 h-4 text-slate-500 shrink-0" />
+              <select
+                value={selectedStaffId}
+                onChange={(e) => setSelectedStaffId(e.target.value)}
+                aria-label="Pilih Pegawai"
+                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
+              >
+                {!profiles.some((p) => p.staffId === userAccount.staffId) && userAccount.staffId && (
+                  <option value={userAccount.staffId}>
+                    {userAccount.displayName} (Rekod Saya)
+                  </option>
+                )}
+                {profiles.map((p) => (
+                  <option key={p.staffId} value={p.staffId}>
+                    {p.fullName} ({p.staffId})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {userAccount.isAdmin && !isOwnRecord && (
+            <button
+              type="button"
+              onClick={() => setAdminEditMode((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                adminEditMode
+                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                  : 'bg-[#0B1F3B] text-white border-[#0B1F3B] hover:bg-[#14325C]'
+              }`}
             >
-              {!profiles.some((p) => p.staffId === userAccount.staffId) && userAccount.staffId && (
-                <option value={userAccount.staffId}>
-                  {userAccount.displayName} (Rekod Saya)
-                </option>
+              {adminEditMode ? (
+                <>
+                  <Eye className="w-3.5 h-3.5" /> Mod Lihat Sahaja
+                </>
+              ) : (
+                <>
+                  <Edit3 className="w-3.5 h-3.5" /> Kemas Kini
+                </>
               )}
-              {profiles.map((p) => (
-                <option key={p.staffId} value={p.staffId}>
-                  {p.fullName} ({p.staffId})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
@@ -369,7 +400,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                   setPType(allowedTypes[0]);
                   setPTitle('');
                   setPVenue('');
-                  setPYear(pubYearOptions[pubYearOptions.length - 1] || '2025');
+                  setPYear(currentYear);
                   setPAchievement('Tidak Berkenaan');
                   setPUrl('');
                   setPDesc('');

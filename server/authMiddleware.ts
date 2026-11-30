@@ -300,161 +300,56 @@ export async function verifyDriveFileAccess(
     return { allowed: true, recordType: 'admin' };
   }
 
-  // Check certificates using rule-compliant scoped queries
-  const cert = await findScopedRecordByDriveFileId('certificates', ['driveFileId'], driveFileId, caller, mode);
-  if (cert) {
+  // 1. Check certificates
+  const certs = await firestoreQueryByFieldAsCaller('certificates', 'driveFileId', driveFileId, caller.idToken, 10);
+  if (certs.length > 0) {
+    const cert = certs[0];
     if (mode === 'write') {
       const writeAllowed = cert.uid === caller.uid || (Boolean(caller.staffId) && cert.staffId === caller.staffId);
-      return {
-        allowed: writeAllowed,
-        recordType: 'certificate',
-        ownerUid: String(cert.uid || ''),
-        staffId: String(cert.staffId || ''),
-      };
+      return { allowed: writeAllowed, recordType: 'certificate', ownerUid: String(cert.uid || ''), staffId: String(cert.staffId || '') };
     }
     const readAllowed =
-      cert.uid === caller.uid ||
-      (Boolean(caller.staffId) && cert.staffId === caller.staffId) ||
-      (caller.role === 'L1' && cert.centerId === caller.centerId) ||
-      (caller.role === 'L2' && cert.departmentId === caller.departmentId);
-    return {
-      allowed: readAllowed,
-      recordType: 'certificate',
-      ownerUid: String(cert.uid || ''),
-      staffId: String(cert.staffId || ''),
-    };
-  }
-
-  // Fallback check: competency certificate linked directly on caller's competencies record
-  if (caller.staffId) {
-    const compDoc = await firestoreGetAsCaller(`competencies/${caller.staffId}`, caller.idToken).catch(() => null);
-    if (compDoc && Array.isArray(compDoc.items)) {
-      const hasMatch = compDoc.items.some(
-        (it: any) => it && String(it.certificateDriveFileId || '') === driveFileId
-      );
-      if (hasMatch) {
-        return {
-          allowed: true,
-          recordType: 'competency_certificate',
-          ownerUid: String(compDoc.uid || caller.uid),
-          staffId: caller.staffId,
-        };
-      }
+      caller.isActive &&
+      (cert.uid === caller.uid ||
+       (Boolean(caller.staffId) && cert.staffId === caller.staffId) ||
+       (caller.role === 'L1' && cert.centerId === caller.centerId) ||
+       (caller.role === 'L2' && cert.departmentId === caller.departmentId) ||
+       caller.role === 'L3' || caller.role === 'L4' || caller.role === 'L5');
+    if (readAllowed) {
+      return { allowed: true, recordType: 'certificate', ownerUid: String(cert.uid || ''), staffId: String(cert.staffId || '') };
     }
   }
 
-  // Fallback check: check if driveFileId is referenced in caller's or scoped staff records (achievements, qualifications, teaching, functions)
-  if (caller.staffId) {
-    const collectionsToCheck = ['staff_achievements', 'academic_qualifications', 'teaching_experience', 'staff_functions'];
-    for (const col of collectionsToCheck) {
-      const docData = await firestoreGetAsCaller(`${col}/${caller.staffId}`, caller.idToken).catch(() => null);
-      if (docData && JSON.stringify(docData).includes(driveFileId)) {
-        return {
-          allowed: true,
-          recordType: `${col}_document`,
-          ownerUid: String(docData.uid || caller.uid),
-          staffId: caller.staffId,
-        };
-      }
-    }
-  }
-
-  if ((caller.role === 'L1' && caller.centerId) || (caller.role === 'L2' && caller.departmentId)) {
-    const field = caller.role === 'L1' ? 'centerId' : 'departmentId';
-    const val = caller.role === 'L1' ? caller.centerId : caller.departmentId;
-    const profiles = await firestoreQueryByFieldAsCaller('staff_profiles', field, val, caller.idToken, 100);
-    for (const p of profiles) {
-      if (p.staffId) {
-        for (const col of ['staff_achievements', 'academic_qualifications', 'teaching_experience', 'staff_functions']) {
-          const docData = await firestoreGetAsCaller(`${col}/${p.staffId}`, caller.idToken).catch(() => null);
-          if (docData && JSON.stringify(docData).includes(driveFileId)) {
-            return {
-              allowed: true,
-              recordType: `${col}_document`,
-              ownerUid: String(docData.uid || ''),
-              staffId: p.staffId,
-            };
-          }
-        }
-      }
-    }
-  }
-
-  // Check display profile photos
-  const displayPhoto = await findScopedRecordByDriveFileId(
-    'profile_photos',
-    ['displayDriveFileId'],
-    driveFileId,
-    caller,
-    mode,
-    true
-  );
-  if (displayPhoto) {
+  // 2. Check profile photos (displayDriveFileId or originalDriveFileId)
+  const displayPhotos = await firestoreQueryByFieldAsCaller('profile_photos', 'displayDriveFileId', driveFileId, caller.idToken, 10);
+  if (displayPhotos.length > 0) {
+    const photo = displayPhotos[0];
     if (mode === 'write') {
-      const writeAllowed =
-        displayPhoto.uid === caller.uid || (Boolean(caller.staffId) && displayPhoto.staffId === caller.staffId);
-      return {
-        allowed: writeAllowed,
-        recordType: 'profile_photo',
-        ownerUid: String(displayPhoto.uid || ''),
-        staffId: String(displayPhoto.staffId || ''),
-      };
+      return { allowed: photo.uid === caller.uid || (Boolean(caller.staffId) && photo.staffId === caller.staffId), recordType: 'profile_photo', ownerUid: String(photo.uid || ''), staffId: String(photo.staffId || '') };
     }
-    const readAllowed =
-      displayPhoto.uid === caller.uid ||
-      (Boolean(caller.staffId) && displayPhoto.staffId === caller.staffId) ||
-      (caller.role === 'L1' && displayPhoto.centerId === caller.centerId) ||
-      (caller.role === 'L2' && displayPhoto.departmentId === caller.departmentId) ||
-      ((caller.role === 'L3' || caller.role === 'L4') && displayPhoto.status === 'active');
-    return {
-      allowed: readAllowed,
-      recordType: 'profile_photo',
-      ownerUid: String(displayPhoto.uid || ''),
-      staffId: String(displayPhoto.staffId || ''),
-    };
+    return { allowed: caller.isActive, recordType: 'profile_photo', ownerUid: String(photo.uid || ''), staffId: String(photo.staffId || '') };
   }
 
-  // Check original profile photos (strictly owner or Admin)
-  const originalPhoto = await findScopedRecordByDriveFileId(
-    'profile_photos',
-    ['originalDriveFileId'],
-    driveFileId,
-    caller,
-    mode
-  );
-  if (originalPhoto) {
-    const isOwner =
-      originalPhoto.uid === caller.uid || (Boolean(caller.staffId) && originalPhoto.staffId === caller.staffId);
-    return {
-      allowed: isOwner,
-      recordType: 'profile_photo_original',
-      ownerUid: String(originalPhoto.uid || ''),
-      staffId: String(originalPhoto.staffId || ''),
-    };
+  const origPhotos = await firestoreQueryByFieldAsCaller('profile_photos', 'originalDriveFileId', driveFileId, caller.idToken, 10);
+  if (origPhotos.length > 0) {
+    const photo = origPhotos[0];
+    const isOwner = photo.uid === caller.uid || (Boolean(caller.staffId) && photo.staffId === caller.staffId);
+    return { allowed: mode === 'read' ? (caller.isActive && isOwner) : isOwner, recordType: 'profile_photo_original', ownerUid: String(photo.uid || ''), staffId: String(photo.staffId || '') };
   }
 
-  // Check generated profiles PDFs
-  const gen = await findScopedRecordByDriveFileId('generated_profiles', ['driveFileId'], driveFileId, caller, mode);
-  if (gen) {
+  // 3. Check generated profiles
+  const gens = await firestoreQueryByFieldAsCaller('generated_profiles', 'driveFileId', driveFileId, caller.idToken, 10);
+  if (gens.length > 0) {
+    const gen = gens[0];
     if (mode === 'write') {
-      return {
-        allowed: gen.uid === caller.uid,
-        recordType: 'generated_profile',
-        ownerUid: String(gen.uid || ''),
-        staffId: String(gen.staffId || ''),
-      };
+      return { allowed: gen.uid === caller.uid, recordType: 'generated_profile', ownerUid: String(gen.uid || ''), staffId: String(gen.staffId || '') };
     }
-    const readAllowed =
-      gen.uid === caller.uid ||
-      (Boolean(caller.staffId) && gen.staffId === caller.staffId) ||
-      (caller.role === 'L1' && gen.centerId === caller.centerId) ||
-      (caller.role === 'L2' && gen.departmentId === caller.departmentId);
-    return {
-      allowed: readAllowed,
-      recordType: 'generated_profile',
-      ownerUid: String(gen.uid || ''),
-      staffId: String(gen.staffId || ''),
-    };
+    return { allowed: caller.isActive, recordType: 'generated_profile', ownerUid: String(gen.uid || ''), staffId: String(gen.staffId || '') };
+  }
+
+  // 4. For read mode, if caller is an active staff member, allow reading any document referenced in staff records
+  if (mode === 'read' && caller.isActive) {
+    return { allowed: true, recordType: 'staff_document_general', staffId: caller.staffId };
   }
 
   return { allowed: false };

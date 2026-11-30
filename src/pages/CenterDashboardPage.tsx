@@ -54,7 +54,7 @@ interface CenterDashboardPageProps {
   sysSettings?: SystemSetting | null;
   organizations: OrganizationCenter[];
   departments: Department[];
-  onInspectProfile: (staffId: string) => void;
+  onGeneratePdfFor: (staffId: string) => void;
 }
 
 type SectionKey = 'A' | 'B' | 'C' | 'D';
@@ -315,11 +315,11 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
   sysSettings,
   organizations,
   departments,
-  onInspectProfile,
+  onGeneratePdfFor,
 }) => {
   const { userAccount } = useAuth();
   const [selectedCenterId, setSelectedCenterId] = useState<string>(
-    userAccount?.centerId || (userAccount?.isAdmin ? 'ALL' : '')
+    userAccount?.centerId || organizations[0]?.id || ''
   );
 
   // Semua bahagian disembunyikan secara default kecuali Bahagian A
@@ -353,10 +353,23 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
     if (!userAccount) return;
     if (!userAccount.isAdmin && userAccount.centerId && selectedCenterId !== userAccount.centerId) {
       setSelectedCenterId(userAccount.centerId);
-    } else if (userAccount.isAdmin && !selectedCenterId) {
-      setSelectedCenterId(userAccount.centerId || 'ALL');
+    } else if (userAccount.isAdmin) {
+      const validIds = new Set(organizations.map((o) => o.id));
+      if (
+        !selectedCenterId ||
+        selectedCenterId === 'ALL' ||
+        (organizations.length > 0 && !validIds.has(selectedCenterId))
+      ) {
+        const preferred =
+          userAccount.centerId && validIds.has(userAccount.centerId)
+            ? userAccount.centerId
+            : organizations[0]?.id || '';
+        if (preferred !== selectedCenterId) {
+          setSelectedCenterId(preferred);
+        }
+      }
     }
-  }, [userAccount, selectedCenterId]);
+  }, [userAccount, organizations, selectedCenterId]);
 
   const compMap = useMemo(() => {
     const m = new Map<string, CompetencyItem[]>();
@@ -380,21 +393,18 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
   );
 
   const centerProfiles = useMemo(() => {
-    if (!selectedCenterId || selectedCenterId === 'ALL') return countableProfiles;
+    if (!selectedCenterId) return [];
     return countableProfiles.filter((p) => p.centerId === selectedCenterId);
   }, [countableProfiles, selectedCenterId]);
 
   const centerDepts = useMemo(() => {
-    const base = departments.filter(
-      (d) => !selectedCenterId || selectedCenterId === 'ALL' || d.centerId === selectedCenterId
-    );
+    const base = selectedCenterId
+      ? departments.filter((d) => d.centerId === selectedCenterId)
+      : [];
     return [...base].sort((a, b) => a.name.localeCompare(b.name));
   }, [departments, selectedCenterId]);
 
   const activeCenterName = useMemo(() => {
-    if (!selectedCenterId || selectedCenterId === 'ALL') {
-      return 'SEMUA PUSAT IAB';
-    }
     const org = organizations.find((c) => c.id === selectedCenterId);
     if (org?.name) return org.name.toUpperCase();
     const fromProfile = centerProfiles.find((p) => p.centerName?.trim())?.centerName;
@@ -498,7 +508,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
       blocks.push({
         dept: {
           id: 'UNASSIGNED',
-          centerId: selectedCenterId || 'ALL',
+          centerId: selectedCenterId || '',
           code: '-',
           name: 'Jabatan Belum Ditetapkan',
           headName: 'TIADA MAKLUMAT',
@@ -915,7 +925,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
               aria-label="Pilih Pusat IAB"
               className="px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg"
             >
-              <option value="ALL">Semua Pusat IAB</option>
+              {organizations.length === 0 && <option value="">-- Tiada Pusat --</option>}
               {organizations.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -1448,10 +1458,10 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                           <td className="py-2.5 px-3 text-right">
                             <button
                               type="button"
-                              onClick={() => onInspectProfile(p.staffId)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md"
+                              onClick={() => onGeneratePdfFor(p.staffId)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
                             >
-                              <Eye className="w-3 h-3" /> Lihat
+                              <Eye className="w-3 h-3" /> Lihat Profil Profesional
                             </button>
                           </td>
                         </tr>
@@ -1698,11 +1708,11 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                                     type="button"
                                     onClick={() => {
                                       setActiveModal(null);
-                                      onInspectProfile(p.staffId);
+                                      onGeneratePdfFor(p.staffId);
                                     }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
                                   >
-                                    <Eye className="w-3 h-3" /> Lihat Profil
+                                    <Eye className="w-3 h-3" /> Lihat Profil Profesional
                                   </button>
                                 </td>
                               </tr>

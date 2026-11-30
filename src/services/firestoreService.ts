@@ -838,16 +838,24 @@ export async function saveFullStaffProfile(params: {
   const [teachSnap, achSnap, existingUserSnap] = await Promise.all([
     getDoc(doc(db, 'teaching_experiences', staffId)).catch(() => null),
     getDoc(doc(db, 'staff_achievements', staffId)).catch(() => null),
-    params.profile.role ? Promise.resolve(null) : getDoc(doc(db, 'users', actorUid)).catch(() => null),
+    getDoc(doc(db, 'users', actorUid)).catch(() => null),
   ]);
   const teachingExperience =
     teachSnap && teachSnap.exists() ? (teachSnap.data() as TeachingExperienceRecord) : null;
   const staffAchievements =
     achSnap && achSnap.exists() ? (achSnap.data() as StaffAchievementsRecord) : null;
-  const actorUserRole =
+  const actorUserData =
     existingUserSnap && existingUserSnap.exists()
-      ? (existingUserSnap.data() as Partial<UserAccount>).role
-      : undefined;
+      ? (existingUserSnap.data() as Partial<UserAccount>)
+      : null;
+  const actorUserRole = actorUserData?.role;
+  const isOwnStaffRecord = Boolean(actorUserData?.staffId && actorUserData.staffId === staffId);
+  const ensureCreateUid = (rawUid?: string) => {
+    const trimmed = String(rawUid || '').trim().slice(0, 128);
+    if (trimmed) return trimmed;
+    if (isOwnStaffRecord || !actorUserData?.isAdmin) return actorUid;
+    return '';
+  };
 
   const { completionPercent, missingSections } = computeProfileCompletion({
     profile: params.profile,
@@ -946,7 +954,7 @@ export async function saveFullStaffProfile(params: {
     const failingFields: Record<string, string> = {};
     const failingFieldStats: Record<string, unknown> = {};
 
-    if (targetRefPath === `staff_profiles/${staffId}` && op === OperationType.UPDATE) {
+    if (targetRefPath === `staff_profiles/${staffId}`) {
       const pRef = doc(db, 'staff_profiles', staffId);
       try {
         const sSnap = await getDocFromServer(pRef);
@@ -955,6 +963,7 @@ export async function saveFullStaffProfile(params: {
           const sKeys = Object.keys(sd);
           serverProbe = {
             fetched: true,
+            exists: true,
             uidMatchesActor: sd.uid === actorUid,
             idMatchesStaffId: sd.id === staffId,
             staffIdMatches: sd.staffId === staffId,
@@ -971,28 +980,138 @@ export async function saveFullStaffProfile(params: {
         serverProbe = { fetched: false, err: e instanceof Error ? e.message : String(e) };
       }
 
-      try {
-        await updateDoc(pRef, { updatedAt: serverTimestamp(), updatedBy: actorUid });
-        minProfileUpdateProbe = 'ok';
-      } catch (e: unknown) {
-        minProfileUpdateProbe = e instanceof Error ? e.message : String(e);
-      }
+      if (op === OperationType.UPDATE) {
+        try {
+          await updateDoc(pRef, { updatedAt: serverTimestamp(), updatedBy: actorUid });
+          minProfileUpdateProbe = 'ok';
+        } catch (e: unknown) {
+          minProfileUpdateProbe = e instanceof Error ? e.message : String(e);
+        }
 
-      if (minProfileUpdateProbe === 'ok') {
-        for (const [k, v] of Object.entries(payload)) {
-          if (k === 'updatedAt' || k === 'updatedBy') continue;
-          try {
-            await updateDoc(pRef, {
-              [k]: v,
-              updatedAt: serverTimestamp(),
-              updatedBy: actorUid,
-            });
-          } catch (e: unknown) {
-            failingFields[k] = e instanceof Error ? e.message : String(e);
-            failingFieldStats[k] = summarizeFieldVal(v);
+        if (minProfileUpdateProbe === 'ok') {
+          for (const [k, v] of Object.entries(payload)) {
+            if (k === 'updatedAt' || k === 'updatedBy') continue;
+            try {
+              await updateDoc(pRef, {
+                [k]: v,
+                updatedAt: serverTimestamp(),
+                updatedBy: actorUid,
+              });
+            } catch (e: unknown) {
+              failingFields[k] = e instanceof Error ? e.message : String(e);
+              failingFieldStats[k] = summarizeFieldVal(v);
+            }
           }
         }
       }
+    }
+
+    let createGate: Record<string, unknown> | null = null;
+    if (op === OperationType.CREATE) {
+      const failedChecks: string[] = [];
+      const checkStr = (name: string, min: number, max: number) => {
+        const val = payload[name];
+        const byteLen = typeof val === 'string' ? new TextEncoder().encode(val).length : -1;
+        if (typeof val !== 'string' || val.length < min || val.length > max || byteLen > max) {
+          failedChecks.push(`${name}(${typeof val}:${typeof val === 'string' ? `${val.length}/${byteLen}` : String(val)})`);
+        }
+      };
+      const checkList = (name: string, max: number) => {
+        const val = payload[name];
+        if (!Array.isArray(val) || val.length > max) {
+          failedChecks.push(`${name}(list:${Array.isArray(val) ? val.length : typeof val})`);
+          return;
+        }
+        val.forEach((item, idx) => {
+          const itemBytes = typeof item === 'string' ? new TextEncoder().encode(item).length : -1;
+          if (typeof item !== 'string' || item.length > 160 || itemBytes > 160) {
+            failedChecks.push(`${name}[${idx}](${typeof item}:${typeof item === 'string' ? `${item.length}/${itemBytes}` : String(item)})`);
+          }
+        });
+      };
+      const checkNum = (name: string, min: number, max: number) => {
+        const val = payload[name];
+        if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
+          failedChecks.push(`${name}(num:${String(val)})`);
+        }
+      };
+      const idRegex = /^[a-zA-Z0-9_-]+$/;
+      if (payload.id !== staffId) failedChecks.push('id!=staffId');
+      if (payload.staffId !== staffId) failedChecks.push('staffId!=target');
+      if (!idRegex.test(String(payload.id || ''))) failedChecks.push('idRegexFail');
+      if (!idRegex.test(String(payload.staffId || ''))) failedChecks.push('staffIdRegexFail');
+      if (payload.uid !== actorUid) failedChecks.push(`uid!=actor(${String(payload.uid).length})`);
+      if (payload.createdBy !== actorUid) failedChecks.push('createdBy!=actor');
+      if (payload.updatedBy !== actorUid) failedChecks.push('updatedBy!=actor');
+      if (typeof payload.isLecturer !== 'boolean') failedChecks.push('isLecturer!=bool');
+      if (typeof payload.hasPhoto !== 'boolean') failedChecks.push('hasPhoto!=bool');
+      if (!['active', 'inactive', 'draft'].includes(String(payload.status))) failedChecks.push(`status(${String(payload.status)})`);
+      if ('role' in payload && !['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5'].includes(String(payload.role))) {
+        failedChecks.push(`role(${String(payload.role)})`);
+      }
+      checkStr('id', 1, 128);
+      checkStr('staffId', 1, 128);
+      checkStr('uid', 0, 128);
+      checkStr('fullName', 1, 160);
+      checkStr('officialEmail', 3, 200);
+      checkStr('position', 0, 120);
+      checkStr('grade', 0, 40);
+      if ('kupGrade' in payload) checkStr('kupGrade', 0, 40);
+      checkStr('scheme', 0, 80);
+      checkStr('centerId', 0, 64);
+      checkStr('centerName', 0, 160);
+      checkStr('departmentId', 0, 64);
+      checkStr('departmentName', 0, 160);
+      checkStr('unit', 0, 120);
+      checkStr('orgPosition', 0, 120);
+      checkStr('headOfCenter', 0, 160);
+      checkStr('headOfDepartment', 0, 160);
+      checkStr('highestQualification', 0, 80);
+      checkStr('primaryExpertise', 0, 160);
+      checkStr('secondaryExpertise', 0, 160);
+      checkStr('photoDisplayUrl', 0, 500);
+      checkStr('createdBy', 1, 128);
+      checkStr('updatedBy', 1, 128);
+      checkList('digitalCompetencies', 60);
+      checkList('expertiseKeywords', 30);
+      checkList('missingSections', 12);
+      checkNum('completionPercent', 0, 100);
+      checkNum('certificateCount', 0, 500);
+      checkNum('publicationCount', 0, 500);
+
+      let rulesProbe: Record<string, unknown> = { tested: false };
+      try {
+        const rpSnap = await getDocFromServer(doc(db, '_rules_health', 'probe_20261130_r1'));
+        rulesProbe = { tested: true, ok: true, exists: rpSnap.exists() };
+      } catch (e: unknown) {
+        rulesProbe = { tested: true, ok: false, err: e instanceof Error ? e.message : String(e) };
+      }
+
+      let tokenVerifiedClaim: unknown = null;
+      try {
+        const tok = await auth.currentUser?.getIdTokenResult();
+        tokenVerifiedClaim = tok?.claims?.email_verified ?? null;
+      } catch {
+        tokenVerifiedClaim = 'err';
+      }
+
+      createGate = {
+        uidMatchesActor: payload.uid === actorUid,
+        role: payload.role ?? null,
+        status: payload.status ?? null,
+        tokenVerifiedClaim,
+        rulesProbe,
+        failedChecks,
+        tail: {
+          keywordsLen: Array.isArray(payload.expertiseKeywords) ? payload.expertiseKeywords.length : null,
+          completionPercent: payload.completionPercent ?? null,
+          missingLen: Array.isArray(payload.missingSections) ? payload.missingSections.length : null,
+          hasPhoto: payload.hasPhoto ?? null,
+          photoLen: typeof payload.photoDisplayUrl === 'string' ? payload.photoDisplayUrl.length : null,
+          certCount: payload.certificateCount ?? null,
+          pubCount: payload.publicationCount ?? null,
+        },
+      };
     }
 
     return JSON.stringify({
@@ -1002,6 +1121,7 @@ export async function saveFullStaffProfile(params: {
       extraKeys,
       userGate,
       existingGate,
+      createGate,
       serverProbe,
       minProfileUpdateProbe,
       failingFields,
@@ -1010,7 +1130,7 @@ export async function saveFullStaffProfile(params: {
   };
 
   const expectedProfileFullKeys = [
-    'id', 'staffId', 'uid', 'fullName', 'officialEmail', 'position', 'grade', 'scheme',
+    'id', 'staffId', 'uid', 'role', 'fullName', 'officialEmail', 'position', 'grade', 'kupGrade', 'scheme',
     'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
     'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
     'highestQualification', 'primaryExpertise', 'secondaryExpertise',
@@ -1078,6 +1198,10 @@ export async function saveFullStaffProfile(params: {
     };
     if (params.profile.role && validRoles.includes(params.profile.role)) {
       profileMutableFields.role = params.profile.role;
+    } else if (actorUserRole && validRoles.includes(actorUserRole)) {
+      profileMutableFields.role = actorUserRole;
+    } else {
+      profileMutableFields.role = 'L3';
     }
 
     if (existingProfile.exists()) {
@@ -1096,7 +1220,7 @@ export async function saveFullStaffProfile(params: {
       profileWritePayload = {
         id: staffId,
         staffId,
-        uid: String(params.profile.uid || '').slice(0, 128),
+        uid: isOwnStaffRecord ? actorUid : ensureCreateUid(params.profile.uid),
         ...profileMutableFields,
         createdAt: serverTimestamp(),
         createdBy: actorUid,
@@ -1161,7 +1285,7 @@ export async function saveFullStaffProfile(params: {
       piiOp = OperationType.CREATE;
       piiWritePayload = {
         staffId,
-        uid: String(params.pii.uid || '').slice(0, 128),
+        uid: isOwnStaffRecord ? actorUid : ensureCreateUid(params.pii.uid),
         ...piiMutableFields,
         createdAt: serverTimestamp(),
         createdBy: actorUid,
@@ -1233,7 +1357,7 @@ export async function saveFullStaffProfile(params: {
       expWritePayload = {
         id: staffId,
         staffId,
-        uid: String(params.expertise.uid || '').slice(0, 128),
+        uid: isOwnStaffRecord ? actorUid : ensureCreateUid(params.expertise.uid),
         ...expMutableFields,
         createdAt: serverTimestamp(),
         createdBy: actorUid,
@@ -1291,7 +1415,7 @@ export async function saveFullStaffProfile(params: {
       compWritePayload = {
         id: staffId,
         staffId,
-        uid: String(params.competencies.uid || '').slice(0, 128),
+        uid: isOwnStaffRecord ? actorUid : ensureCreateUid(params.competencies.uid),
         ...compMutableFields,
         createdAt: serverTimestamp(),
         createdBy: actorUid,
@@ -2530,6 +2654,42 @@ export async function getStaffFunctions(staffId: string): Promise<StaffFunctions
     return snap.exists() ? normalizeStaffFunctionsRecord(snap.data() as StaffFunctionsRecord) : null;
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function getAllStaffFunctionsForScope(user: UserAccount): Promise<StaffFunctionsRecord[]> {
+  const col = collection(db, 'staff_functions');
+  let q;
+  if (user.isAdmin) q = query(col);
+  else if (user.role === 'L1' && user.centerId) q = query(col, where('centerId', '==', user.centerId));
+  else if (user.role === 'L2' && user.departmentId) q = query(col, where('departmentId', '==', user.departmentId));
+  else if (user.role === 'L3' || user.role === 'L4') q = query(col, where('status', '==', 'active'));
+  else q = query(col, where('uid', '==', user.uid));
+
+  try {
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => normalizeStaffFunctionsRecord(d.data() as StaffFunctionsRecord));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'staff_functions');
+  }
+}
+
+export async function getAllPublicationsForScope(user: UserAccount): Promise<Publication[]> {
+  const col = collection(db, 'publications');
+  let q;
+  if (user.isAdmin) q = query(col);
+  else if (user.role === 'L1' && user.centerId) q = query(col, where('centerId', '==', user.centerId));
+  else if (user.role === 'L2' && user.departmentId) q = query(col, where('departmentId', '==', user.departmentId));
+  else if (user.role === 'L3' || user.role === 'L4') q = query(col, where('status', '==', 'active'));
+  else q = query(col, where('uid', '==', user.uid));
+
+  try {
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as Publication)
+      .filter((p) => p.status === 'active');
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'publications');
   }
 }
 

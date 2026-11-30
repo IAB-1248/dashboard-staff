@@ -108,8 +108,7 @@ service cloud.firestore {
     }
 
     function isValidNumberRange(val, minInt, maxInt, minFloat, maxFloat) {
-      return (val is int && val >= minInt && val <= maxInt)
-        || (val is float && val >= minFloat && val <= maxFloat);
+      return val is number && val >= minFloat && val <= maxFloat;
     }
 
     function isValidIabTeachingEntry(entry) {
@@ -201,8 +200,6 @@ service cloud.firestore {
         isUserDataAdmin(u)
         || (
           targetStaffId != ''
-          && 'staffId' in u
-          && u.staffId == targetStaffId
           && data.uid == request.auth.uid
           && data.staffId == targetStaffId
           && data.createdBy == request.auth.uid
@@ -222,6 +219,12 @@ service cloud.firestore {
         || (
           existing().uid == request.auth.uid
           && incoming().uid == existing().uid
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedBy == request.auth.uid
+        )
+        || (
+          existing().uid == ''
+          && incoming().uid == request.auth.uid
           && incoming().createdBy == existing().createdBy
           && incoming().updatedBy == request.auth.uid
         )
@@ -1301,6 +1304,12 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == settingId;
       allow update: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id;
       allow delete: if false;
+    }
+
+    // 16. Non-sensitive rules deployment verification sentinel (non-existent doc, read-only)
+    match /_rules_health/{probeId} {
+      allow get: if isVerified() && isValidId(probeId) && probeId == 'probe_20261130_r1';
+      allow list, write: if false;
     }
   }
 }

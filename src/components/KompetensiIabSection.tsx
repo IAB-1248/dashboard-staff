@@ -402,7 +402,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {isAdmin && (
+            {isAdmin && canEdit && (
               <button
                 type="button"
                 onClick={() => setShowAdminListModal(true)}
