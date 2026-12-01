@@ -219,13 +219,13 @@ service cloud.firestore {
         || (
           existing().uid == request.auth.uid
           && incoming().uid == existing().uid
-          && incoming().createdBy == existing().createdBy
+          && (!('createdBy' in incoming()) || incoming().createdBy == existing().createdBy)
           && incoming().updatedBy == request.auth.uid
         )
         || (
           existing().uid == ''
           && incoming().uid == request.auth.uid
-          && incoming().createdBy == existing().createdBy
+          && (!('createdBy' in incoming()) || incoming().createdBy == existing().createdBy)
           && incoming().updatedBy == request.auth.uid
         )
         || (
@@ -234,7 +234,7 @@ service cloud.firestore {
           && u.staffId != ''
           && existing().staffId == u.staffId
           && (incoming().uid == request.auth.uid || incoming().uid == existing().uid)
-          && incoming().createdBy == existing().createdBy
+          && (!('createdBy' in incoming()) || incoming().createdBy == existing().createdBy)
           && incoming().updatedBy == request.auth.uid
         )
       );

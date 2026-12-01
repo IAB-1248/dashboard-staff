@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import {
   Award,
   BarChart3,
@@ -71,6 +73,19 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
 }) => {
   const { userAccount, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [staffPosition, setStaffPosition] = useState<string>('');
+
+  useEffect(() => {
+    if (!userAccount?.staffId) return;
+    getDoc(doc(db, 'staff_profiles', userAccount.staffId))
+      .then((snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data.position) setStaffPosition(data.position);
+        }
+      })
+      .catch(() => {});
+  }, [userAccount?.staffId]);
 
   if (!userAccount) return null;
 
@@ -355,14 +370,19 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden sm:inline text-slate-500 whitespace-nowrap">
-                Sistem Pengurusan Modal Insan IAB
-              </span>
-              <span className="hidden sm:inline text-slate-300">/</span>
-              <h1 className="font-bold text-[#0B1F3B] truncate">
-                {ROUTE_TITLES[activeRoute]}
-              </h1>
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-2 text-sm min-w-0">
+                <span className="hidden sm:inline text-slate-500 whitespace-nowrap">
+                  Sistem Pengurusan Modal Insan IAB
+                </span>
+                <span className="hidden sm:inline text-slate-300">/</span>
+                <h1 className="font-bold text-[#0B1F3B] truncate text-xs sm:text-sm">
+                  {ROUTE_TITLES[activeRoute]}
+                </h1>
+              </div>
+              <p className="text-[11px] text-slate-600 truncate mt-0.5">
+                Pengguna: {userAccount.displayName}, {staffPosition || ROLE_SHORT_LABELS[userAccount.role] || userAccount.role}
+              </p>
             </div>
           </div>
 
