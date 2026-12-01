@@ -162,7 +162,8 @@ export function generateProfessionalProfilePdf(
   const innovations = staffAchievements?.innovations || [];
   const otherAch = staffAchievements?.otherAchievements || [];
 
-  const getLastY = () => ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || cursorY) + 6;
+  const getLastY = () =>
+    ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || cursorY) + 6;
 
   if (templateType === 'ringkas') {
     const digitalRingkas =
@@ -226,9 +227,13 @@ export function generateProfessionalProfilePdf(
     autoTable(doc, {
       startY: cursorY,
       theme: 'grid',
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-      bodyStyles: { fontSize: 9, textColor: [30, 41, 59], cellPadding: 3 },
-      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 55, fillColor: [248, 250, 252] } },
+      styles: { overflow: 'linebreak', cellPadding: 2.5, fontSize: 8.5 },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { fontStyle: 'bold', cellWidth: 50, fillColor: [248, 250, 252] },
+        1: { cellWidth: 132 },
+      },
       head: [['Ringkasan Profil Eksekutif', 'Butiran Rekod Rasmi']],
       body: [
         [
@@ -260,9 +265,13 @@ export function generateProfessionalProfilePdf(
     autoTable(doc, {
       startY: cursorY,
       theme: 'grid',
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-      bodyStyles: { fontSize: 8.6, textColor: [30, 41, 59], cellPadding: 2.5 },
-      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 54, fillColor: [248, 250, 252] } },
+      styles: { overflow: 'linebreak', cellPadding: 2.5, fontSize: 8.5 },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { fontStyle: 'bold', cellWidth: 55, fillColor: [248, 250, 252] },
+        1: { cellWidth: 127 },
+      },
       head: [['1. Profil Pegawai (Biodata, Perkhidmatan & Organisasi)', 'Maklumat Direkodkan']],
       body: [
         ['Nama Penuh', profile.fullName || '-'],
@@ -297,9 +306,17 @@ export function generateProfessionalProfilePdf(
     autoTable(doc, {
       startY: getLastY(),
       theme: 'grid',
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-      bodyStyles: { fontSize: 8.6, textColor: [30, 41, 59], cellPadding: 2.4 },
-      head: [['2. Kelulusan Akademik (Bil.)', 'Tahap', 'Institusi', 'Bidang Pengajian', 'Tahun Tamat']],
+      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 32 },
+        2: { cellWidth: 58 },
+        3: { cellWidth: 60 },
+        4: { cellWidth: 20, halign: 'center' },
+      },
+      head: [['2. Kelulusan Akademik', 'Tahap', 'Institusi', 'Bidang Pengajian', 'Tahun']],
       body:
         sortedQualifications.length > 0
           ? sortedQualifications.map((q, idx) => [
@@ -340,8 +357,16 @@ export function generateProfessionalProfilePdf(
     autoTable(doc, {
       startY: getLastY(),
       theme: 'grid',
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-      bodyStyles: { fontSize: 8.5, textColor: [30, 41, 59], cellPadding: 2.4 },
+      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 32 },
+        2: { cellWidth: 70 },
+        3: { cellWidth: 46 },
+        4: { cellWidth: 22, halign: 'center' },
+      },
       head: [['3. Pengalaman Mengajar', 'Kategori', 'Bidang / Modul / Subjek', 'Jenis Pengajaran', 'Tempoh']],
       body:
         teachingRows.length > 0
@@ -406,8 +431,15 @@ export function generateProfessionalProfilePdf(
     autoTable(doc, {
       startY: getLastY(),
       theme: 'grid',
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-      bodyStyles: { fontSize: 8.4, textColor: [30, 41, 59], cellPadding: 2.4 },
+      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.4 },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { cellWidth: 46 },
+        1: { cellWidth: 78 },
+        2: { cellWidth: 38 },
+        3: { cellWidth: 20, halign: 'center' },
+      },
       head: [['4. Penglibatan 6 Fungsi Teras IAB', 'Program / Tajuk / Jawatankuasa', 'Peranan / Butiran', 'Tahun']],
       body:
         functionSummaryRows.length > 0
@@ -420,8 +452,14 @@ export function generateProfessionalProfilePdf(
       autoTable(doc, {
         startY: getLastY(),
         theme: 'grid',
-        headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-        bodyStyles: { fontSize: 8.4, textColor: [30, 41, 59], cellPadding: 2.4 },
+        styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
+        headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+        bodyStyles: { textColor: [30, 41, 59] },
+        columnStyles: {
+          0: { cellWidth: 112 },
+          1: { cellWidth: 35, halign: 'center' },
+          2: { cellWidth: 35, halign: 'center' },
+        },
         head: [['5A. Kompetensi IAB — Pensijilan', 'Status', 'Tahun Lulus']],
         body:
           iabCompetencies.certifications.length > 0
@@ -436,8 +474,15 @@ export function generateProfessionalProfilePdf(
       autoTable(doc, {
         startY: getLastY(),
         theme: 'grid',
-        headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-        bodyStyles: { fontSize: 8.4, textColor: [30, 41, 59], cellPadding: 2.4 },
+        styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
+        headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+        bodyStyles: { textColor: [30, 41, 59] },
+        columnStyles: {
+          0: { cellWidth: 92 },
+          1: { cellWidth: 20, halign: 'center' },
+          2: { cellWidth: 50 },
+          3: { cellWidth: 20, halign: 'center' },
+        },
         head: [['5B. Kompetensi IAB — Modul / CPD', 'Tahun', 'Sumbangan', 'Status']],
         body:
           iabModulesList.length > 0
@@ -449,8 +494,17 @@ export function generateProfessionalProfilePdf(
     autoTable(doc, {
       startY: getLastY(),
       theme: 'grid',
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-      bodyStyles: { fontSize: 8.4, textColor: [30, 41, 59], cellPadding: 2.4 },
+      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.4 },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { cellWidth: 46 },
+        1: { cellWidth: 36 },
+        2: { cellWidth: 22, halign: 'center' },
+        3: { cellWidth: 20, halign: 'center' },
+        4: { cellWidth: 29, halign: 'center' },
+        5: { cellWidth: 29, halign: 'center' },
+      },
       head: [['5C. Kompetensi Digital & AI', 'Kategori', 'Tahap', 'Pengalaman', 'Sijil Kursus', 'Sah Laku']],
       body:
         compItems.length > 0
@@ -494,8 +548,15 @@ export function generateProfessionalProfilePdf(
     autoTable(doc, {
       startY: getLastY(),
       theme: 'grid',
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-      bodyStyles: { fontSize: 8.4, textColor: [30, 41, 59], cellPadding: 2.4 },
+      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { cellWidth: 40 },
+        1: { cellWidth: 52 },
+        2: { cellWidth: 70 },
+        3: { cellWidth: 20, halign: 'center' },
+      },
       head: [['6. Rekod Pencapaian', 'Nama / Tajuk', 'Peranan & Pengiktirafan / Butiran', 'Tahun / Tarikh']],
       body:
         achievementRows.length > 0
@@ -507,8 +568,14 @@ export function generateProfessionalProfilePdf(
     autoTable(doc, {
       startY: getLastY(),
       theme: 'grid',
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9.5 },
-      bodyStyles: { fontSize: 8.4, textColor: [30, 41, 59], cellPadding: 2.4 },
+      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { textColor: [30, 41, 59] },
+      columnStyles: {
+        0: { cellWidth: 72 },
+        1: { cellWidth: 40 },
+        2: { cellWidth: 70 },
+      },
       head: [['7. Nama Sijil / Dokumen', 'Kategori', 'Rujukan Storan Terkawal']],
       body:
         certificates.length > 0
