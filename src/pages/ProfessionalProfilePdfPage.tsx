@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CloudUpload, Download, FileText } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { DriveImage } from '../components/DriveImage';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
@@ -53,7 +53,6 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     initialStaffId || userAccount?.staffId || selectableProfiles[0]?.staffId || ''
   );
   const [templateType, setTemplateType] = useState<'ringkas' | 'lengkap'>('lengkap');
-  const [saveToDrive, setSaveToDrive] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -127,43 +126,6 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
         templateType
       );
 
-      let driveFileId = '';
-      let status: 'generated' | 'stored_in_drive' = 'generated';
-
-      if (saveToDrive) {
-        try {
-          const uploaded = await uploadFileToDriveApi({
-            file: blob,
-            fileName,
-            staffId: bundle.profile.staffId,
-            staffName: bundle.profile.fullName,
-            staffEmail: bundle.profile.officialEmail,
-            category: 'GENERATED_PROFILE',
-          });
-          driveFileId = uploaded.fileId;
-          status = 'stored_in_drive';
-        } catch (driveErr: unknown) {
-          const msg = driveErr instanceof Error ? driveErr.message : String(driveErr);
-          showToast(
-            'warning',
-            `PDF dimuat turun ke peranti, tetapi simpanan ke Google Drive gagal: ${msg}`
-          );
-        }
-      }
-
-      await recordGeneratedProfile({
-        id: makeRecordId('PDF'),
-        staffId: bundle.profile.staffId,
-        uid: bundle.profile.uid || userAccount.uid,
-        centerId: bundle.profile.centerId,
-        departmentId: bundle.profile.departmentId,
-        templateType,
-        dataVersion,
-        driveFileId,
-        fileName,
-        status,
-      });
-
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -175,9 +137,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
 
       showToast(
         'success',
-        status === 'stored_in_drive'
-          ? 'PDF berjaya dijana, dimuat turun dan disimpan ke folder 07_GENERATED_PROFILES.'
-          : 'PDF rasmi berjaya dijana dan dimuat turun.'
+        'PDF rasmi berjaya dijana dan dimuat turun.'
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Gagal menjana PDF.';
@@ -273,16 +233,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
             </button>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs text-slate-700 px-2">
-            <input
-              type="checkbox"
-              checked={saveToDrive}
-              onChange={(e) => setSaveToDrive(e.target.checked)}
-              className="accent-[#0B1F3B]"
-            />
-            <CloudUpload className="w-3.5 h-3.5 text-slate-500" />
-            Simpan ke Drive
-          </label>
+
 
           <button
             type="button"

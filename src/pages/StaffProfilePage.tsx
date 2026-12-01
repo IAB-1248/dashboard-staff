@@ -646,9 +646,6 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {canSwitchStaff && (profiles.length > 0 || Boolean(userAccount?.staffId)) && (
             <div className="flex items-center gap-2 min-w-[280px]">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
-                NAMA PEGAWAI
-              </span>
               <Users className="w-4 h-4 text-slate-500 shrink-0" />
               <select
                 value={effectiveStaffId}
