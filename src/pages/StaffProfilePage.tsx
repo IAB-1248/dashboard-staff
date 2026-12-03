@@ -7,12 +7,12 @@ import {
   Save,
   Settings,
   UserCircle2,
-  Users,
 } from 'lucide-react';
 import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { CertificateManager } from '../components/CertificateManager';
 import { DriveImage } from '../components/DriveImage';
 import { PhotoEditorModal } from '../components/PhotoEditorModal';
+import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -81,7 +81,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   const { userAccount, firebaseUser, linkGoogleProviderToCurrentUser } = useAuth();
   const { showToast } = useToast();
 
-  const canSwitchStaff = Boolean(userAccount?.isAdmin);
+  const canSwitchStaff = Boolean(
+    userAccount?.isAdmin || userAccount?.role === 'L1' || userAccount?.role === 'L2'
+  );
   const [selectedStaffId, setSelectedStaffId] = useState<string>(
     targetStaffId || userAccount?.staffId || ''
   );
@@ -644,33 +646,19 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canSwitchStaff && (profiles.length > 0 || Boolean(userAccount?.staffId)) && (
-            <div className="flex items-center gap-2 min-w-[280px]">
-              <Users className="w-4 h-4 text-slate-500 shrink-0" />
-              <select
-                value={effectiveStaffId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setSelectedStaffId(nextId);
-                  if (targetStaffId && nextId !== targetStaffId) {
-                    onClearTarget?.();
-                  }
-                }}
-                aria-label="NAMA PEGAWAI"
-                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
-              >
-                {!profiles.some((p) => p.staffId === userAccount?.staffId) && userAccount?.staffId && (
-                  <option value={userAccount.staffId}>
-                    {userAccount.displayName} (Rekod Saya)
-                  </option>
-                )}
-                {profiles.map((p) => (
-                  <option key={p.staffId} value={p.staffId}>
-                    {p.fullName} ({p.staffId})
-                  </option>
-                ))}
-              </select>
-            </div>
+          {canSwitchStaff && userAccount && (profiles.length > 0 || Boolean(userAccount.staffId)) && (
+            <StaffScopeSelector
+              userAccount={userAccount}
+              profiles={profiles}
+              departments={departments}
+              selectedStaffId={effectiveStaffId}
+              onSelectStaffId={(nextId) => {
+                setSelectedStaffId(nextId);
+                if (targetStaffId && nextId !== targetStaffId) {
+                  onClearTarget?.();
+                }
+              }}
+            />
           )}
         </div>
       </div>
@@ -913,7 +901,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
               ))}
             </div>
             <p className="text-[11px] text-slate-500">
-              Kelulusan Akademik, Pengalaman Mengajar, Fungsi 1–6 & Kompetensi boleh diakses terus melalui menu sisi.
+              {userAccount?.role === 'L4' || userAccount?.role === 'L5'
+                ? 'Kelulusan Akademik, Pengalaman Mengajar & Kompetensi boleh diakses terus melalui menu sisi.'
+                : 'Kelulusan Akademik, Pengalaman Mengajar, Fungsi 1–6 & Kompetensi boleh diakses terus melalui menu sisi.'}
             </p>
           </div>
 

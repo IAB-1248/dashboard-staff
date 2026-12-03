@@ -164,20 +164,20 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
   }, [iabCompetencyRecords]);
 
   const isL2Locked = userAccount?.role === 'L2' && !userAccount?.isAdmin;
+  const isL1Center = userAccount?.role === 'L1' && !userAccount?.isAdmin;
 
   const accessibleDepts = useMemo(() => {
     let list = departments;
     if (isL2Locked) {
       list = departments.filter((d) => d.id === userAccount?.departmentId);
-    } else if (userAccount?.role === 'L1' && !userAccount?.isAdmin) {
-      list = departments.filter((d) => d.centerId === userAccount.centerId);
+    } else if (isL1Center) {
+      list = departments.filter((d) => d.centerId === userAccount?.centerId);
     }
     return [...list].sort((a, b) => a.name.localeCompare(b.name));
   }, [
     departments,
     isL2Locked,
-    userAccount?.role,
-    userAccount?.isAdmin,
+    isL1Center,
     userAccount?.departmentId,
     userAccount?.centerId,
   ]);
@@ -189,9 +189,12 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         if (isL2Locked && userAccount?.departmentId && p.departmentId !== userAccount.departmentId) {
           return false;
         }
+        if (isL1Center && userAccount?.centerId && p.centerId !== userAccount.centerId) {
+          return false;
+        }
         return true;
       }),
-    [profiles, isL2Locked, userAccount?.departmentId]
+    [profiles, isL2Locked, isL1Center, userAccount?.departmentId, userAccount?.centerId]
   );
 
   const iabModuleOptions = useMemo(() => {
@@ -459,7 +462,11 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
               aria-label="JABATAN"
               className="w-full px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-600"
             >
-              {!isL2Locked && <option value="ALL">Semua Jabatan</option>}
+              {!isL2Locked && (
+                <option value="ALL">
+                  {isL1Center ? 'Semua Jabatan (Bawah Pusat)' : 'Semua Jabatan'}
+                </option>
+              )}
               {accessibleDepts.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}

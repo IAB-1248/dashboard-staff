@@ -1,12 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Award, Edit3, Eye, Loader2, Users } from 'lucide-react';
+import { Award, Edit3, Eye, Loader2 } from 'lucide-react';
 import { KompetensiIabSection } from '../components/KompetensiIabSection';
+import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { getIabCompetency } from '../services/firestoreService';
-import type { IabCompetencyRecord, StaffProfile, SystemSetting, UserAccount } from '../types/iab';
+import type {
+  Department,
+  IabCompetencyRecord,
+  StaffProfile,
+  SystemSetting,
+  UserAccount,
+} from '../types/iab';
 
 interface KompetensiIabPageProps {
   userAccount: UserAccount;
   profiles: StaffProfile[];
+  departments?: Department[];
   sysSettings: SystemSetting | null;
   onSystemSettingsUpdated?: () => Promise<void> | void;
 }
@@ -14,6 +22,7 @@ interface KompetensiIabPageProps {
 export const KompetensiIabPage: React.FC<KompetensiIabPageProps> = ({
   userAccount,
   profiles,
+  departments = [],
   sysSettings,
   onSystemSettingsUpdated,
 }) => {
@@ -74,27 +83,14 @@ export const KompetensiIabPage: React.FC<KompetensiIabPageProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canSwitchStaff && profiles.length > 0 && (
-            <div className="flex items-center gap-2 min-w-[260px]">
-              <Users className="w-4 h-4 text-slate-500 shrink-0" />
-              <select
-                value={selectedStaffId}
-                onChange={(e) => setSelectedStaffId(e.target.value)}
-                aria-label="Pilih Pegawai"
-                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
-              >
-                {!profiles.some((p) => p.staffId === userAccount.staffId) && userAccount.staffId && (
-                  <option value={userAccount.staffId}>
-                    {userAccount.displayName} (Rekod Saya)
-                  </option>
-                )}
-                {profiles.map((p) => (
-                  <option key={p.staffId} value={p.staffId}>
-                    {p.fullName} ({p.staffId})
-                  </option>
-                ))}
-              </select>
-            </div>
+          {canSwitchStaff && (profiles.length > 0 || Boolean(userAccount.staffId)) && (
+            <StaffScopeSelector
+              userAccount={userAccount}
+              profiles={profiles}
+              departments={departments}
+              selectedStaffId={selectedStaffId}
+              onSelectStaffId={setSelectedStaffId}
+            />
           )}
           {userAccount.isAdmin && !isOwnRecord && (
             <button

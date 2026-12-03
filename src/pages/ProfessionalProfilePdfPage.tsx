@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, FileText } from 'lucide-react';
 import { DriveImage } from '../components/DriveImage';
+import { StaffScopeSelector, filterScopedProfilesForViewer } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -19,6 +20,7 @@ import { generateProfessionalProfilePdf } from '../utils/pdfGenerator';
 import type {
   Certificate,
   CompetencyRecord,
+  Department,
   ExpertiseRecord,
   IabCompetencyRecord,
   Publication,
@@ -32,11 +34,13 @@ import type {
 
 interface ProfessionalProfilePdfPageProps {
   profiles: StaffProfile[];
+  departments?: Department[];
   initialStaffId?: string | null;
 }
 
 export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProps> = ({
   profiles,
+  departments = [],
   initialStaffId,
 }) => {
   const { userAccount } = useAuth();
@@ -45,9 +49,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   const canSelectOthers =
     Boolean(userAccount?.isAdmin) || userAccount?.role === 'L1' || userAccount?.role === 'L2';
 
-  const selectableProfiles = canSelectOthers
-    ? profiles
-    : profiles.filter((p) => p.staffId === userAccount?.staffId);
+  const selectableProfiles = useMemo(
+    () => filterScopedProfilesForViewer(profiles, userAccount),
+    [profiles, userAccount]
+  );
 
   const [selectedStaffId, setSelectedStaffId] = useState<string>(
     initialStaffId || userAccount?.staffId || selectableProfiles[0]?.staffId || ''
@@ -198,18 +203,14 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {canSelectOthers && (
-            <select
-              value={selectedStaffId}
-              onChange={(e) => setSelectedStaffId(e.target.value)}
-              className="px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg"
-            >
-              {selectableProfiles.map((sp) => (
-                <option key={sp.staffId} value={sp.staffId}>
-                  {sp.fullName} ({sp.staffId})
-                </option>
-              ))}
-            </select>
+          {canSelectOthers && userAccount && (
+            <StaffScopeSelector
+              userAccount={userAccount}
+              profiles={selectableProfiles}
+              departments={departments}
+              selectedStaffId={selectedStaffId}
+              onSelectStaffId={setSelectedStaffId}
+            />
           )}
 
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">

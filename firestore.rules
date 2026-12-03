@@ -150,7 +150,7 @@ service cloud.firestore {
     }
 
     function hasUpdatedTimestamps(data) {
-      return (data.createdAt == existing().createdAt || !('createdAt' in data.diff(existing()).affectedKeys()))
+      return (!('createdAt' in data.diff(existing()).affectedKeys()) || (('createdAt' in existing()) && data.createdAt == existing().createdAt))
         && (data.updatedAt == request.time || isServerTimestampWindow(data.updatedAt));
     }
 
@@ -172,7 +172,7 @@ service cloud.firestore {
     function canUserDataReadMissingStaff(u, staffId) {
       return isUserDataActive(u) && (
         isUserDataAdmin(u)
-        || (staffId != '' && 'staffId' in u && u.staffId == staffId)
+        || (staffId is string && staffId != '' && 'staffId' in u && u.staffId == staffId)
       );
     }
 
@@ -184,6 +184,8 @@ service cloud.firestore {
     function canReadMissingScopedDocForStaff(staffId) {
       return canReadMissingOwnOrAdmin(staffId)
         || (isActiveUser()
+            && staffId is string
+            && staffId != ''
             && exists(/databases/$(database)/documents/staff_profiles/$(staffId))
             && canReadScopedRecord(get(/databases/$(database)/documents/staff_profiles/$(staffId)).data));
     }
@@ -191,6 +193,8 @@ service cloud.firestore {
     function canReadMissingDirectoryDocForStaff(staffId) {
       return canReadMissingOwnOrAdmin(staffId)
         || (isActiveUser()
+            && staffId is string
+            && staffId != ''
             && exists(/databases/$(database)/documents/staff_profiles/$(staffId))
             && canReadDirectoryOrScopedRecord(get(/databases/$(database)/documents/staff_profiles/$(staffId)).data));
     }
@@ -1003,7 +1007,7 @@ service cloud.firestore {
       match /private/{docId} {
         allow get: if isValidId(staffId) && isValidId(docId) && (
           (resource == null && canReadMissingScopedDocForStaff(staffId))
-          || (resource != null && canReadScopedRecord(resource.data))
+          || (resource != null && (canReadScopedRecord(resource.data) || canReadMissingScopedDocForStaff(staffId)))
         );
         allow list: if isAdmin()
           || (isActiveUser() && (
@@ -1044,7 +1048,7 @@ service cloud.firestore {
     match /qualifications/{qualId} {
       allow get: if isValidId(qualId) && (
         (resource == null && isAdmin())
-        || (resource != null && canReadDirectoryOrScopedRecord(resource.data))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || ('staffId' in resource.data && canReadMissingDirectoryDocForStaff(resource.data.staffId))))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (
@@ -1065,7 +1069,7 @@ service cloud.firestore {
     match /expertise/{expId} {
       allow get: if isValidId(expId) && (
         (resource == null && canReadMissingDirectoryDocForStaff(expId))
-        || (resource != null && canReadDirectoryOrScopedRecord(resource.data))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || canReadMissingDirectoryDocForStaff(expId)))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (
@@ -1086,7 +1090,7 @@ service cloud.firestore {
     match /competencies/{compId} {
       allow get: if isValidId(compId) && (
         (resource == null && canReadMissingDirectoryDocForStaff(compId))
-        || (resource != null && canReadDirectoryOrScopedRecord(resource.data))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || canReadMissingDirectoryDocForStaff(compId)))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (
@@ -1107,7 +1111,7 @@ service cloud.firestore {
     match /iab_competencies/{compId} {
       allow get: if isValidId(compId) && (
         (resource == null && canReadMissingDirectoryDocForStaff(compId))
-        || (resource != null && canReadDirectoryOrScopedRecord(resource.data))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || canReadMissingDirectoryDocForStaff(compId)))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (
@@ -1128,7 +1132,7 @@ service cloud.firestore {
     match /staff_functions/{fnId} {
       allow get: if isValidId(fnId) && (
         (resource == null && canReadMissingDirectoryDocForStaff(fnId))
-        || (resource != null && canReadDirectoryOrScopedRecord(resource.data))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || canReadMissingDirectoryDocForStaff(fnId)))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (
@@ -1149,7 +1153,7 @@ service cloud.firestore {
     match /staff_achievements/{achId} {
       allow get: if isValidId(achId) && (
         (resource == null && canReadMissingDirectoryDocForStaff(achId))
-        || (resource != null && canReadDirectoryOrScopedRecord(resource.data))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || canReadMissingDirectoryDocForStaff(achId)))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (
@@ -1170,7 +1174,7 @@ service cloud.firestore {
     match /teaching_experiences/{expId} {
       allow get: if isValidId(expId) && (
         (resource == null && canReadMissingDirectoryDocForStaff(expId))
-        || (resource != null && canReadDirectoryOrScopedRecord(resource.data))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || canReadMissingDirectoryDocForStaff(expId)))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (
@@ -1191,7 +1195,7 @@ service cloud.firestore {
     match /publications/{pubId} {
       allow get: if isValidId(pubId) && (
         (resource == null && isAdmin())
-        || (resource != null && canReadDirectoryOrScopedRecord(resource.data))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || ('staffId' in resource.data && canReadMissingDirectoryDocForStaff(resource.data.staffId))))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (
@@ -1212,7 +1216,7 @@ service cloud.firestore {
     match /certificates/{certId} {
       allow get: if isValidId(certId) && (
         (resource == null && isAdmin())
-        || (resource != null && canReadScopedRecord(resource.data))
+        || (resource != null && (canReadScopedRecord(resource.data) || ('staffId' in resource.data && canReadMissingScopedDocForStaff(resource.data.staffId))))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (
@@ -1235,7 +1239,7 @@ service cloud.firestore {
     match /profile_photos/{photoId} {
       allow get: if isValidId(photoId) && (
         (resource == null && canReadMissingDirectoryDocForStaff(photoId))
-        || (resource != null && canReadDirectoryOrScopedRecord(resource.data))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || canReadMissingDirectoryDocForStaff(photoId)))
       );
       allow list: if isAdmin()
         || (isActiveUser() && (

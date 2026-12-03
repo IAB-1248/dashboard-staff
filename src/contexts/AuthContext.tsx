@@ -109,7 +109,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Sync auth metadata safely
       try {
         await updateDoc(userRef, {
-          displayName: fbUser.displayName || snap.data().displayName || email.split('@')[0],
+          displayName: snap.data().displayName || fbUser.displayName || email.split('@')[0],
           emailVerified: fbUser.emailVerified,
           providers: providers.length ? providers : ['password'],
           lastLoginAt: serverTimestamp(),

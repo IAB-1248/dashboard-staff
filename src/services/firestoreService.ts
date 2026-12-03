@@ -660,8 +660,8 @@ export async function getStaffProfileBundle(
       !viewer ||
       viewer.isAdmin ||
       viewer.staffId === staffId ||
-      (viewer.role === 'L1' && Boolean(viewer.centerId)) ||
-      (viewer.role === 'L2' && Boolean(viewer.departmentId));
+      (viewer.role === 'L1' && Boolean(viewer.centerId) && (!profile || profile.centerId === viewer.centerId)) ||
+      (viewer.role === 'L2' && Boolean(viewer.departmentId) && (!profile || profile.departmentId === viewer.departmentId));
 
     let pii: StaffPrivatePII | null = null;
     if (canAccessPiiAndCerts) {
@@ -1006,6 +1006,14 @@ export async function saveFullStaffProfile(params: {
       }
     }
 
+    let rulesProbe: Record<string, unknown> = { tested: false };
+    try {
+      const rpSnap = await getDocFromServer(doc(db, '_rules_health', 'probe_20261130_r1'));
+      rulesProbe = { tested: true, ok: true, exists: rpSnap.exists() };
+    } catch (e: unknown) {
+      rulesProbe = { tested: true, ok: false, err: e instanceof Error ? e.message : String(e) };
+    }
+
     let createGate: Record<string, unknown> | null = null;
     if (op === OperationType.CREATE) {
       const failedChecks: string[] = [];
@@ -1079,14 +1087,6 @@ export async function saveFullStaffProfile(params: {
       checkNum('certificateCount', 0, 500);
       checkNum('publicationCount', 0, 500);
 
-      let rulesProbe: Record<string, unknown> = { tested: false };
-      try {
-        const rpSnap = await getDocFromServer(doc(db, '_rules_health', 'probe_20261130_r1'));
-        rulesProbe = { tested: true, ok: true, exists: rpSnap.exists() };
-      } catch (e: unknown) {
-        rulesProbe = { tested: true, ok: false, err: e instanceof Error ? e.message : String(e) };
-      }
-
       let tokenVerifiedClaim: unknown = null;
       try {
         const tok = await auth.currentUser?.getIdTokenResult();
@@ -1119,6 +1119,7 @@ export async function saveFullStaffProfile(params: {
       emailVerified: Boolean(auth.currentUser?.emailVerified),
       missingKeys,
       extraKeys,
+      rulesProbe,
       userGate,
       existingGate,
       createGate,
@@ -1436,6 +1437,74 @@ export async function saveFullStaffProfile(params: {
       handleFirestoreError(new Error(`${baseMsg} [diag:${diag}]`), compOp, compPath);
     }
     handleFirestoreError(err, compOp, compPath);
+  }
+
+  // Best-effort sync of displayName to users/{uid} so Nama Paparan in Pengurusan Pengguna matches Nama Penuh
+  const syncedFullName = String(params.profile.fullName || '').trim().slice(0, 160);
+  const targetUserUid = String(
+    (existingProfileData?.uid as string) || params.profile.uid || (isOwnStaffRecord ? actorUid : '')
+  ).trim();
+  if (syncedFullName && targetUserUid && (targetUserUid === actorUid || actorUserData?.isAdmin)) {
+    try {
+      const targetUserRef = doc(db, 'users', targetUserUid);
+      const targetUserSnap = await getDoc(targetUserRef);
+      if (targetUserSnap.exists() && targetUserSnap.data().displayName !== syncedFullName) {
+        await updateDoc(targetUserRef, {
+          displayName: syncedFullName,
+          updatedAt: serverTimestamp(),
+          updatedBy: actorUid,
+        });
+      }
+    } catch {
+      // Non-fatal user displayName sync
+    }
+  }
+
+  // Best-effort sync of centerId & departmentId across existing single-doc and sub-collection records for this staffId
+  if (isOwnStaffRecord || actorUserData?.isAdmin) {
+    const singletonCollections = [
+      'iab_competencies',
+      'staff_functions',
+      'staff_achievements',
+      'teaching_experiences',
+      'profile_photos',
+    ] as const;
+    await Promise.allSettled(
+      singletonCollections.map(async (colName) => {
+        const ref = doc(db, colName, staffId);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return;
+        const data = snap.data() as { centerId?: string; departmentId?: string };
+        if (data.centerId !== safeCenterId || data.departmentId !== safeDepartmentId) {
+          await updateDoc(ref, {
+            centerId: safeCenterId,
+            departmentId: safeDepartmentId,
+            updatedAt: serverTimestamp(),
+            updatedBy: actorUid,
+          });
+        }
+      })
+    );
+
+    const multiCollections = ['qualifications', 'publications', 'certificates'] as const;
+    await Promise.allSettled(
+      multiCollections.map(async (colName) => {
+        const qSnap = await getDocs(query(collection(db, colName), where('staffId', '==', staffId)));
+        await Promise.allSettled(
+          qSnap.docs.map(async (d) => {
+            const data = d.data() as { centerId?: string; departmentId?: string };
+            if (data.centerId !== safeCenterId || data.departmentId !== safeDepartmentId) {
+              await updateDoc(d.ref, {
+                centerId: safeCenterId,
+                departmentId: safeDepartmentId,
+                updatedAt: serverTimestamp(),
+                updatedBy: actorUid,
+              });
+            }
+          })
+        );
+      })
+    );
   }
 
   await logAudit({

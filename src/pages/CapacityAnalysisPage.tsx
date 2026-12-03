@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertTriangle, Award, Briefcase, Cpu, Info, Layers, Users } from 'lucide-react';
+import { AlertTriangle, Award, Briefcase, Cpu, Info, Layers, Search, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
@@ -80,6 +80,8 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
 
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [staffFilter, setStaffFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [skillTypeView, setSkillTypeView] = useState<'ALL' | 'aplikasi' | 'pengetahuan'>('ALL');
 
   const sysSettings = propSysSettings || localSettings;
@@ -163,31 +165,50 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   }, [skillTypeView, appSkillCategories, knowSkillCategories]);
 
   const isL2Locked = userAccount?.role === 'L2' && !userAccount?.isAdmin;
+  const isL1Center = userAccount?.role === 'L1' && !userAccount?.isAdmin;
 
   const accessibleDepts = useMemo(() => {
     if (isL2Locked) {
       return departments.filter((d) => d.id === userAccount?.departmentId);
     }
-    if (userAccount?.role === 'L1' && !userAccount?.isAdmin) {
-      return departments.filter((d) => d.centerId === userAccount.centerId);
+    if (isL1Center) {
+      return departments.filter((d) => d.centerId === userAccount?.centerId);
     }
     return departments;
   }, [
     departments,
     isL2Locked,
-    userAccount?.role,
-    userAccount?.isAdmin,
+    isL1Center,
     userAccount?.departmentId,
     userAccount?.centerId,
   ]);
 
+  const roleScopedStaffOptions = useMemo(() => {
+    return profiles
+      .filter((p) => {
+        if (!isCountableStaff(p)) return false;
+        if (isL2Locked && userAccount?.departmentId && p.departmentId !== userAccount.departmentId) {
+          return false;
+        }
+        if (isL1Center && userAccount?.centerId && p.centerId !== userAccount.centerId) {
+          return false;
+        }
+        if (!isL2Locked && deptFilter !== 'ALL' && p.departmentId !== deptFilter) return false;
+        return true;
+      })
+      .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'ms'));
+  }, [
+    profiles,
+    isL2Locked,
+    isL1Center,
+    userAccount?.departmentId,
+    userAccount?.centerId,
+    deptFilter,
+  ]);
+
   const scopedProfiles = useMemo(() => {
-    return profiles.filter((p) => {
-      if (!isCountableStaff(p)) return false;
-      if (isL2Locked && userAccount?.departmentId && p.departmentId !== userAccount.departmentId) {
-        return false;
-      }
-      if (!isL2Locked && deptFilter !== 'ALL' && p.departmentId !== deptFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    return roleScopedStaffOptions.filter((p) => {
       if (
         categoryFilter !== 'ALL' &&
         p.primaryExpertise !== categoryFilter &&
@@ -195,9 +216,16 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
       ) {
         return false;
       }
+      if (staffFilter !== 'ALL' && p.staffId !== staffFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = `${p.fullName || ''} ${p.staffId || ''} ${p.position || ''} ${p.departmentName || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [profiles, isL2Locked, userAccount?.departmentId, deptFilter, categoryFilter]);
+  }, [roleScopedStaffOptions, categoryFilter, staffFilter, searchQuery]);
 
   const totalDenominator = scopedProfiles.length;
   const filledExpertiseCount = scopedProfiles.filter((p) => Boolean(p.primaryExpertise?.trim())).length;
@@ -607,17 +635,20 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <select
               value={isL2Locked ? userAccount?.departmentId || '' : deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
+              onChange={(e) => {
+                setDeptFilter(e.target.value);
+                setStaffFilter('ALL');
+              }}
               disabled={isL2Locked}
               aria-label="Tapis Jabatan"
               className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-600"
             >
               {!isL2Locked && (
                 <option value="ALL">
-                  Semua Jabatan ({userAccount?.role === 'L1' ? 'Pusat' : 'Organisasi'})
+                  Semua Jabatan ({isL1Center ? 'Pusat' : 'Organisasi'})
                 </option>
               )}
               {accessibleDepts.map((d) => (
@@ -639,6 +670,34 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
                 </option>
               ))}
             </select>
+            {(userAccount?.isAdmin || isL1Center || isL2Locked) && (
+              <>
+                <select
+                  value={staffFilter}
+                  onChange={(e) => setStaffFilter(e.target.value)}
+                  aria-label="Pilih Pegawai"
+                  className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white max-w-[240px]"
+                >
+                  <option value="ALL">Semua Pegawai ({roleScopedStaffOptions.length})</option>
+                  {roleScopedStaffOptions.map((sp) => (
+                    <option key={sp.staffId} value={sp.staffId}>
+                      {sp.fullName} ({sp.staffId})
+                    </option>
+                  ))}
+                </select>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari nama / ID pegawai..."
+                    aria-label="Cari nama atau ID pegawai"
+                    className="pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-lg bg-white w-44"
+                  />
+                </div>
+              </>
+            )}
           </div>
         </div>
 

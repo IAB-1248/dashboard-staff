@@ -169,6 +169,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
 }) => {
   const { userAccount } = useAuth();
   const isL2Locked = userAccount?.role === 'L2' && !userAccount?.isAdmin;
+  const isL1Center = userAccount?.role === 'L1' && !userAccount?.isAdmin;
 
   const accessibleDepts = useMemo(() => {
     if (userAccount?.isAdmin) return [...departments].sort((a, b) => a.name.localeCompare(b.name));
@@ -181,20 +182,37 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
   }, [departments, userAccount]);
 
   const [selectedDeptId, setSelectedDeptId] = useState<string>(
-    userAccount?.departmentId || accessibleDepts[0]?.id || ''
+    isL2Locked
+      ? userAccount?.departmentId || ''
+      : isL1Center
+        ? 'ALL'
+        : userAccount?.departmentId || 'ALL'
   );
 
   useEffect(() => {
-    if (!selectedDeptId && accessibleDepts[0]?.id) {
-      setSelectedDeptId(accessibleDepts[0].id);
+    if (isL2Locked) {
+      if (userAccount?.departmentId && selectedDeptId !== userAccount.departmentId) {
+        setSelectedDeptId(userAccount.departmentId);
+      }
+      return;
     }
-  }, [accessibleDepts, selectedDeptId]);
+    if (
+      selectedDeptId !== 'ALL' &&
+      accessibleDepts.length > 0 &&
+      !accessibleDepts.some((d) => d.id === selectedDeptId)
+    ) {
+      setSelectedDeptId('ALL');
+    }
+  }, [isL2Locked, accessibleDepts, selectedDeptId, userAccount?.departmentId]);
 
   const activeDeptId = isL2Locked
     ? userAccount?.departmentId || ''
-    : selectedDeptId || accessibleDepts[0]?.id || '';
-  const activeDept = departments.find((d) => d.id === activeDeptId);
-  const activeDeptName = (activeDept?.name || 'JABATAN').toUpperCase();
+    : selectedDeptId || 'ALL';
+  const activeDept =
+    activeDeptId === 'ALL' ? undefined : departments.find((d) => d.id === activeDeptId);
+  const activeDeptName = (
+    activeDept?.name || (isL1Center ? 'SEMUA JABATAN BAWAH PUSAT' : 'SEMUA JABATAN IAB')
+  ).toUpperCase();
 
   // Semua bahagian disembunyikan secara default kecuali Bahagian A
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
@@ -238,8 +256,16 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
   }, [iabCompetencyRecords]);
 
   const deptProfiles = useMemo(() => {
-    return profiles.filter((p) => isCountableStaff(p) && p.departmentId === activeDeptId);
-  }, [profiles, activeDeptId]);
+    return profiles.filter((p) => {
+      if (!isCountableStaff(p)) return false;
+      if (isL2Locked) return p.departmentId === (userAccount?.departmentId || '');
+      if (isL1Center && userAccount?.centerId && p.centerId !== userAccount.centerId) {
+        return false;
+      }
+      if (activeDeptId === 'ALL') return true;
+      return p.departmentId === activeDeptId;
+    });
+  }, [profiles, isL2Locked, isL1Center, userAccount?.departmentId, userAccount?.centerId, activeDeptId]);
 
   const profileIdsSignature = useMemo(
     () => deptProfiles.map((p) => p.staffId).sort().join('|'),
@@ -697,12 +723,25 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-[#0B1F3B]">
-            {activeDept?.name || 'Dashboard Jabatan'}
+            {activeDept?.name ||
+              (isL1Center ? 'Semua Jabatan Bawah Pusat' : 'Dashboard Jabatan')}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Ketua Jabatan:{' '}
-            <strong className="text-slate-700">{activeDept?.headName?.trim() || 'TIADA MAKLUMAT'}</strong>
+            {activeDept ? (
+              <>
+                Ketua Jabatan:{' '}
+                <strong className="text-slate-700">
+                  {activeDept.headName?.trim() || 'TIADA MAKLUMAT'}
+                </strong>
+              </>
+            ) : (
+              <>
+                Bilangan Jabatan Dalam Skop:{' '}
+                <strong className="text-slate-700">{accessibleDepts.length}</strong>
+              </>
+            )}
             {isL2Locked && ' · Akses terhad kepada jabatan sendiri (RBAC L2)'}
+            {isL1Center && ' · Akses terhad kepada jabatan-jabatan bawah pusat sendiri (RBAC L1)'}
             {' · '}(Tidak termasuk Admin L0 dalam bilangan staf)
           </p>
         </div>
@@ -721,6 +760,9 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
               aria-label="Pilih Jabatan"
               className="px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg"
             >
+              <option value="ALL">
+                {isL1Center ? 'Semua Jabatan (Bawah Pusat)' : 'Semua Jabatan (IAB)'}
+              </option>
               {accessibleDepts.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -731,7 +773,11 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
           <button
             type="button"
             onClick={() =>
-              exportStaffProfilesToExcel(deptProfiles, `IAB_Jabatan_${activeDept?.code || 'DEPT'}`, compMap)
+              exportStaffProfilesToExcel(
+                deptProfiles,
+                `IAB_Jabatan_${activeDept?.code || (isL1Center ? 'PUSAT' : 'SEMUA')}`,
+                compMap
+              )
             }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap"
           >

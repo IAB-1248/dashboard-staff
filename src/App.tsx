@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { IabCrest } from './components/IabCrest';
 import { LayoutShell } from './components/LayoutShell';
+import { filterScopedProfilesForViewer } from './components/StaffScopeSelector';
 import { ToastProvider } from './components/Toast';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { isCountableStaff } from './lib/constants';
@@ -228,6 +229,12 @@ const AppContent: React.FC = () => {
     );
   }, [userAccount?.isAdmin, countableProfiles, profiles, allUsers, organizations, departments]);
 
+  const kemaskiniProfiles = useMemo(() => {
+    if (!userAccount) return [];
+    if (userAccount.isAdmin) return adminKemaskiniProfiles;
+    return filterScopedProfilesForViewer(countableProfiles, userAccount);
+  }, [userAccount, adminKemaskiniProfiles, countableProfiles]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 gap-4">
@@ -278,7 +285,7 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'profile' && (
         <StaffProfilePage
           targetStaffId={inspectStaffId}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -290,7 +297,8 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'academic-qualifications' && (
         <AcademicQualificationsPage
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
+          departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -299,7 +307,8 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'teaching-experience' && (
         <PengalamanMengajarPage
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
+          departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -309,7 +318,7 @@ const AppContent: React.FC = () => {
         <StaffFunctionsPage
           activeSection="latihan"
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -320,7 +329,7 @@ const AppContent: React.FC = () => {
         <StaffFunctionsPage
           activeSection="konsultasi"
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -331,7 +340,8 @@ const AppContent: React.FC = () => {
         <ResearchAndPublicationPage
           mode="penyelidikan"
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
+          departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -341,7 +351,8 @@ const AppContent: React.FC = () => {
         <ResearchAndPublicationPage
           mode="penerbitan"
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
+          departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -351,7 +362,7 @@ const AppContent: React.FC = () => {
         <StaffFunctionsPage
           activeSection="pentaksiran"
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -362,7 +373,7 @@ const AppContent: React.FC = () => {
         <StaffFunctionsPage
           activeSection="pemikir"
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
@@ -372,7 +383,8 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'pencapaian' && (
         <PencapaianPage
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
+          departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -381,7 +393,8 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'kompetensi-iab' && (
         <KompetensiIabPage
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
+          departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -390,7 +403,8 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'digital-competencies' && (
         <DigitalCompetencyPage
           userAccount={userAccount}
-          profiles={userAccount.isAdmin ? adminKemaskiniProfiles : countableProfiles}
+          profiles={kemaskiniProfiles}
+          departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
         />
@@ -432,7 +446,11 @@ const AppContent: React.FC = () => {
       )}
 
       {resolvedRoute === 'professional-pdf' && (
-        <ProfessionalProfilePdfPage profiles={profiles} initialStaffId={pdfStaffId} />
+        <ProfessionalProfilePdfPage
+          profiles={userAccount.isAdmin ? profiles : kemaskiniProfiles}
+          departments={departments}
+          initialStaffId={pdfStaffId}
+        />
       )}
 
       {resolvedRoute === 'capacity-analysis' && (

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Edit3, Eye, GraduationCap, Loader2, Plus, Save, Settings, Trash2, Users, X, Check } from 'lucide-react';
+import { Edit3, Eye, GraduationCap, Loader2, Plus, Save, Settings, Trash2, X, Check } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import {
   DEFAULT_INSTITUTION_CATEGORIES,
@@ -16,6 +17,7 @@ import {
   saveSystemSettings,
 } from '../services/firestoreService';
 import type {
+  Department,
   Qualification,
   QualificationLevel,
   StaffProfile,
@@ -26,6 +28,7 @@ import type {
 interface AcademicQualificationsPageProps {
   userAccount: UserAccount;
   profiles: StaffProfile[];
+  departments?: Department[];
   sysSettings: SystemSetting | null;
   onSystemSettingsUpdated?: () => Promise<void> | void;
 }
@@ -33,6 +36,7 @@ interface AcademicQualificationsPageProps {
 export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProps> = ({
   userAccount,
   profiles,
+  departments = [],
   sysSettings: initialSettings,
   onSystemSettingsUpdated,
 }) => {
@@ -215,27 +219,14 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canSwitchStaff && profiles.length > 0 && (
-            <div className="flex items-center gap-2 min-w-[260px]">
-              <Users className="w-4 h-4 text-slate-500 shrink-0" />
-              <select
-                value={selectedStaffId}
-                onChange={(e) => setSelectedStaffId(e.target.value)}
-                aria-label="Pilih Pegawai"
-                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
-              >
-                {!profiles.some((p) => p.staffId === userAccount.staffId) && userAccount.staffId && (
-                  <option value={userAccount.staffId}>
-                    {userAccount.displayName} (Rekod Saya)
-                  </option>
-                )}
-                {profiles.map((p) => (
-                  <option key={p.staffId} value={p.staffId}>
-                    {p.fullName} ({p.staffId})
-                  </option>
-                ))}
-              </select>
-            </div>
+          {canSwitchStaff && (profiles.length > 0 || Boolean(userAccount.staffId)) && (
+            <StaffScopeSelector
+              userAccount={userAccount}
+              profiles={profiles}
+              departments={departments}
+              selectedStaffId={selectedStaffId}
+              onSelectStaffId={setSelectedStaffId}
+            />
           )}
           {userAccount.isAdmin && !isOwnRecord && (
             <button
