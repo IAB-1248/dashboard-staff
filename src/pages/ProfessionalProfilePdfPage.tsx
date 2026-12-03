@@ -80,6 +80,16 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   }, [initialStaffId]);
 
   useEffect(() => {
+    if (initialStaffId) return;
+    if (
+      selectableProfiles.length > 0 &&
+      (!selectedStaffId || !selectableProfiles.some((sp) => sp.staffId === selectedStaffId))
+    ) {
+      setSelectedStaffId(selectableProfiles[0].staffId);
+    }
+  }, [initialStaffId, selectableProfiles, selectedStaffId]);
+
+  useEffect(() => {
     if (!selectedStaffId || !userAccount) return;
     setLoading(true);
     getStaffProfileBundle(selectedStaffId, userAccount)
@@ -88,8 +98,33 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
       .finally(() => setLoading(false));
   }, [selectedStaffId, userAccount?.uid]);
 
+  const syncedSelectedProfile = useMemo(
+    () => selectableProfiles.find((sp) => sp.staffId === selectedStaffId) || null,
+    [selectableProfiles, selectedStaffId]
+  );
+
+  const resolvedProfile = useMemo<StaffProfile | null>(() => {
+    if (bundle?.profile && syncedSelectedProfile) {
+      return {
+        ...bundle.profile,
+        fullName: syncedSelectedProfile.fullName || bundle.profile.fullName,
+        officialEmail: syncedSelectedProfile.officialEmail || bundle.profile.officialEmail,
+        role: syncedSelectedProfile.role || bundle.profile.role,
+        isLecturer: syncedSelectedProfile.isLecturer,
+        centerId: syncedSelectedProfile.centerId,
+        centerName: syncedSelectedProfile.centerName || bundle.profile.centerName,
+        departmentId: syncedSelectedProfile.departmentId,
+        departmentName: syncedSelectedProfile.departmentName || bundle.profile.departmentName,
+        headOfCenter: syncedSelectedProfile.headOfCenter || bundle.profile.headOfCenter,
+        headOfDepartment: syncedSelectedProfile.headOfDepartment || bundle.profile.headOfDepartment,
+        status: syncedSelectedProfile.status,
+      };
+    }
+    return bundle?.profile || syncedSelectedProfile || null;
+  }, [bundle?.profile, syncedSelectedProfile]);
+
   const handleGeneratePdf = async () => {
-    if (!bundle?.profile || !userAccount) {
+    if (!resolvedProfile || !userAccount) {
       showToast('error', 'Profil pegawai belum disimpan dalam pangkalan data.');
       return;
     }
@@ -97,9 +132,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     setGenerating(true);
     try {
       let photoDataUrl: string | null = null;
-      if (bundle.profile.photoDisplayUrl) {
+      if (resolvedProfile.photoDisplayUrl) {
         try {
-          const imgRes = await fetchDriveFileBlob(bundle.profile.photoDisplayUrl);
+          const imgRes = await fetchDriveFileBlob(resolvedProfile.photoDisplayUrl);
           const resp = await fetch(imgRes.blobUrl);
           const blob = await resp.blob();
           photoDataUrl = await new Promise<string>((resolve) => {
@@ -115,17 +150,17 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
 
       const { blob, fileName, dataVersion } = generateProfessionalProfilePdf(
         {
-          profile: bundle.profile,
-          pii: bundle.pii,
-          qualifications: bundle.qualifications,
-          expertise: bundle.expertise,
-          competencies: bundle.competencies,
-          iabCompetencies: bundle.iabCompetencies,
-          staffFunctions: bundle.staffFunctions,
-          staffAchievements: bundle.staffAchievements,
-          teachingExperience: bundle.teachingExperience,
-          publications: bundle.publications,
-          certificates: bundle.certificates,
+          profile: resolvedProfile,
+          pii: bundle?.pii || null,
+          qualifications: bundle?.qualifications || [],
+          expertise: bundle?.expertise || null,
+          competencies: bundle?.competencies || null,
+          iabCompetencies: bundle?.iabCompetencies,
+          staffFunctions: bundle?.staffFunctions,
+          staffAchievements: bundle?.staffAchievements,
+          teachingExperience: bundle?.teachingExperience,
+          publications: bundle?.publications || [],
+          certificates: bundle?.certificates || [],
           photoDataUrl,
         },
         templateType
@@ -152,7 +187,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     }
   };
 
-  const p = bundle?.profile;
+  const p = resolvedProfile;
   const pii = bundle?.pii;
   const sortedQuals = sortQualificationsHighestFirst(bundle?.qualifications || []);
   const sortedPubs = sortPublicationsDefault(bundle?.publications || []);

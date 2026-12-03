@@ -34,6 +34,7 @@ import { DriveImage } from '../components/DriveImage';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  BOOTSTRAP_ADMIN_EMAIL,
   CERTIFICATE_CATEGORIES,
   ROLE_LABELS,
   ROLE_SHORT_LABELS,
@@ -49,6 +50,7 @@ import {
   type DriveStatusResponse,
 } from '../services/apiClient';
 import {
+  adminDeleteUserAccountAndData,
   adminUpdateUserAccount,
   createInvitation,
   deleteDepartment,
@@ -402,6 +404,42 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     });
   };
 
+  const handleDeleteUser = (u: UserAccount) => {
+    if (u.uid === userAccount?.uid) {
+      showToast('error', 'Anda tidak dibenarkan memadam akaun anda sendiri.');
+      return;
+    }
+    if (u.email.trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
+      showToast('error', 'Akaun Pentadbir Utama sistem tidak boleh dipadam.');
+      return;
+    }
+
+    setConfirmState({
+      open: true,
+      title: 'Padam Akaun Pengguna & Semua Data?',
+      description: `Adakah anda pasti mahu memadam pengguna "${u.displayName}" (${u.email}${u.staffId ? ` · ID Staf: ${u.staffId}` : ''})? Tindakan ini tidak boleh ditarik balik dan akan menghapuskan akaun pengguna, rekod jemputan, profil pegawai, maklumat peribadi (PII), kelulusan akademik, pengalaman mengajar, kepakaran, kompetensi, fungsi pegawai, pencapaian, penerbitan, sijil dan gambar profil daripada pangkalan data secara kekal.`,
+      variant: 'danger',
+      confirmLabel: 'Padam Kekal',
+      onConfirm: async () => {
+        const res = await adminDeleteUserAccountAndData(u);
+        if (editingUser?.uid === u.uid) {
+          setEditingUser(null);
+        }
+        const cleanedStaffSet = new Set(res.staffIdsCleaned);
+        setCertsAdmin((prev) =>
+          prev.filter((c) => c.uid !== u.uid && !cleanedStaffSet.has(c.staffId))
+        );
+        setPhotosAdmin((prev) =>
+          prev.filter((p) => p.uid !== u.uid && !cleanedStaffSet.has(p.staffId))
+        );
+        showToast(
+          'success',
+          `Pengguna "${u.displayName}" dan ${res.deletedDocsCount} rekod pangkalan data berjaya dipadam.`
+        );
+      },
+    });
+  };
+
   const handleRoleChange = (u: UserAccount, nextRole: UserRole, nextAdmin: boolean) => {
     if (u.uid === userAccount?.uid && !u.isAdmin && nextAdmin) {
       showToast('error', 'Anda tidak dibenarkan menaikkan hak Admin pada akaun sendiri.');
@@ -677,15 +715,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   const filteredProfiles = useMemo(() => {
     const q = profileSearch.trim().toLowerCase();
-    return countableProfiles.filter(
-      (p) =>
-        !q ||
-        p.fullName.toLowerCase().includes(q) ||
-        p.staffId.toLowerCase().includes(q) ||
-        p.departmentName.toLowerCase().includes(q) ||
-        p.primaryExpertise.toLowerCase().includes(q)
-    );
-  }, [countableProfiles, profileSearch]);
+    return profiles
+      .filter((p) => p.role !== 'L0')
+      .filter(
+        (p) =>
+          !q ||
+          p.fullName.toLowerCase().includes(q) ||
+          p.staffId.toLowerCase().includes(q) ||
+          p.departmentName.toLowerCase().includes(q) ||
+          p.primaryExpertise.toLowerCase().includes(q)
+      );
+  }, [profiles, profileSearch]);
 
   const filteredCerts = useMemo(() => {
     const q = certSearch.trim().toLowerCase();
@@ -982,33 +1022,47 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                 : 'Tidak Aktif'}
                             </span>
                           </td>
-                          <td className="py-3 pl-3 text-right space-x-2 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => setEditingUser(u)}
-                              className="px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
-                            >
-                              Ubah
-                            </button>
-                            {u.status !== 'active' ? (
+                          <td className="py-3 pl-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => handleQuickStatusChange(u, 'active')}
-                                className="px-2.5 py-1 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded"
+                                onClick={() => setEditingUser(u)}
+                                className="px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
                               >
-                                Aktifkan
+                                Ubah
                               </button>
-                            ) : (
-                              u.uid !== userAccount.uid && (
+                              {u.status !== 'active' ? (
                                 <button
                                   type="button"
-                                  onClick={() => handleQuickStatusChange(u, 'suspended')}
-                                  className="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
+                                  onClick={() => handleQuickStatusChange(u, 'active')}
+                                  className="px-2.5 py-1 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded"
                                 >
-                                  Gantung
+                                  Aktifkan
                                 </button>
-                              )
-                            )}
+                              ) : (
+                                u.uid !== userAccount.uid && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleQuickStatusChange(u, 'suspended')}
+                                    className="px-2.5 py-1 text-xs font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 rounded"
+                                  >
+                                    Gantung
+                                  </button>
+                                )
+                              )}
+                              {u.uid !== userAccount.uid &&
+                                u.email.trim().toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL.toLowerCase() && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteUser(u)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded transition-colors"
+                                    title={`Padam pengguna ${u.displayName} dan semua data berkaitan`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Padam
+                                  </button>
+                                )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1328,7 +1382,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         <td className="py-3 pr-3 flex items-center gap-2.5">
                           <DriveImage driveFileId={p.photoDisplayUrl} fullName={p.fullName} className="w-9 h-9 rounded-lg" />
                           <div>
-                            <p className="font-semibold text-[#0B1F3B]">{p.fullName}</p>
+                            <p className="font-semibold text-[#0B1F3B]">
+                              {p.fullName}
+                              {p.status && p.status !== 'active' && (
+                                <span className="ml-1.5 text-[10px] font-semibold text-amber-700">
+                                  ({p.status === 'draft' ? 'Menunggu' : 'Tidak Aktif'})
+                                </span>
+                              )}
+                            </p>
                             <p className="text-slate-500 font-mono-tabular">
                               {p.staffId} · {p.grade || '-'}
                             </p>
@@ -2324,7 +2385,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Pusat</label>
                   <select
                     value={editingUser.centerId}
-                    onChange={(e) => setEditingUser({ ...editingUser, centerId: e.target.value })}
+                    onChange={(e) => {
+                      const nextCenterId = e.target.value;
+                      const validDepts = departments.filter(
+                        (d) => !nextCenterId || d.centerId === nextCenterId
+                      );
+                      const keepDept = validDepts.some((d) => d.id === editingUser.departmentId);
+                      setEditingUser({
+                        ...editingUser,
+                        centerId: nextCenterId,
+                        departmentId: keepDept ? editingUser.departmentId : validDepts[0]?.id || '',
+                      });
+                    }}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                   >
                     <option value="">-- Pilih Pusat --</option>

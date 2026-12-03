@@ -442,7 +442,10 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
           photoDisplayUrl: photo?.displayDriveFileId || profile?.photoDisplayUrl || '',
           certificateCount: certificates.length,
           publicationCount: publications.length,
-          status: 'active',
+          status:
+            profile?.status === 'inactive' || activeProfileStub?.status === 'inactive'
+              ? 'inactive'
+              : 'active',
         },
         pii: {
           staffId: effectiveStaffId,

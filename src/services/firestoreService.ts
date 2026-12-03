@@ -14,9 +14,11 @@ import {
   where,
   writeBatch,
   limit,
+  type DocumentReference,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
+  BOOTSTRAP_ADMIN_EMAIL,
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
   DEFAULT_COMPETENCY_CATEGORIES,
   DEFAULT_EXPERTISE_CATEGORIES,
@@ -31,6 +33,7 @@ import {
   getHighestQualificationFromList,
   normalizeGenderShort,
 } from '../lib/constants';
+import { deleteDriveFileApi } from './apiClient';
 import type {
   AccountStatus,
   AchievementResearchRecord,
@@ -526,6 +529,308 @@ export async function createInvitation(params: {
   }
 }
 
+function isValidFirestoreDocId(id: string): boolean {
+  return /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+}
+
+export function mapAccountStatusToProfileStatus(status?: AccountStatus): 'active' | 'inactive' | 'draft' {
+  if (status === 'active') return 'active';
+  if (status === 'pending') return 'draft';
+  return 'inactive';
+}
+
+export function isLecturerRole(role?: UserRole): boolean {
+  return role === 'L1' || role === 'L2' || role === 'L3';
+}
+
+function buildBaselineStaffProfilePayload(params: {
+  staffId: string;
+  uid: string;
+  fullName: string;
+  officialEmail: string;
+  role: UserRole;
+  centerId: string;
+  centerName: string;
+  departmentId: string;
+  departmentName: string;
+  headOfCenter: string;
+  headOfDepartment: string;
+  status: 'active' | 'inactive' | 'draft';
+  actorUid: string;
+}): Record<string, unknown> {
+  const safeName = (params.fullName || params.officialEmail || params.staffId || 'Pegawai IAB')
+    .trim()
+    .slice(0, 160);
+  const rawEmail = (params.officialEmail || '').trim().toLowerCase();
+  const safeEmail = (rawEmail.length >= 3 ? rawEmail : `${params.staffId.toLowerCase()}@iab.edu.my`).slice(0, 200);
+  return {
+    id: params.staffId,
+    staffId: params.staffId,
+    uid: String(params.uid || '').slice(0, 128),
+    role: params.role,
+    fullName: safeName,
+    officialEmail: safeEmail,
+    position: '',
+    grade: '',
+    kupGrade: 'TIDAK BERKENAAN',
+    scheme: '',
+    isLecturer: isLecturerRole(params.role),
+    centerId: String(params.centerId || '').slice(0, 64),
+    centerName: String(params.centerName || '').trim().slice(0, 160),
+    departmentId: String(params.departmentId || '').slice(0, 64),
+    departmentName: String(params.departmentName || '').trim().slice(0, 160),
+    unit: '',
+    orgPosition: '',
+    headOfCenter: String(params.headOfCenter || '').trim().slice(0, 160),
+    headOfDepartment: String(params.headOfDepartment || '').trim().slice(0, 160),
+    highestQualification: '',
+    primaryExpertise: '',
+    secondaryExpertise: '',
+    digitalCompetencies: [],
+    expertiseKeywords: [],
+    completionPercent: 0,
+    missingSections: [],
+    hasPhoto: false,
+    photoDisplayUrl: '',
+    certificateCount: 0,
+    publicationCount: 0,
+    status: params.status,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    createdBy: params.actorUid,
+    updatedBy: params.actorUid,
+  };
+}
+
+async function syncStaffScopePlacement(
+  staffId: string,
+  centerId: string,
+  departmentId: string,
+  actorUid: string
+): Promise<void> {
+  if (!isValidFirestoreDocId(staffId)) return;
+  const safeCenterId = String(centerId || '').slice(0, 64);
+  const safeDepartmentId = String(departmentId || '').slice(0, 64);
+
+  const piiRef = doc(db, 'staff_profiles', staffId, 'private', 'pii');
+  const singletonCollections = [
+    'expertise',
+    'competencies',
+    'iab_competencies',
+    'staff_functions',
+    'staff_achievements',
+    'teaching_experiences',
+    'profile_photos',
+  ] as const;
+
+  const singletonRefs = [piiRef, ...singletonCollections.map((colName) => doc(db, colName, staffId))];
+
+  await Promise.allSettled(
+    singletonRefs.map(async (ref) => {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return;
+      const data = snap.data() as { centerId?: string; departmentId?: string };
+      if (data.centerId !== safeCenterId || data.departmentId !== safeDepartmentId) {
+        await updateDoc(ref, {
+          centerId: safeCenterId,
+          departmentId: safeDepartmentId,
+          updatedAt: serverTimestamp(),
+          updatedBy: actorUid,
+        });
+      }
+    })
+  );
+
+  const multiCollections = ['qualifications', 'publications', 'certificates'] as const;
+  await Promise.allSettled(
+    multiCollections.map(async (colName) => {
+      const qSnap = await getDocs(query(collection(db, colName), where('staffId', '==', staffId)));
+      await Promise.allSettled(
+        qSnap.docs.map(async (d) => {
+          const data = d.data() as { centerId?: string; departmentId?: string };
+          if (data.centerId !== safeCenterId || data.departmentId !== safeDepartmentId) {
+            await updateDoc(d.ref, {
+              centerId: safeCenterId,
+              departmentId: safeDepartmentId,
+              updatedAt: serverTimestamp(),
+              updatedBy: actorUid,
+            });
+          }
+        })
+      );
+    })
+  );
+}
+
+async function migrateStaffProfileId(params: {
+  oldStaffId: string;
+  newStaffId: string;
+  targetUid: string;
+  overrides: {
+    fullName: string;
+    officialEmail: string;
+    role: UserRole;
+    centerId: string;
+    centerName: string;
+    departmentId: string;
+    departmentName: string;
+    headOfCenter: string;
+    headOfDepartment: string;
+    status: 'active' | 'inactive' | 'draft';
+  };
+  actorUid: string;
+}): Promise<boolean> {
+  const { oldStaffId, newStaffId, targetUid, overrides, actorUid } = params;
+  if (
+    !oldStaffId ||
+    !newStaffId ||
+    oldStaffId === newStaffId ||
+    !isValidFirestoreDocId(oldStaffId) ||
+    !isValidFirestoreDocId(newStaffId)
+  ) {
+    return false;
+  }
+
+  const oldProfRef = doc(db, 'staff_profiles', oldStaffId);
+  const newProfRef = doc(db, 'staff_profiles', newStaffId);
+  const [oldProfSnap, newProfSnap] = await Promise.all([
+    getDoc(oldProfRef).catch(() => null),
+    getDoc(newProfRef).catch(() => null),
+  ]);
+
+  if (!oldProfSnap || !oldProfSnap.exists()) {
+    return false;
+  }
+
+  const oldData = oldProfSnap.data() as Record<string, unknown>;
+  if (oldData.uid && oldData.uid !== targetUid) {
+    return false;
+  }
+
+  if (!newProfSnap || !newProfSnap.exists()) {
+    await setDoc(newProfRef, {
+      ...oldData,
+      id: newStaffId,
+      staffId: newStaffId,
+      uid: targetUid,
+      role: overrides.role,
+      fullName: overrides.fullName,
+      officialEmail: overrides.officialEmail,
+      isLecturer: isLecturerRole(overrides.role),
+      centerId: overrides.centerId,
+      centerName: overrides.centerName,
+      departmentId: overrides.departmentId,
+      departmentName: overrides.departmentName,
+      headOfCenter: overrides.headOfCenter,
+      headOfDepartment: overrides.headOfDepartment,
+      status: overrides.status,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: actorUid,
+      updatedBy: actorUid,
+    });
+  }
+
+  // Migrate PII subcollection if owned
+  try {
+    const oldPiiRef = doc(db, 'staff_profiles', oldStaffId, 'private', 'pii');
+    const newPiiRef = doc(db, 'staff_profiles', newStaffId, 'private', 'pii');
+    const [oldPiiSnap, newPiiSnap] = await Promise.all([getDoc(oldPiiRef), getDoc(newPiiRef)]);
+    if (oldPiiSnap.exists()) {
+      const piiData = oldPiiSnap.data() as Record<string, unknown>;
+      if (!piiData.uid || piiData.uid === targetUid) {
+        if (!newPiiSnap.exists()) {
+          await setDoc(newPiiRef, {
+            ...piiData,
+            staffId: newStaffId,
+            uid: targetUid,
+            centerId: overrides.centerId,
+            departmentId: overrides.departmentId,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: actorUid,
+            updatedBy: actorUid,
+          });
+        }
+        await deleteDoc(oldPiiRef);
+      }
+    }
+  } catch {
+    // Non-fatal PII migration fallback
+  }
+
+  // Migrate staff-id-keyed singleton collections
+  const singletonCollections = [
+    'expertise',
+    'competencies',
+    'iab_competencies',
+    'staff_functions',
+    'staff_achievements',
+    'teaching_experiences',
+    'profile_photos',
+  ] as const;
+
+  await Promise.allSettled(
+    singletonCollections.map(async (colName) => {
+      const oldRef = doc(db, colName, oldStaffId);
+      const newRef = doc(db, colName, newStaffId);
+      const [oldSnap, newSnap] = await Promise.all([getDoc(oldRef), getDoc(newRef)]);
+      if (!oldSnap.exists()) return;
+      const d = oldSnap.data() as Record<string, unknown>;
+      if (d.uid && d.uid !== targetUid) return;
+      if (!newSnap.exists()) {
+        await setDoc(newRef, {
+          ...d,
+          id: newStaffId,
+          staffId: newStaffId,
+          uid: targetUid || String(d.uid || ''),
+          centerId: overrides.centerId,
+          departmentId: overrides.departmentId,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: actorUid,
+          updatedBy: actorUid,
+        });
+      }
+      await deleteDoc(oldRef);
+    })
+  );
+
+  // Migrate multi-doc collections (rules prevent mutating staffId on update, so clone with new ID & delete old)
+  const multiPrefixMap = {
+    qualifications: 'QUAL',
+    publications: 'PUB',
+    certificates: 'CERT',
+  } as const;
+
+  await Promise.allSettled(
+    (Object.keys(multiPrefixMap) as Array<keyof typeof multiPrefixMap>).map(async (colName) => {
+      const qSnap = await getDocs(query(collection(db, colName), where('staffId', '==', oldStaffId)));
+      for (const itemDoc of qSnap.docs) {
+        const d = itemDoc.data() as Record<string, unknown>;
+        if (d.uid && d.uid !== targetUid) continue;
+        const clonedId = makeRecordId(multiPrefixMap[colName]);
+        await setDoc(doc(db, colName, clonedId), {
+          ...d,
+          id: clonedId,
+          staffId: newStaffId,
+          uid: targetUid || String(d.uid || ''),
+          centerId: overrides.centerId,
+          departmentId: overrides.departmentId,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: actorUid,
+          updatedBy: actorUid,
+        });
+        await deleteDoc(itemDoc.ref);
+      }
+    })
+  );
+
+  await deleteDoc(oldProfRef).catch(() => {});
+  return true;
+}
+
 export async function adminUpdateUserAccount(
   targetUid: string,
   updates: {
@@ -546,26 +851,119 @@ export async function adminUpdateUserAccount(
     effectiveUpdates.isAdmin = true;
   }
   try {
-    await updateDoc(doc(db, 'users', targetUid), {
+    const userRef = doc(db, 'users', targetUid);
+    const prevUserSnap = await getDoc(userRef).catch(() => null);
+    const prevUser =
+      prevUserSnap && prevUserSnap.exists() ? (prevUserSnap.data() as UserAccount) : null;
+
+    await updateDoc(userRef, {
       ...effectiveUpdates,
       updatedAt: serverTimestamp(),
       updatedBy: actorUid,
     });
 
-    if (effectiveUpdates.role) {
-      let targetStaffId = effectiveUpdates.staffId || '';
-      if (!targetStaffId) {
-        const uSnap = await getDoc(doc(db, 'users', targetUid)).catch(() => null);
-        if (uSnap && uSnap.exists()) {
-          targetStaffId = String(uSnap.data().staffId || '');
-        }
-      }
-      if (targetStaffId) {
-        await updateDoc(doc(db, 'staff_profiles', targetStaffId), {
-          role: effectiveUpdates.role,
+    const nextDisplayName = (
+      effectiveUpdates.displayName ??
+      prevUser?.displayName ??
+      prevUser?.email ??
+      ''
+    )
+      .trim()
+      .slice(0, 160);
+    const nextEmail = (prevUser?.email || '').trim().toLowerCase().slice(0, 200);
+    const nextRole: UserRole = effectiveUpdates.role ?? prevUser?.role ?? 'L5';
+    const nextStatus: AccountStatus = effectiveUpdates.status ?? prevUser?.status ?? 'active';
+    const nextCenterId = (effectiveUpdates.centerId ?? prevUser?.centerId ?? '').slice(0, 64);
+    const nextDepartmentId = (effectiveUpdates.departmentId ?? prevUser?.departmentId ?? '').slice(0, 64);
+    const oldStaffId = (prevUser?.staffId || '').trim();
+    const nextStaffId = (effectiveUpdates.staffId ?? prevUser?.staffId ?? '').trim();
+
+    const [orgSnap, deptSnap] = await Promise.all([
+      nextCenterId && isValidFirestoreDocId(nextCenterId)
+        ? getDoc(doc(db, 'organizations', nextCenterId)).catch(() => null)
+        : Promise.resolve(null),
+      nextDepartmentId && isValidFirestoreDocId(nextDepartmentId)
+        ? getDoc(doc(db, 'departments', nextDepartmentId)).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const orgData = orgSnap && orgSnap.exists() ? (orgSnap.data() as Partial<OrganizationCenter>) : null;
+    const deptData = deptSnap && deptSnap.exists() ? (deptSnap.data() as Partial<Department>) : null;
+    const centerName = String(orgData?.name || '').trim().slice(0, 160);
+    const departmentName = String(deptData?.name || '').trim().slice(0, 160);
+    const orgHeadName = String(orgData?.headName || '').trim().slice(0, 160);
+    const deptHeadName = String(deptData?.headName || '').trim().slice(0, 160);
+    const profileStatus = mapAccountStatusToProfileStatus(nextStatus);
+
+    if (oldStaffId && nextStaffId && oldStaffId !== nextStaffId) {
+      await migrateStaffProfileId({
+        oldStaffId,
+        newStaffId: nextStaffId,
+        targetUid,
+        overrides: {
+          fullName: nextDisplayName || nextEmail || nextStaffId,
+          officialEmail: nextEmail || `${nextStaffId.toLowerCase()}@iab.edu.my`,
+          role: nextRole,
+          centerId: nextCenterId,
+          centerName,
+          departmentId: nextDepartmentId,
+          departmentName,
+          headOfCenter: orgHeadName,
+          headOfDepartment: deptHeadName,
+          status: profileStatus,
+        },
+        actorUid,
+      });
+    }
+
+    if (nextStaffId && isValidFirestoreDocId(nextStaffId)) {
+      const profileRef = doc(db, 'staff_profiles', nextStaffId);
+      const profileSnap = await getDoc(profileRef).catch(() => null);
+      if (profileSnap && profileSnap.exists()) {
+        const existing = profileSnap.data() as StaffProfile;
+        const centerChanged = existing.centerId !== nextCenterId;
+        const deptChanged = existing.departmentId !== nextDepartmentId;
+        await updateDoc(profileRef, {
+          uid: existing.uid || targetUid,
+          fullName: nextDisplayName || existing.fullName || nextEmail || nextStaffId,
+          officialEmail:
+            nextEmail.length >= 3
+              ? nextEmail
+              : existing.officialEmail || `${nextStaffId.toLowerCase()}@iab.edu.my`,
+          role: nextRole,
+          isLecturer: isLecturerRole(nextRole),
+          centerId: nextCenterId,
+          centerName: centerName || (centerChanged ? '' : existing.centerName || ''),
+          departmentId: nextDepartmentId,
+          departmentName: departmentName || (deptChanged ? '' : existing.departmentName || ''),
+          headOfCenter: orgHeadName || (centerChanged ? '' : existing.headOfCenter || ''),
+          headOfDepartment: deptHeadName || (deptChanged ? '' : existing.headOfDepartment || ''),
+          status: profileStatus,
           updatedAt: serverTimestamp(),
           updatedBy: actorUid,
         }).catch(() => {});
+
+        if (centerChanged || deptChanged || oldStaffId !== nextStaffId) {
+          await syncStaffScopePlacement(nextStaffId, nextCenterId, nextDepartmentId, actorUid);
+        }
+      } else if (nextRole !== 'L0') {
+        await setDoc(
+          profileRef,
+          buildBaselineStaffProfilePayload({
+            staffId: nextStaffId,
+            uid: targetUid,
+            fullName: nextDisplayName || nextEmail || nextStaffId,
+            officialEmail: nextEmail,
+            role: nextRole,
+            centerId: nextCenterId,
+            centerName,
+            departmentId: nextDepartmentId,
+            departmentName,
+            headOfCenter: orgHeadName,
+            headOfDepartment: deptHeadName,
+            status: profileStatus,
+            actorUid,
+          })
+        ).catch(() => {});
       }
     }
 
@@ -573,13 +971,188 @@ export async function adminUpdateUserAccount(
       actionType,
       targetType: 'users',
       targetId: targetUid,
-      staffId: effectiveUpdates.staffId || '',
+      staffId: nextStaffId,
       outcome: 'success',
       details: `Kemas kini akaun (${JSON.stringify(effectiveUpdates)})`,
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
+}
+
+export async function syncStaffProfilesFromUsers(params: {
+  users: UserAccount[];
+  profiles: StaffProfile[];
+  organizations: OrganizationCenter[];
+  departments: Department[];
+}): Promise<number> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) return 0;
+
+  const orgMap = new Map(params.organizations.map((o) => [o.id, o]));
+  const deptMap = new Map(params.departments.map((d) => [d.id, d]));
+  const profileByStaffId = new Map<string, StaffProfile>();
+  const profileByUid = new Map<string, StaffProfile>();
+  for (const p of params.profiles) {
+    if (p.staffId) profileByStaffId.set(p.staffId, p);
+    if (p.uid) profileByUid.set(p.uid, p);
+  }
+
+  const matchedProfileIds = new Set<string>();
+  let syncedCount = 0;
+
+  for (const u of params.users) {
+    const sid = (u.staffId || '').trim();
+    if (!sid || !isValidFirestoreDocId(sid)) continue;
+
+    const org = orgMap.get(u.centerId || '');
+    const dept = deptMap.get(u.departmentId || '');
+    const centerId = (u.centerId || '').slice(0, 64);
+    const departmentId = (u.departmentId || '').slice(0, 64);
+    const centerName = (org?.name || '').trim().slice(0, 160);
+    const departmentName = (dept?.name || '').trim().slice(0, 160);
+    const orgHeadName = (org?.headName || '').trim().slice(0, 160);
+    const deptHeadName = (dept?.headName || '').trim().slice(0, 160);
+    const targetStatus = mapAccountStatusToProfileStatus(u.status);
+    const targetIsLecturer = isLecturerRole(u.role);
+    const targetName = (u.displayName || u.email || sid).trim().slice(0, 160);
+    const rawEmail = (u.email || '').trim().toLowerCase();
+    const targetEmail = (rawEmail.length >= 3 ? rawEmail : `${sid.toLowerCase()}@iab.edu.my`).slice(0, 200);
+
+    const existingBySid = profileByStaffId.get(sid);
+    const existingByUid = profileByUid.get(u.uid);
+
+    if (existingByUid && existingByUid.staffId !== sid && (!existingByUid.uid || existingByUid.uid === u.uid)) {
+      try {
+        await migrateStaffProfileId({
+          oldStaffId: existingByUid.staffId,
+          newStaffId: sid,
+          targetUid: u.uid,
+          overrides: {
+            fullName: targetName,
+            officialEmail: targetEmail,
+            role: u.role,
+            centerId,
+            centerName,
+            departmentId,
+            departmentName,
+            headOfCenter: orgHeadName,
+            headOfDepartment: deptHeadName,
+            status: targetStatus,
+          },
+          actorUid,
+        });
+        matchedProfileIds.add(sid);
+        syncedCount += 1;
+        continue;
+      } catch {
+        // Fall through to normal upsert
+      }
+    }
+
+    const existing =
+      existingBySid ||
+      params.profiles.find(
+        (p) => !p.uid && rawEmail && p.officialEmail.trim().toLowerCase() === rawEmail
+      );
+
+    if (existing) {
+      matchedProfileIds.add(existing.staffId);
+      const centerChanged = existing.centerId !== centerId;
+      const deptChanged = existing.departmentId !== departmentId;
+      const nextCenterName = centerName || (centerChanged ? '' : existing.centerName || '');
+      const nextDepartmentName = departmentName || (deptChanged ? '' : existing.departmentName || '');
+      const nextHeadOfCenter = orgHeadName || (centerChanged ? '' : existing.headOfCenter || '');
+      const nextHeadOfDepartment = deptHeadName || (deptChanged ? '' : existing.headOfDepartment || '');
+
+      const needsUpdate =
+        existing.uid !== u.uid ||
+        existing.fullName !== targetName ||
+        existing.officialEmail !== targetEmail ||
+        existing.role !== u.role ||
+        existing.isLecturer !== targetIsLecturer ||
+        existing.centerId !== centerId ||
+        existing.centerName !== nextCenterName ||
+        existing.departmentId !== departmentId ||
+        existing.departmentName !== nextDepartmentName ||
+        existing.status !== targetStatus;
+
+      if (needsUpdate && isValidFirestoreDocId(existing.staffId)) {
+        try {
+          await updateDoc(doc(db, 'staff_profiles', existing.staffId), {
+            uid: u.uid,
+            fullName: targetName,
+            officialEmail: targetEmail,
+            role: u.role,
+            isLecturer: targetIsLecturer,
+            centerId,
+            centerName: nextCenterName,
+            departmentId,
+            departmentName: nextDepartmentName,
+            headOfCenter: nextHeadOfCenter,
+            headOfDepartment: nextHeadOfDepartment,
+            status: targetStatus,
+            updatedAt: serverTimestamp(),
+            updatedBy: actorUid,
+          });
+          if (centerChanged || deptChanged) {
+            await syncStaffScopePlacement(existing.staffId, centerId, departmentId, actorUid);
+          }
+          syncedCount += 1;
+        } catch {
+          // Skip individual non-fatal sync error
+        }
+      }
+    } else if (u.role !== 'L0') {
+      try {
+        await setDoc(
+          doc(db, 'staff_profiles', sid),
+          buildBaselineStaffProfilePayload({
+            staffId: sid,
+            uid: u.uid,
+            fullName: targetName,
+            officialEmail: targetEmail,
+            role: u.role,
+            centerId,
+            centerName,
+            departmentId,
+            departmentName,
+            headOfCenter: orgHeadName,
+            headOfDepartment: deptHeadName,
+            status: targetStatus,
+            actorUid,
+          })
+        );
+        matchedProfileIds.add(sid);
+        syncedCount += 1;
+      } catch {
+        // Skip individual non-fatal create error
+      }
+    }
+  }
+
+  // Deactivate any orphan staff_profiles whose user account no longer exists in Senarai Akaun Pengguna Sistem
+  const validUserUids = new Set(params.users.map((u) => u.uid));
+  const validUserStaffIds = new Set(params.users.map((u) => (u.staffId || '').trim()).filter(Boolean));
+  for (const p of params.profiles) {
+    if (matchedProfileIds.has(p.staffId)) continue;
+    const hasValidUser =
+      (p.uid && validUserUids.has(p.uid)) || (p.staffId && validUserStaffIds.has(p.staffId));
+    if (!hasValidUser && p.status !== 'inactive' && isValidFirestoreDocId(p.staffId)) {
+      try {
+        await updateDoc(doc(db, 'staff_profiles', p.staffId), {
+          status: 'inactive',
+          updatedAt: serverTimestamp(),
+          updatedBy: actorUid,
+        });
+        syncedCount += 1;
+      } catch {
+        // Skip non-fatal orphan deactivation error
+      }
+    }
+  }
+
+  return syncedCount;
 }
 
 // =========================================================
@@ -950,9 +1523,91 @@ export async function saveFullStaffProfile(params: {
       : null;
 
     let serverProbe: Record<string, unknown> | null = null;
+    let serverDocData: Record<string, unknown> | null = existingData || null;
     let minProfileUpdateProbe: string | null = null;
+    let updateGate: Record<string, unknown> | null = null;
     const failingFields: Record<string, string> = {};
     const failingFieldStats: Record<string, unknown> = {};
+
+    const validateStaffProfileObj = (obj: Record<string, unknown>, checkActorUpdatedBy: boolean): string[] => {
+      const fails: string[] = [];
+      const idRegex = /^[a-zA-Z0-9_-]+$/;
+      const checkStr = (name: string, min: number, max: number) => {
+        const val = obj[name];
+        const byteLen = typeof val === 'string' ? new TextEncoder().encode(val).length : -1;
+        if (typeof val !== 'string' || val.length < min || val.length > max) {
+          fails.push(`${name}(${typeof val}:${typeof val === 'string' ? `${val.length}/${byteLen}` : String(val)})`);
+        }
+      };
+      const checkList = (name: string, max: number) => {
+        const val = obj[name];
+        if (!Array.isArray(val) || val.length > max) {
+          fails.push(`${name}(list:${Array.isArray(val) ? val.length : typeof val})`);
+          return;
+        }
+        val.forEach((item, idx) => {
+          const itemBytes = typeof item === 'string' ? new TextEncoder().encode(item).length : -1;
+          if (typeof item !== 'string' || item.length > 160) {
+            fails.push(`${name}[${idx}](${typeof item}:${typeof item === 'string' ? `${item.length}/${itemBytes}` : String(item)})`);
+          }
+        });
+      };
+      const checkNum = (name: string, min: number, max: number) => {
+        const val = obj[name];
+        if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
+          fails.push(`${name}(num:${String(val)})`);
+        }
+      };
+      const objKeys = Object.keys(obj);
+      const missingReq = expectedFullKeys.filter((k) => k !== 'role' && k !== 'kupGrade' && !objKeys.includes(k));
+      const extraReq = objKeys.filter((k) => !allowedAllKeys.includes(k));
+      if (missingReq.length) fails.push(`missingReq(${missingReq.join(',')})`);
+      if (extraReq.length) fails.push(`extraReq(${extraReq.join(',')})`);
+      if (obj.id !== staffId) fails.push(`id!=target(${String(obj.id)})`);
+      if (obj.staffId !== staffId) fails.push(`staffId!=target(${String(obj.staffId)})`);
+      if (obj.id !== obj.staffId) fails.push('id!=staffId');
+      if (!idRegex.test(String(obj.id || ''))) fails.push('idRegexFail');
+      if (!idRegex.test(String(obj.staffId || ''))) fails.push('staffIdRegexFail');
+      if (typeof obj.isLecturer !== 'boolean') fails.push(`isLecturer(${typeof obj.isLecturer})`);
+      if (typeof obj.hasPhoto !== 'boolean') fails.push(`hasPhoto(${typeof obj.hasPhoto})`);
+      if (!['active', 'inactive', 'draft'].includes(String(obj.status))) fails.push(`status(${String(obj.status)})`);
+      if ('role' in obj && !['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5'].includes(String(obj.role))) {
+        fails.push(`role(${String(obj.role)})`);
+      }
+      if (checkActorUpdatedBy && obj.updatedBy !== actorUid) {
+        fails.push(`updatedBy!=actor(${typeof obj.updatedBy})`);
+      }
+      checkStr('id', 1, 128);
+      checkStr('staffId', 1, 128);
+      checkStr('uid', 0, 128);
+      checkStr('fullName', 1, 160);
+      checkStr('officialEmail', 3, 200);
+      checkStr('position', 0, 120);
+      checkStr('grade', 0, 40);
+      if ('kupGrade' in obj) checkStr('kupGrade', 0, 40);
+      checkStr('scheme', 0, 80);
+      checkStr('centerId', 0, 64);
+      checkStr('centerName', 0, 160);
+      checkStr('departmentId', 0, 64);
+      checkStr('departmentName', 0, 160);
+      checkStr('unit', 0, 120);
+      checkStr('orgPosition', 0, 120);
+      checkStr('headOfCenter', 0, 160);
+      checkStr('headOfDepartment', 0, 160);
+      checkStr('highestQualification', 0, 80);
+      checkStr('primaryExpertise', 0, 160);
+      checkStr('secondaryExpertise', 0, 160);
+      checkStr('photoDisplayUrl', 0, 500);
+      checkStr('createdBy', 1, 128);
+      checkStr('updatedBy', 1, 128);
+      checkList('digitalCompetencies', 60);
+      checkList('expertiseKeywords', 30);
+      checkList('missingSections', 12);
+      checkNum('completionPercent', 0, 100);
+      checkNum('certificateCount', 0, 500);
+      checkNum('publicationCount', 0, 500);
+      return fails;
+    };
 
     if (targetRefPath === `staff_profiles/${staffId}`) {
       const pRef = doc(db, 'staff_profiles', staffId);
@@ -960,7 +1615,9 @@ export async function saveFullStaffProfile(params: {
         const sSnap = await getDocFromServer(pRef);
         if (sSnap.exists()) {
           const sd = sSnap.data() as Record<string, unknown>;
+          serverDocData = sd;
           const sKeys = Object.keys(sd);
+          const createdAtObj = sd.createdAt as { toMillis?: unknown; seconds?: unknown } | null | undefined;
           serverProbe = {
             fetched: true,
             exists: true,
@@ -969,6 +1626,7 @@ export async function saveFullStaffProfile(params: {
             staffIdMatches: sd.staffId === staffId,
             createdByMatchesActor: sd.createdBy === actorUid,
             hasCreatedAt: 'createdAt' in sd,
+            createdAtIsTimestamp: Boolean(createdAtObj && typeof createdAtObj.toMillis === 'function'),
             keyCount: sKeys.length,
             missingFullKeys: expectedFullKeys.filter((k) => !sKeys.includes(k)),
             extraFullKeys: sKeys.filter((k) => !allowedAllKeys.includes(k)),
@@ -981,6 +1639,30 @@ export async function saveFullStaffProfile(params: {
       }
 
       if (op === OperationType.UPDATE) {
+        const failedServerChecks = serverDocData
+          ? validateStaffProfileObj({ ...serverDocData, updatedBy: actorUid }, true)
+          : ['noServerDoc'];
+        const failedMergedChecks = serverDocData
+          ? validateStaffProfileObj({ ...serverDocData, ...payload }, true)
+          : validateStaffProfileObj(payload, true);
+        updateGate = {
+          failedServerChecks,
+          failedMergedChecks,
+          sdSummary: serverDocData
+            ? {
+                role: serverDocData.role ?? null,
+                status: serverDocData.status ?? null,
+                isLecturer: serverDocData.isLecturer ?? null,
+                hasPhoto: serverDocData.hasPhoto ?? null,
+                photoLen: typeof serverDocData.photoDisplayUrl === 'string' ? serverDocData.photoDisplayUrl.length : typeof serverDocData.photoDisplayUrl,
+                compType: typeof serverDocData.completionPercent,
+                compVal: serverDocData.completionPercent ?? null,
+                certVal: serverDocData.certificateCount ?? null,
+                pubVal: serverDocData.publicationCount ?? null,
+              }
+            : null,
+        };
+
         try {
           await updateDoc(pRef, { updatedAt: serverTimestamp(), updatedBy: actorUid });
           minProfileUpdateProbe = 'ok';
@@ -1008,7 +1690,7 @@ export async function saveFullStaffProfile(params: {
 
     let rulesProbe: Record<string, unknown> = { tested: false };
     try {
-      const rpSnap = await getDocFromServer(doc(db, '_rules_health', 'probe_20261130_r1'));
+      const rpSnap = await getDocFromServer(doc(db, '_rules_health', 'probe_20261202_r2'));
       rulesProbe = { tested: true, ok: true, exists: rpSnap.exists() };
     } catch (e: unknown) {
       rulesProbe = { tested: true, ok: false, err: e instanceof Error ? e.message : String(e) };
@@ -1123,6 +1805,7 @@ export async function saveFullStaffProfile(params: {
       userGate,
       existingGate,
       createGate,
+      updateGate,
       serverProbe,
       minProfileUpdateProbe,
       failingFields,
@@ -3431,4 +4114,316 @@ export async function purgeLegacyUatRecords(): Promise<number> {
     });
   }
   return uatProfIds.length;
+}
+
+export async function adminDeleteUserAccountAndData(
+  targetUser: Pick<UserAccount, 'uid' | 'email' | 'displayName' | 'staffId' | 'invitationId'>
+): Promise<{
+  deletedDocsCount: number;
+  driveFilesDeleted: number;
+  staffIdsCleaned: string[];
+}> {
+  const actor = auth.currentUser;
+  if (!actor) {
+    throw new Error('Sesi pentadbir tidak ditemui. Sila log masuk semula.');
+  }
+
+  const targetUid = String(targetUser.uid || '').trim();
+  if (!targetUid) {
+    throw new Error('UID pengguna tidak sah.');
+  }
+  if (targetUid === actor.uid) {
+    throw new Error('Pentadbir tidak dibenarkan memadam akaun sendiri.');
+  }
+
+  const isValidDocId = (id: string) => /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+
+  // Fetch authoritative user doc so we do not miss recently updated staffId/email/invitationId
+  const userDocRef = doc(db, 'users', targetUid);
+  const userSnap = await getDoc(userDocRef).catch(() => null);
+  const freshUser = userSnap && userSnap.exists() ? (userSnap.data() as Partial<UserAccount>) : null;
+
+  const normalizedEmail = String(freshUser?.email || targetUser.email || '')
+    .trim()
+    .toLowerCase();
+  if (normalizedEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
+    throw new Error('Akaun Pentadbir Utama sistem tidak boleh dipadam.');
+  }
+
+  const staffIdSet = new Set<string>();
+  const rawStaffIds = [
+    String(freshUser?.staffId || '').trim(),
+    String(targetUser.staffId || '').trim(),
+  ];
+  for (const sid of rawStaffIds) {
+    if (sid && isValidDocId(sid)) staffIdSet.add(sid);
+  }
+
+  const deleteMap = new Map<string, DocumentReference>();
+  const driveFileIds = new Set<string>();
+
+  const collectDriveId = (val: unknown) => {
+    const fid = typeof val === 'string' ? val.trim() : '';
+    if (fid && /^[a-zA-Z0-9_-]{10,}$/.test(fid)) {
+      driveFileIds.add(fid);
+    }
+  };
+
+  const addDeleteRef = (ref: DocumentReference) => {
+    deleteMap.set(ref.path, ref);
+  };
+
+  try {
+    // Discover any staff_profiles linked by uid or matching officialEmail (without touching another uid)
+    const [profByUidSnap, profByEmailSnap] = await Promise.all([
+      getDocs(query(collection(db, 'staff_profiles'), where('uid', '==', targetUid))).catch(() => null),
+      normalizedEmail
+        ? getDocs(query(collection(db, 'staff_profiles'), where('officialEmail', '==', normalizedEmail))).catch(
+            () => null
+          )
+        : Promise.resolve(null),
+    ]);
+
+    profByUidSnap?.docs.forEach((d) => {
+      addDeleteRef(d.ref);
+      if (isValidDocId(d.id)) staffIdSet.add(d.id);
+      const sid = String((d.data() as Partial<StaffProfile>).staffId || '').trim();
+      if (sid && isValidDocId(sid)) staffIdSet.add(sid);
+    });
+
+    profByEmailSnap?.docs.forEach((d) => {
+      const data = d.data() as Partial<StaffProfile>;
+      if (!data.uid || data.uid === targetUid) {
+        addDeleteRef(d.ref);
+        if (isValidDocId(d.id)) staffIdSet.add(d.id);
+        const sid = String(data.staffId || '').trim();
+        if (sid && isValidDocId(sid)) staffIdSet.add(sid);
+      }
+    });
+
+    const staffIds = Array.from(staffIdSet);
+
+    // 1. User account document
+    if (isValidDocId(targetUid)) {
+      addDeleteRef(userDocRef);
+    }
+
+    // 2. Invitations linked by invitationId, hashed email, claimedByUid, email, or staffId
+    const inviteIds = new Set<string>();
+    const rawInvId = String(freshUser?.invitationId || targetUser.invitationId || '').trim();
+    if (rawInvId && isValidDocId(rawInvId)) inviteIds.add(rawInvId);
+    if (normalizedEmail) {
+      const hashedInvId = await sha256Hex(normalizedEmail);
+      if (isValidDocId(hashedInvId)) inviteIds.add(hashedInvId);
+    }
+    for (const invId of inviteIds) {
+      addDeleteRef(doc(db, 'invitations', invId));
+    }
+
+    const invitationQueries = [
+      getDocs(query(collection(db, 'invitations'), where('claimedByUid', '==', targetUid))).catch(() => null),
+      normalizedEmail
+        ? getDocs(query(collection(db, 'invitations'), where('email', '==', normalizedEmail))).catch(() => null)
+        : Promise.resolve(null),
+      ...staffIds.map((sid) =>
+        getDocs(query(collection(db, 'invitations'), where('staffId', '==', sid))).catch(() => null)
+      ),
+    ];
+    const invitationSnaps = await Promise.all(invitationQueries);
+    invitationSnaps.forEach((snap) => {
+      snap?.docs.forEach((d) => addDeleteRef(d.ref));
+    });
+
+    // 3. Staff-ID-keyed collections + staff_profiles/*/private subcollection
+    const staffKeyedCollections = [
+      'staff_profiles',
+      'expertise',
+      'competencies',
+      'iab_competencies',
+      'staff_functions',
+      'staff_achievements',
+      'teaching_experiences',
+      'profile_photos',
+    ] as const;
+
+    const inspectDocForDriveFiles = (colName: string, data: Record<string, unknown>) => {
+      if (colName === 'profile_photos') {
+        collectDriveId(data.originalDriveFileId);
+        collectDriveId(data.displayDriveFileId);
+      } else if (colName === 'staff_achievements') {
+        const ach = data as Partial<StaffAchievementsRecord>;
+        ach.apcAwards?.forEach((a) => collectDriveId(a.certificateDriveFileId));
+        ach.innovations?.forEach((i) => collectDriveId(i.evidenceDriveFileId));
+        ach.researchOutputs?.forEach((r) => collectDriveId(r.evidenceDriveFileId));
+        ach.otherAchievements?.forEach((o) => collectDriveId(o.evidenceDriveFileId));
+      } else if (colName === 'certificates' || colName === 'generated_profiles') {
+        collectDriveId(data.driveFileId);
+      }
+    };
+
+    const staffKeyedReads: Array<Promise<void>> = [];
+
+    for (const colName of staffKeyedCollections) {
+      // Query by uid
+      staffKeyedReads.push(
+        getDocs(query(collection(db, colName), where('uid', '==', targetUid)))
+          .then((snap) => {
+            snap.docs.forEach((d) => {
+              addDeleteRef(d.ref);
+              inspectDocForDriveFiles(colName, d.data() as Record<string, unknown>);
+            });
+          })
+          .catch(() => {})
+      );
+
+      for (const sid of staffIds) {
+        const directRef = doc(db, colName, sid);
+        addDeleteRef(directRef);
+
+        if (colName === 'profile_photos' || colName === 'staff_achievements') {
+          staffKeyedReads.push(
+            getDoc(directRef)
+              .then((snap) => {
+                if (snap.exists()) {
+                  inspectDocForDriveFiles(colName, snap.data() as Record<string, unknown>);
+                }
+              })
+              .catch(() => {})
+          );
+        }
+
+        staffKeyedReads.push(
+          getDocs(query(collection(db, colName), where('staffId', '==', sid)))
+            .then((snap) => {
+              snap.docs.forEach((d) => {
+                addDeleteRef(d.ref);
+                inspectDocForDriveFiles(colName, d.data() as Record<string, unknown>);
+              });
+            })
+            .catch(() => {})
+        );
+      }
+    }
+
+    // Subcollection: staff_profiles/{sid}/private
+    for (const sid of staffIds) {
+      addDeleteRef(doc(db, 'staff_profiles', sid, 'private', 'pii'));
+      staffKeyedReads.push(
+        getDocs(collection(db, 'staff_profiles', sid, 'private'))
+          .then((snap) => {
+            snap.docs.forEach((d) => addDeleteRef(d.ref));
+          })
+          .catch(() => {})
+      );
+    }
+
+    // 4. Multi-document collections
+    const multiDocCollections = [
+      'qualifications',
+      'publications',
+      'certificates',
+      'generated_profiles',
+    ] as const;
+
+    for (const colName of multiDocCollections) {
+      staffKeyedReads.push(
+        getDocs(query(collection(db, colName), where('uid', '==', targetUid)))
+          .then((snap) => {
+            snap.docs.forEach((d) => {
+              addDeleteRef(d.ref);
+              inspectDocForDriveFiles(colName, d.data() as Record<string, unknown>);
+            });
+          })
+          .catch(() => {})
+      );
+
+      for (const sid of staffIds) {
+        staffKeyedReads.push(
+          getDocs(query(collection(db, colName), where('staffId', '==', sid)))
+            .then((snap) => {
+              snap.docs.forEach((d) => {
+                addDeleteRef(d.ref);
+                inspectDocForDriveFiles(colName, d.data() as Record<string, unknown>);
+              });
+            })
+            .catch(() => {})
+        );
+      }
+    }
+
+    // 5. Clear headUid / headName references on organizations & departments (preserve org/dept records)
+    const headUpdateRefs: DocumentReference[] = [];
+    staffKeyedReads.push(
+      getDocs(query(collection(db, 'organizations'), where('headUid', '==', targetUid)))
+        .then((snap) => {
+          snap.docs.forEach((d) => headUpdateRefs.push(d.ref));
+        })
+        .catch(() => {})
+    );
+    staffKeyedReads.push(
+      getDocs(query(collection(db, 'departments'), where('headUid', '==', targetUid)))
+        .then((snap) => {
+          snap.docs.forEach((d) => headUpdateRefs.push(d.ref));
+        })
+        .catch(() => {})
+    );
+
+    await Promise.all(staffKeyedReads);
+
+    // 6. Commit updates & deletions in chunked batches (Firestore limit is 500 ops per batch)
+    const ops: Array<
+      | { kind: 'update'; ref: DocumentReference }
+      | { kind: 'delete'; ref: DocumentReference }
+    > = [
+      ...headUpdateRefs.map((ref) => ({ kind: 'update' as const, ref })),
+      ...Array.from(deleteMap.values()).map((ref) => ({ kind: 'delete' as const, ref })),
+    ];
+
+    const BATCH_CHUNK = 400;
+    for (let i = 0; i < ops.length; i += BATCH_CHUNK) {
+      const chunk = ops.slice(i, i + BATCH_CHUNK);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        if (op.kind === 'update') {
+          batch.update(op.ref, {
+            headUid: '',
+            headName: '',
+            updatedAt: serverTimestamp(),
+            updatedBy: actor.uid,
+          });
+        } else {
+          batch.delete(op.ref);
+        }
+      }
+      await batch.commit();
+    }
+
+    // 7. Best-effort cleanup of related Google Drive files (ignore errors if Drive is disconnected)
+    let driveFilesDeleted = 0;
+    if (driveFileIds.size > 0) {
+      const driveResults = await Promise.allSettled(
+        Array.from(driveFileIds).map((fid) => deleteDriveFileApi(fid, true))
+      );
+      driveFilesDeleted = driveResults.filter((r) => r.status === 'fulfilled').length;
+    }
+
+    // 8. Immutable audit trail
+    const displayLabel = String(freshUser?.displayName || targetUser.displayName || normalizedEmail || targetUid);
+    await logAudit({
+      actionType: 'DELETE_USER_ACCOUNT',
+      targetType: 'users',
+      targetId: targetUid,
+      staffId: staffIds[0] || '',
+      outcome: 'success',
+      details: `Memadam akaun pengguna ${displayLabel} (${normalizedEmail || targetUid}) beserta ${deleteMap.size} rekod pangkalan data${driveFilesDeleted > 0 ? ` dan ${driveFilesDeleted} fail Drive` : ''}.`,
+    });
+
+    return {
+      deletedDocsCount: deleteMap.size,
+      driveFilesDeleted,
+      staffIdsCleaned: staffIds,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${targetUid}`);
+  }
 }

@@ -488,7 +488,8 @@ export function normalizeGenderShort(raw?: string): 'L' | 'P' | '' {
 
 export function isCountableStaff(p: Partial<StaffProfile> | null | undefined): boolean {
   if (!p) return false;
-  return p.role !== 'L0';
+  if (p.role === 'L0') return false;
+  return !p.status || p.status === 'active';
 }
 
 export function computeProfileCompletion(params: {

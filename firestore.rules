@@ -108,7 +108,8 @@ service cloud.firestore {
     }
 
     function isValidNumberRange(val, minInt, maxInt, minFloat, maxFloat) {
-      return val is number && val >= minFloat && val <= maxFloat;
+      return (val is int && val >= minInt && val <= maxInt)
+        || (val is float && val >= minFloat && val <= maxFloat);
     }
 
     function isValidIabTeachingEntry(entry) {
@@ -150,7 +151,7 @@ service cloud.firestore {
     }
 
     function hasUpdatedTimestamps(data) {
-      return (!('createdAt' in data.diff(existing()).affectedKeys()) || (('createdAt' in existing()) && data.createdAt == existing().createdAt))
+      return (!('createdAt' in existing()) || (('createdAt' in data) && data.createdAt == existing().createdAt))
         && (data.updatedAt == request.time || isServerTimestampWindow(data.updatedAt));
     }
 
@@ -221,25 +222,19 @@ service cloud.firestore {
       return isUserDataActive(u) && (
         isUserDataAdmin(u)
         || (
-          existing().uid == request.auth.uid
-          && incoming().uid == existing().uid
-          && (!('createdBy' in incoming()) || incoming().createdBy == existing().createdBy)
-          && incoming().updatedBy == request.auth.uid
-        )
-        || (
-          existing().uid == ''
-          && incoming().uid == request.auth.uid
-          && (!('createdBy' in incoming()) || incoming().createdBy == existing().createdBy)
-          && incoming().updatedBy == request.auth.uid
-        )
-        || (
-          'staffId' in u
-          && u.staffId is string
-          && u.staffId != ''
-          && existing().staffId == u.staffId
-          && (incoming().uid == request.auth.uid || incoming().uid == existing().uid)
-          && (!('createdBy' in incoming()) || incoming().createdBy == existing().createdBy)
-          && incoming().updatedBy == request.auth.uid
+          incoming().updatedBy == request.auth.uid
+          && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+          && (
+            (existing().uid == request.auth.uid && incoming().uid == existing().uid)
+            || (existing().uid == '' && incoming().uid == request.auth.uid)
+            || (
+              'staffId' in u
+              && u.staffId is string
+              && u.staffId != ''
+              && existing().staffId == u.staffId
+              && (incoming().uid == request.auth.uid || incoming().uid == existing().uid)
+            )
+          )
         )
       );
     }
@@ -1312,7 +1307,7 @@ service cloud.firestore {
 
     // 16. Non-sensitive rules deployment verification sentinel (non-existent doc, read-only)
     match /_rules_health/{probeId} {
-      allow get: if isVerified() && isValidId(probeId) && probeId == 'probe_20261130_r1';
+      allow get: if isVerified() && isValidId(probeId) && probeId == 'probe_20261202_r2';
       allow list, write: if false;
     }
   }

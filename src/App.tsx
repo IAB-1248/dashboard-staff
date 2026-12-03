@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { IabCrest } from './components/IabCrest';
 import { LayoutShell } from './components/LayoutShell';
@@ -25,12 +25,15 @@ import { StaffProfilePage } from './pages/StaffProfilePage';
 import { WelcomePage } from './pages/WelcomePage';
 import {
   getSystemSettings,
+  isLecturerRole,
+  mapAccountStatusToProfileStatus,
   subscribeDepartments,
   subscribeOrganizations,
   subscribeScopedCompetencies,
   subscribeScopedIabCompetencies,
   subscribeScopedStaffProfiles,
   subscribeUsers,
+  syncStaffProfilesFromUsers,
 } from './services/firestoreService';
 import type {
   AppRoute,
@@ -81,6 +84,25 @@ function canAccessRoute(route: AppRoute, account: UserAccount): boolean {
   }
 }
 
+function profileBySidOrUid(
+  bySid: Map<string, StaffProfile>,
+  byUid: Map<string, StaffProfile>,
+  sid: string,
+  uid: string,
+  email: string,
+  allProfiles: StaffProfile[]
+): StaffProfile | undefined {
+  return (
+    byUid.get(uid) ||
+    bySid.get(sid) ||
+    (email
+      ? allProfiles.find(
+          (p) => !p.uid && (p.officialEmail || '').trim().toLowerCase() === email
+        )
+      : undefined)
+  );
+}
+
 const AppContent: React.FC = () => {
   const { firebaseUser, userAccount, loading } = useAuth();
   const [publicView, setPublicView] = useState<'welcome' | 'login'>('welcome');
@@ -91,12 +113,17 @@ const AppContent: React.FC = () => {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [profiles, setProfiles] = useState<StaffProfile[]>([]);
   const [allUsers, setAllUsers] = useState<UserAccount[]>([]);
+  const [orgsLoaded, setOrgsLoaded] = useState(false);
+  const [deptsLoaded, setDeptsLoaded] = useState(false);
+  const [profilesLoaded, setProfilesLoaded] = useState(false);
+  const [usersLoaded, setUsersLoaded] = useState(false);
   const [competencyRecords, setCompetencyRecords] = useState<CompetencyRecord[]>([]);
   const [iabCompetencyRecords, setIabCompetencyRecords] = useState<IabCompetencyRecord[]>([]);
   const [sysSettings, setSysSettings] = useState<SystemSetting | null>(null);
 
   const [inspectStaffId, setInspectStaffId] = useState<string | null>(null);
   const [pdfStaffId, setPdfStaffId] = useState<string | null>(null);
+  const lastSyncSigRef = useRef<string>('');
 
   const refreshSystemSettings = useCallback(async () => {
     try {
@@ -117,10 +144,15 @@ const AppContent: React.FC = () => {
       setDepartments([]);
       setProfiles([]);
       setAllUsers([]);
+      setOrgsLoaded(false);
+      setDeptsLoaded(false);
+      setProfilesLoaded(false);
+      setUsersLoaded(false);
       setCompetencyRecords([]);
       setIabCompetencyRecords([]);
       setSysSettings(null);
       setHasInitializedRoute(false);
+      lastSyncSigRef.current = '';
       return;
     }
 
@@ -129,14 +161,29 @@ const AppContent: React.FC = () => {
       setHasInitializedRoute(true);
     }
 
-    const unsubOrgs = subscribeOrganizations(setOrganizations);
-    const unsubDepts = subscribeDepartments(setDepartments);
-    const unsubProfiles = subscribeScopedStaffProfiles(userAccount, setProfiles);
+    const unsubOrgs = subscribeOrganizations((items) => {
+      setOrganizations(items);
+      setOrgsLoaded(true);
+    });
+    const unsubDepts = subscribeDepartments((items) => {
+      setDepartments(items);
+      setDeptsLoaded(true);
+    });
+    const unsubProfiles = subscribeScopedStaffProfiles(userAccount, (items) => {
+      setProfiles(items);
+      setProfilesLoaded(true);
+    });
     const unsubCompetencies = subscribeScopedCompetencies(userAccount, setCompetencyRecords);
     const unsubIabCompetencies = subscribeScopedIabCompetencies(userAccount, setIabCompetencyRecords);
-    const unsubUsers = userAccount.isAdmin ? subscribeUsers(setAllUsers) : () => {};
+    const unsubUsers = userAccount.isAdmin
+      ? subscribeUsers((items) => {
+          setAllUsers(items);
+          setUsersLoaded(true);
+        })
+      : () => {};
     if (!userAccount.isAdmin) {
       setAllUsers([]);
+      setUsersLoaded(false);
     }
     refreshSystemSettings();
 
@@ -158,82 +205,221 @@ const AppContent: React.FC = () => {
     refreshSystemSettings,
   ]);
 
-  // L0 Admin tidak dikira dalam bilangan staf dan statistik organisasi
-  const countableProfiles = useMemo(
-    () => profiles.filter((p) => isCountableStaff(p)),
-    [profiles]
-  );
-
-  // Untuk L0 Admin pada bahagian KEMASKINI: semua akaun dalam Senarai Akaun Pengguna Sistem boleh dipilih & dibaca
-  const adminKemaskiniProfiles = useMemo(() => {
-    if (!userAccount?.isAdmin) return countableProfiles;
-
-    const orgNameMap = new Map(organizations.map((o) => [o.id, o.name]));
-    const deptNameMap = new Map(departments.map((d) => [d.id, d.name]));
-    const merged = new Map<string, StaffProfile>();
-
-    for (const p of profiles) {
-      if (p.staffId) {
-        merged.set(p.staffId, p);
-      }
+  // Reconcile Firestore staff_profiles and scoped collections with Senarai Akaun Pengguna Sistem (users)
+  useEffect(() => {
+    if (!userAccount?.isAdmin || !usersLoaded || !profilesLoaded || !orgsLoaded || !deptsLoaded) {
+      return;
     }
 
+    const orgMap = new Map(organizations.map((o) => [o.id, o]));
+    const deptMap = new Map(departments.map((d) => [d.id, d]));
+    const profileByStaffId = new Map<string, StaffProfile>();
+    const profileByUid = new Map<string, StaffProfile>();
+    for (const p of profiles) {
+      if (p.staffId) profileByStaffId.set(p.staffId, p);
+      if (p.uid) profileByUid.set(p.uid, p);
+    }
+
+    const validUserUids = new Set(allUsers.map((u) => u.uid));
+    const validUserStaffIds = new Set(allUsers.map((u) => (u.staffId || '').trim()).filter(Boolean));
+    const diffParts: string[] = [];
+
     for (const u of allUsers) {
-      const sid = (u.staffId || '').trim() || `IAB-STF-${u.uid.slice(0, 6).toUpperCase()}`;
-      const existing = merged.get(sid);
-      if (existing) {
-        if (!existing.uid && u.uid) {
-          merged.set(sid, { ...existing, uid: u.uid, role: existing.role || u.role });
+      const sid = (u.staffId || '').trim();
+      if (!sid) continue;
+      const org = orgMap.get(u.centerId || '');
+      const dept = deptMap.get(u.departmentId || '');
+      const targetCenterId = u.centerId || '';
+      const targetDeptId = u.departmentId || '';
+      const targetCenterName = org?.name || '';
+      const targetDeptName = dept?.name || '';
+      const targetStatus = mapAccountStatusToProfileStatus(u.status);
+      const targetName = (u.displayName || u.email || sid).trim();
+      const targetEmail = (u.email || '').trim().toLowerCase();
+      const targetIsLecturer = isLecturerRole(u.role);
+
+      const existing = profileBySidOrUid(profileByStaffId, profileByUid, sid, u.uid, targetEmail, profiles);
+      if (!existing) {
+        if (u.role !== 'L0') {
+          diffParts.push(`C:${sid}:${u.uid}:${u.role}:${targetCenterId}:${targetDeptId}:${targetStatus}`);
         }
         continue;
       }
-      merged.set(sid, {
-        id: sid,
-        staffId: sid,
-        uid: u.uid,
-        fullName: u.displayName || u.email || sid,
-        officialEmail: u.email || '',
-        role: u.role,
-        position: '',
-        grade: '',
-        kupGrade: 'TIDAK BERKENAAN',
-        scheme: '',
-        isLecturer: u.role === 'L1' || u.role === 'L2' || u.role === 'L3',
-        centerId: u.centerId || '',
-        centerName: orgNameMap.get(u.centerId || '') || '',
-        departmentId: u.departmentId || '',
-        departmentName: deptNameMap.get(u.departmentId || '') || '',
-        unit: '',
-        orgPosition: '',
-        headOfCenter: '',
-        headOfDepartment: '',
-        highestQualification: '',
-        primaryExpertise: '',
-        secondaryExpertise: '',
-        digitalCompetencies: [],
-        expertiseKeywords: [],
-        completionPercent: 0,
-        missingSections: [],
-        hasPhoto: false,
-        photoDisplayUrl: '',
-        certificateCount: 0,
-        publicationCount: 0,
-        status: u.status === 'active' ? 'active' : 'draft',
-        createdBy: u.createdBy || u.uid,
-        updatedBy: u.updatedBy || u.uid,
-      });
+
+      const centerChanged = existing.centerId !== targetCenterId;
+      const deptChanged = existing.departmentId !== targetDeptId;
+      const expectedCenterName = targetCenterName || (centerChanged ? '' : existing.centerName || '');
+      const expectedDeptName = targetDeptName || (deptChanged ? '' : existing.departmentName || '');
+
+      if (
+        existing.staffId !== sid ||
+        existing.uid !== u.uid ||
+        existing.fullName !== targetName ||
+        (targetEmail.length >= 3 && existing.officialEmail !== targetEmail) ||
+        existing.role !== u.role ||
+        existing.isLecturer !== targetIsLecturer ||
+        existing.centerId !== targetCenterId ||
+        existing.centerName !== expectedCenterName ||
+        existing.departmentId !== targetDeptId ||
+        existing.departmentName !== expectedDeptName ||
+        existing.status !== targetStatus
+      ) {
+        diffParts.push(
+          `U:${existing.staffId}->${sid}:${u.uid}:${targetName}:${u.role}:${targetCenterId}:${targetDeptId}:${targetStatus}`
+        );
+      }
+    }
+
+    for (const p of profiles) {
+      const hasValidUser =
+        (p.uid && validUserUids.has(p.uid)) || (p.staffId && validUserStaffIds.has(p.staffId));
+      if (!hasValidUser && p.status !== 'inactive') {
+        diffParts.push(`D:${p.staffId}`);
+      }
+    }
+
+    if (diffParts.length === 0) return;
+    const sig = diffParts.sort().join('|');
+    if (lastSyncSigRef.current === sig) return;
+    lastSyncSigRef.current = sig;
+
+    syncStaffProfilesFromUsers({
+      users: allUsers,
+      profiles,
+      organizations,
+      departments,
+    }).catch(() => {});
+  }, [
+    userAccount?.isAdmin,
+    usersLoaded,
+    profilesLoaded,
+    orgsLoaded,
+    deptsLoaded,
+    allUsers,
+    profiles,
+    organizations,
+    departments,
+  ]);
+
+  // Authoritative StaffProfile list synchronized with Senarai Akaun Pengguna Sistem (users)
+  const syncedAdminProfiles = useMemo(() => {
+    if (!userAccount?.isAdmin || !usersLoaded) return profiles;
+
+    const orgMap = new Map(organizations.map((o) => [o.id, o]));
+    const deptMap = new Map(departments.map((d) => [d.id, d]));
+    const profileByStaffId = new Map<string, StaffProfile>();
+    const profileByUid = new Map<string, StaffProfile>();
+
+    for (const p of profiles) {
+      if (p.staffId) profileByStaffId.set(p.staffId, p);
+      if (p.uid) profileByUid.set(p.uid, p);
+    }
+
+    const merged = new Map<string, StaffProfile>();
+
+    for (const u of allUsers) {
+      const sid = (u.staffId || '').trim() || `IAB-STF-${u.uid.slice(0, 6).toUpperCase()}`;
+      const rawEmail = (u.email || '').trim().toLowerCase();
+      const existing = profileBySidOrUid(profileByStaffId, profileByUid, sid, u.uid, rawEmail, profiles);
+
+      const org = orgMap.get(u.centerId || '');
+      const dept = deptMap.get(u.departmentId || '');
+      const centerId = u.centerId || '';
+      const departmentId = u.departmentId || '';
+      const centerChanged = existing ? existing.centerId !== centerId : true;
+      const deptChanged = existing ? existing.departmentId !== departmentId : true;
+      const centerName = org?.name || (centerChanged ? '' : existing?.centerName || '');
+      const departmentName = dept?.name || (deptChanged ? '' : existing?.departmentName || '');
+      const headOfCenter = org?.headName || (centerChanged ? '' : existing?.headOfCenter || '');
+      const headOfDepartment = dept?.headName || (deptChanged ? '' : existing?.headOfDepartment || '');
+      const mappedStatus = mapAccountStatusToProfileStatus(u.status);
+      const isLecturer = isLecturerRole(u.role);
+      const fullName = (u.displayName || existing?.fullName || u.email || sid).trim();
+      const officialEmail = rawEmail || existing?.officialEmail || '';
+
+      if (existing) {
+        merged.set(sid, {
+          ...existing,
+          id: sid,
+          staffId: sid,
+          uid: u.uid,
+          fullName,
+          officialEmail,
+          role: u.role,
+          isLecturer,
+          centerId,
+          centerName,
+          departmentId,
+          departmentName,
+          headOfCenter,
+          headOfDepartment,
+          status: mappedStatus,
+        });
+      } else {
+        merged.set(sid, {
+          id: sid,
+          staffId: sid,
+          uid: u.uid,
+          fullName,
+          officialEmail,
+          role: u.role,
+          position: '',
+          grade: '',
+          kupGrade: 'TIDAK BERKENAAN',
+          scheme: '',
+          isLecturer,
+          centerId,
+          centerName,
+          departmentId,
+          departmentName,
+          unit: '',
+          orgPosition: '',
+          headOfCenter,
+          headOfDepartment,
+          highestQualification: '',
+          primaryExpertise: '',
+          secondaryExpertise: '',
+          digitalCompetencies: [],
+          expertiseKeywords: [],
+          completionPercent: 0,
+          missingSections: [],
+          hasPhoto: false,
+          photoDisplayUrl: '',
+          certificateCount: 0,
+          publicationCount: 0,
+          status: mappedStatus,
+          createdBy: u.createdBy || u.uid,
+          updatedBy: u.updatedBy || u.uid,
+        });
+      }
     }
 
     return Array.from(merged.values()).sort((a, b) =>
       (a.fullName || '').localeCompare(b.fullName || '', 'ms')
     );
-  }, [userAccount?.isAdmin, countableProfiles, profiles, allUsers, organizations, departments]);
+  }, [userAccount?.isAdmin, usersLoaded, profiles, allUsers, organizations, departments]);
+
+  // L0 Admin dan akaun tidak aktif/menunggu tidak dikira dalam bilangan staf dan statistik organisasi
+  const countableProfiles = useMemo(() => {
+    const source = userAccount?.isAdmin ? syncedAdminProfiles : profiles;
+    return source.filter((p) => isCountableStaff(p));
+  }, [userAccount?.isAdmin, syncedAdminProfiles, profiles]);
 
   const kemaskiniProfiles = useMemo(() => {
     if (!userAccount) return [];
-    if (userAccount.isAdmin) return adminKemaskiniProfiles;
+    if (userAccount.isAdmin) return syncedAdminProfiles;
     return filterScopedProfilesForViewer(countableProfiles, userAccount);
-  }, [userAccount, adminKemaskiniProfiles, countableProfiles]);
+  }, [userAccount, syncedAdminProfiles, countableProfiles]);
+
+  const professionalPdfProfiles = useMemo(() => {
+    if (!userAccount) return [];
+    if (userAccount.isAdmin) {
+      return syncedAdminProfiles.filter(
+        (p) => p.status === 'active' && (p.role !== 'L0' || p.staffId === userAccount.staffId)
+      );
+    }
+    return kemaskiniProfiles;
+  }, [userAccount, syncedAdminProfiles, kemaskiniProfiles]);
 
   if (loading) {
     return (
@@ -447,7 +633,7 @@ const AppContent: React.FC = () => {
 
       {resolvedRoute === 'professional-pdf' && (
         <ProfessionalProfilePdfPage
-          profiles={userAccount.isAdmin ? profiles : kemaskiniProfiles}
+          profiles={professionalPdfProfiles}
           departments={departments}
           initialStaffId={pdfStaffId}
         />
@@ -465,7 +651,7 @@ const AppContent: React.FC = () => {
 
       {resolvedRoute === 'admin' && (
         <AdminPage
-          profiles={profiles}
+          profiles={userAccount.isAdmin ? syncedAdminProfiles : profiles}
           organizations={organizations}
           departments={departments}
           onInspectProfile={handleInspectProfile}
