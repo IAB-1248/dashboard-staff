@@ -1688,13 +1688,73 @@ export async function saveFullStaffProfile(params: {
       }
     }
 
-    let rulesProbe: Record<string, unknown> = { tested: false };
-    try {
-      const rpSnap = await getDocFromServer(doc(db, '_rules_health', 'probe_20261202_r2'));
-      rulesProbe = { tested: true, ok: true, exists: rpSnap.exists() };
-    } catch (e: unknown) {
-      rulesProbe = { tested: true, ok: false, err: e instanceof Error ? e.message : String(e) };
-    }
+    const probeHealth = async (id: string): Promise<string> => {
+      try {
+        const snap = await getDocFromServer(doc(db, '_rules_health', id));
+        return snap.exists() ? 'ok_exists' : 'ok';
+      } catch (e: unknown) {
+        return e instanceof Error ? e.message : String(e);
+      }
+    };
+    const probeUpdateHealth = async (id: string, body: Record<string, unknown>): Promise<string> => {
+      try {
+        await updateDoc(doc(db, '_rules_health', id), body);
+        return 'ok';
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        const code = (e as { code?: string } | null)?.code;
+        return code ? `${code}:${msg}` : msg;
+      }
+    };
+    const [r1, r2, ru, rown, rvalid, uTs, uActive, uOwn, uSchema, uCreatedAt, uCreatedBy, uUserSelf] = await Promise.all([
+      probeHealth('probe_20261202_r1'),
+      probeHealth('probe_20261202_r2'),
+      probeHealth('probe_20261202_u'),
+      probeHealth('probe_20261202_own'),
+      probeHealth('probe_20261202_valid'),
+      probeUpdateHealth('probe_u_ts', { updatedAt: serverTimestamp() }),
+      probeUpdateHealth('probe_u_admin_or_active', { updatedBy: actorUid }),
+      probeUpdateHealth('probe_u_staff_own', { updatedBy: actorUid }),
+      serverDocData
+        ? probeUpdateHealth('probe_u_schema', {
+            ...serverDocData,
+            updatedAt: serverTimestamp(),
+            updatedBy: actorUid,
+          })
+        : Promise.resolve('skipped_no_server_doc'),
+      serverDocData && 'createdAt' in serverDocData
+        ? probeUpdateHealth('probe_u_created_at', { createdAt: serverDocData.createdAt })
+        : Promise.resolve('skipped_no_created_at'),
+      serverDocData && typeof serverDocData.createdBy === 'string'
+        ? probeUpdateHealth('probe_u_created_by', { createdBy: serverDocData.createdBy })
+        : Promise.resolve('skipped_no_created_by'),
+      (async () => {
+        try {
+          await updateDoc(doc(db, 'users', actorUid), {
+            updatedAt: serverTimestamp(),
+            updatedBy: actorUid,
+          });
+          return 'ok';
+        } catch (e: unknown) {
+          return e instanceof Error ? e.message : String(e);
+        }
+      })(),
+    ]);
+    const rulesProbe: Record<string, unknown> = {
+      tested: true,
+      r1,
+      r2,
+      u: ru,
+      own: rown,
+      valid: rvalid,
+      uTs,
+      uActive,
+      uOwn,
+      uSchema,
+      uCreatedAt,
+      uCreatedBy,
+      uUserSelf,
+    };
 
     let createGate: Record<string, unknown> | null = null;
     if (op === OperationType.CREATE) {
