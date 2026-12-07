@@ -1394,11 +1394,11 @@ async function syncProfileCompletionForStaff(
   }
 }
 
-export async function saveFullStaffProfile(params: {
+export async function saveBasicStaffProfile(params: {
   profile: Omit<StaffProfile, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'>;
   pii: Omit<StaffPrivatePII, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'>;
-  expertise: Omit<ExpertiseRecord, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'>;
-  competencies: Omit<CompetencyRecord, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'>;
+  expertise?: Partial<ExpertiseRecord> | null;
+  competencies?: Partial<CompetencyRecord> | null;
   qualificationsCount: number;
   publicationsCount: number;
   certificatesCount: number;
@@ -1408,15 +1408,21 @@ export async function saveFullStaffProfile(params: {
     throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula sebelum menyimpan profil.');
   }
   const staffId = params.profile.staffId;
-  const [teachSnap, achSnap, existingUserSnap] = await Promise.all([
+  const [teachSnap, achSnap, expSnap, compSnap, existingUserSnap] = await Promise.all([
     getDoc(doc(db, 'teaching_experiences', staffId)).catch(() => null),
     getDoc(doc(db, 'staff_achievements', staffId)).catch(() => null),
+    params.expertise ? Promise.resolve(null) : getDoc(doc(db, 'expertise', staffId)).catch(() => null),
+    params.competencies ? Promise.resolve(null) : getDoc(doc(db, 'competencies', staffId)).catch(() => null),
     getDoc(doc(db, 'users', actorUid)).catch(() => null),
   ]);
   const teachingExperience =
     teachSnap && teachSnap.exists() ? (teachSnap.data() as TeachingExperienceRecord) : null;
   const staffAchievements =
     achSnap && achSnap.exists() ? (achSnap.data() as StaffAchievementsRecord) : null;
+  const currentExpertise =
+    params.expertise ?? (expSnap && expSnap.exists() ? (expSnap.data() as ExpertiseRecord) : null);
+  const currentCompetencies =
+    params.competencies ?? (compSnap && compSnap.exists() ? (compSnap.data() as CompetencyRecord) : null);
   const actorUserData =
     existingUserSnap && existingUserSnap.exists()
       ? (existingUserSnap.data() as Partial<UserAccount>)
@@ -1435,10 +1441,10 @@ export async function saveFullStaffProfile(params: {
     pii: params.pii,
     role: params.profile.role || actorUserRole,
     qualificationsCount: params.qualificationsCount,
-    expertise: params.expertise,
+    expertise: currentExpertise,
     teachingExperience,
     staffAchievements,
-    competencies: params.competencies,
+    competencies: currentCompetencies,
     publicationsCount: params.publicationsCount,
     certificatesCount: params.certificatesCount,
   });
@@ -1452,10 +1458,13 @@ export async function saveFullStaffProfile(params: {
   const safeCenterId = String(params.profile.centerId || '').slice(0, 64);
   const safeDepartmentId = String(params.profile.departmentId || '').slice(0, 64);
   const digitalCompNames = sanitizeStringList(
-    (params.competencies.items || []).map((i) => i.categoryName),
+    (currentCompetencies?.items || []).map((i) => i.categoryName),
     60
   );
-  const safeKeywords = sanitizeStringList(params.expertise.keywords, 30);
+  const safeKeywords = sanitizeStringList(
+    currentExpertise?.keywords || params.profile.expertiseKeywords,
+    30
+  );
 
   const summarizeFieldVal = (v: unknown) => {
     if (Array.isArray(v)) {
@@ -1490,52 +1499,54 @@ export async function saveFullStaffProfile(params: {
       if (uSnap.exists()) {
         const u = uSnap.data() as Record<string, unknown>;
         userGate = {
-          fetched: true,
-          uidMatches: u.uid === actorUid,
+          uidOk: u.uid === actorUid,
           status: u.status ?? null,
           isAdmin: u.isAdmin ?? null,
           role: u.role ?? null,
-          staffIdMatches: u.staffId === staffId,
-          userStaffIdLen: typeof u.staffId === 'string' ? u.staffId.length : null,
-          hasCreatedAt: 'createdAt' in u,
-          userKeysCount: Object.keys(u).length,
+          staffOk: u.staffId === staffId,
+          uKeys: Object.keys(u).length,
         };
       } else {
-        userGate = { fetched: true, exists: false };
+        userGate = { exists: false };
       }
     } catch {
       userGate = { fetched: false };
     }
+
+    const isProfileTarget = targetRefPath === `staff_profiles/${staffId}`;
+    const isPiiTarget = targetRefPath === `staff_profiles/${staffId}/private/pii`;
+    const targetRef = isPiiTarget
+      ? doc(db, 'staff_profiles', staffId, 'private', 'pii')
+      : doc(db, 'staff_profiles', staffId);
+
     const existingKeys = existingData ? Object.keys(existingData) : [];
     const allowedAllKeys = [...expectedFullKeys, ...allowedExtraFullKeys];
     const existingGate = existingData
       ? {
-          uidMatchesActor: existingData.uid === actorUid,
-          uidIsEmpty: existingData.uid === '',
-          idMatchesStaffId: existingData.id === staffId,
-          staffIdMatches: existingData.staffId === staffId,
+          uidOk: existingData.uid === actorUid,
+          uidEmpty: existingData.uid === '',
+          staffOk: existingData.staffId === staffId,
           hasCreatedAt: 'createdAt' in existingData,
-          createdByLen: typeof existingData.createdBy === 'string' ? existingData.createdBy.length : null,
           keyCount: existingKeys.length,
-          missingFullKeys: expectedFullKeys.filter((k) => !existingKeys.includes(k)),
-          extraFullKeys: existingKeys.filter((k) => !allowedAllKeys.includes(k)),
+          missing: expectedFullKeys.filter((k) => k !== 'role' && k !== 'kupGrade' && !existingKeys.includes(k)),
+          extra: existingKeys.filter((k) => !allowedAllKeys.includes(k)),
         }
       : null;
 
     let serverProbe: Record<string, unknown> | null = null;
     let serverDocData: Record<string, unknown> | null = existingData || null;
-    let minProfileUpdateProbe: string | null = null;
-    let updateGate: Record<string, unknown> | null = null;
+    let minProbe: string | null = null;
+    let failedMerged: string[] = [];
     const failingFields: Record<string, string> = {};
     const failingFieldStats: Record<string, unknown> = {};
 
-    const validateStaffProfileObj = (obj: Record<string, unknown>, checkActorUpdatedBy: boolean): string[] => {
+    const validateObj = (obj: Record<string, unknown>): string[] => {
       const fails: string[] = [];
       const idRegex = /^[a-zA-Z0-9_-]+$/;
       const checkStr = (name: string, min: number, max: number) => {
         const val = obj[name];
         const byteLen = typeof val === 'string' ? new TextEncoder().encode(val).length : -1;
-        if (typeof val !== 'string' || val.length < min || val.length > max) {
+        if (typeof val !== 'string' || val.length < min || byteLen > max) {
           fails.push(`${name}(${typeof val}:${typeof val === 'string' ? `${val.length}/${byteLen}` : String(val)})`);
         }
       };
@@ -1547,7 +1558,7 @@ export async function saveFullStaffProfile(params: {
         }
         val.forEach((item, idx) => {
           const itemBytes = typeof item === 'string' ? new TextEncoder().encode(item).length : -1;
-          if (typeof item !== 'string' || item.length > 160) {
+          if (typeof item !== 'string' || itemBytes > 160) {
             fails.push(`${name}[${idx}](${typeof item}:${typeof item === 'string' ? `${item.length}/${itemBytes}` : String(item)})`);
           }
         });
@@ -1563,124 +1574,104 @@ export async function saveFullStaffProfile(params: {
       const extraReq = objKeys.filter((k) => !allowedAllKeys.includes(k));
       if (missingReq.length) fails.push(`missingReq(${missingReq.join(',')})`);
       if (extraReq.length) fails.push(`extraReq(${extraReq.join(',')})`);
-      if (obj.id !== staffId) fails.push(`id!=target(${String(obj.id)})`);
-      if (obj.staffId !== staffId) fails.push(`staffId!=target(${String(obj.staffId)})`);
-      if (obj.id !== obj.staffId) fails.push('id!=staffId');
-      if (!idRegex.test(String(obj.id || ''))) fails.push('idRegexFail');
-      if (!idRegex.test(String(obj.staffId || ''))) fails.push('staffIdRegexFail');
-      if (typeof obj.isLecturer !== 'boolean') fails.push(`isLecturer(${typeof obj.isLecturer})`);
-      if (typeof obj.hasPhoto !== 'boolean') fails.push(`hasPhoto(${typeof obj.hasPhoto})`);
-      if (!['active', 'inactive', 'draft'].includes(String(obj.status))) fails.push(`status(${String(obj.status)})`);
-      if ('role' in obj && !['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5'].includes(String(obj.role))) {
-        fails.push(`role(${String(obj.role)})`);
-      }
-      if (checkActorUpdatedBy && obj.updatedBy !== actorUid) {
-        fails.push(`updatedBy!=actor(${typeof obj.updatedBy})`);
-      }
-      checkStr('id', 1, 128);
+      if (obj.staffId !== staffId || !idRegex.test(String(obj.staffId || ''))) fails.push(`staffId(${String(obj.staffId)})`);
+      if (obj.updatedBy !== actorUid) fails.push(`updatedBy!=actor`);
       checkStr('staffId', 1, 128);
       checkStr('uid', 0, 128);
-      checkStr('fullName', 1, 160);
-      checkStr('officialEmail', 3, 200);
-      checkStr('position', 0, 120);
-      checkStr('grade', 0, 40);
-      if ('kupGrade' in obj) checkStr('kupGrade', 0, 40);
-      checkStr('scheme', 0, 80);
       checkStr('centerId', 0, 64);
-      checkStr('centerName', 0, 160);
       checkStr('departmentId', 0, 64);
-      checkStr('departmentName', 0, 160);
-      checkStr('unit', 0, 120);
-      checkStr('orgPosition', 0, 120);
-      checkStr('headOfCenter', 0, 160);
-      checkStr('headOfDepartment', 0, 160);
-      checkStr('highestQualification', 0, 80);
-      checkStr('primaryExpertise', 0, 160);
-      checkStr('secondaryExpertise', 0, 160);
-      checkStr('photoDisplayUrl', 0, 500);
       checkStr('createdBy', 1, 128);
       checkStr('updatedBy', 1, 128);
-      checkList('digitalCompetencies', 60);
-      checkList('expertiseKeywords', 30);
-      checkList('missingSections', 12);
-      checkNum('completionPercent', 0, 100);
-      checkNum('certificateCount', 0, 500);
-      checkNum('publicationCount', 0, 500);
+
+      if (isProfileTarget) {
+        if (obj.id !== staffId || obj.id !== obj.staffId || !idRegex.test(String(obj.id || ''))) fails.push(`id(${String(obj.id)})`);
+        if (typeof obj.isLecturer !== 'boolean') fails.push(`isLecturer(${typeof obj.isLecturer})`);
+        if (typeof obj.hasPhoto !== 'boolean') fails.push(`hasPhoto(${typeof obj.hasPhoto})`);
+        if (!['active', 'inactive', 'draft'].includes(String(obj.status))) fails.push(`status(${String(obj.status)})`);
+        if ('role' in obj && !['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5'].includes(String(obj.role))) fails.push(`role(${String(obj.role)})`);
+        checkStr('id', 1, 128);
+        checkStr('fullName', 1, 160);
+        checkStr('officialEmail', 3, 200);
+        checkStr('position', 0, 120);
+        checkStr('grade', 0, 40);
+        if ('kupGrade' in obj) checkStr('kupGrade', 0, 40);
+        checkStr('scheme', 0, 80);
+        checkStr('centerName', 0, 160);
+        checkStr('departmentName', 0, 160);
+        checkStr('unit', 0, 120);
+        checkStr('orgPosition', 0, 120);
+        checkStr('headOfCenter', 0, 160);
+        checkStr('headOfDepartment', 0, 160);
+        checkStr('highestQualification', 0, 80);
+        checkStr('primaryExpertise', 0, 160);
+        checkStr('secondaryExpertise', 0, 160);
+        checkStr('photoDisplayUrl', 0, 500);
+        checkList('digitalCompetencies', 60);
+        checkList('expertiseKeywords', 30);
+        checkList('missingSections', 12);
+        checkNum('completionPercent', 0, 100);
+        checkNum('certificateCount', 0, 500);
+        checkNum('publicationCount', 0, 500);
+      } else if (isPiiTarget) {
+        checkStr('phone', 0, 40);
+        checkStr('gender', 0, 30);
+        checkStr('icNumber', 0, 24);
+        checkStr('altContact', 0, 160);
+        checkStr('appointmentDate', 0, 32);
+        checkStr('serviceStatus', 0, 60);
+        checkNum('yearsOfService', 0, 80);
+      }
       return fails;
     };
 
-    if (targetRefPath === `staff_profiles/${staffId}`) {
-      const pRef = doc(db, 'staff_profiles', staffId);
+    if (isProfileTarget || isPiiTarget) {
       try {
-        const sSnap = await getDocFromServer(pRef);
+        const sSnap = await getDocFromServer(targetRef);
         if (sSnap.exists()) {
           const sd = sSnap.data() as Record<string, unknown>;
           serverDocData = sd;
           const sKeys = Object.keys(sd);
-          const createdAtObj = sd.createdAt as { toMillis?: unknown; seconds?: unknown } | null | undefined;
+          const createdAtObj = sd.createdAt as { toMillis?: unknown } | null | undefined;
           serverProbe = {
-            fetched: true,
             exists: true,
-            uidMatchesActor: sd.uid === actorUid,
-            idMatchesStaffId: sd.id === staffId,
-            staffIdMatches: sd.staffId === staffId,
-            createdByMatchesActor: sd.createdBy === actorUid,
+            uidOk: sd.uid === actorUid,
+            staffOk: sd.staffId === staffId,
             hasCreatedAt: 'createdAt' in sd,
-            createdAtIsTimestamp: Boolean(createdAtObj && typeof createdAtObj.toMillis === 'function'),
+            tsOk: Boolean(createdAtObj && typeof createdAtObj.toMillis === 'function'),
             keyCount: sKeys.length,
-            missingFullKeys: expectedFullKeys.filter((k) => !sKeys.includes(k)),
-            extraFullKeys: sKeys.filter((k) => !allowedAllKeys.includes(k)),
+            missing: expectedFullKeys.filter((k) => k !== 'role' && k !== 'kupGrade' && !sKeys.includes(k)),
+            extra: sKeys.filter((k) => !allowedAllKeys.includes(k)),
           };
         } else {
-          serverProbe = { fetched: true, exists: false };
+          serverProbe = { exists: false };
         }
       } catch (e: unknown) {
-        serverProbe = { fetched: false, err: e instanceof Error ? e.message : String(e) };
+        serverProbe = { err: (e as { code?: string })?.code || 'fetch-err' };
       }
 
       if (op === OperationType.UPDATE) {
-        const failedServerChecks = serverDocData
-          ? validateStaffProfileObj({ ...serverDocData, updatedBy: actorUid }, true)
-          : ['noServerDoc'];
-        const failedMergedChecks = serverDocData
-          ? validateStaffProfileObj({ ...serverDocData, ...payload }, true)
-          : validateStaffProfileObj(payload, true);
-        updateGate = {
-          failedServerChecks,
-          failedMergedChecks,
-          sdSummary: serverDocData
-            ? {
-                role: serverDocData.role ?? null,
-                status: serverDocData.status ?? null,
-                isLecturer: serverDocData.isLecturer ?? null,
-                hasPhoto: serverDocData.hasPhoto ?? null,
-                photoLen: typeof serverDocData.photoDisplayUrl === 'string' ? serverDocData.photoDisplayUrl.length : typeof serverDocData.photoDisplayUrl,
-                compType: typeof serverDocData.completionPercent,
-                compVal: serverDocData.completionPercent ?? null,
-                certVal: serverDocData.certificateCount ?? null,
-                pubVal: serverDocData.publicationCount ?? null,
-              }
-            : null,
-        };
+        failedMerged = serverDocData
+          ? validateObj({ ...serverDocData, ...payload })
+          : validateObj(payload);
 
         try {
-          await updateDoc(pRef, { updatedAt: serverTimestamp(), updatedBy: actorUid });
-          minProfileUpdateProbe = 'ok';
+          await updateDoc(targetRef, { updatedAt: serverTimestamp(), updatedBy: actorUid });
+          minProbe = 'ok';
         } catch (e: unknown) {
-          minProfileUpdateProbe = e instanceof Error ? e.message : String(e);
+          minProbe = (e as { code?: string })?.code || (e instanceof Error ? e.message.slice(0, 60) : 'err');
         }
 
-        if (minProfileUpdateProbe === 'ok') {
+        if (minProbe === 'ok') {
           for (const [k, v] of Object.entries(payload)) {
             if (k === 'updatedAt' || k === 'updatedBy') continue;
             try {
-              await updateDoc(pRef, {
+              await updateDoc(targetRef, {
                 [k]: v,
                 updatedAt: serverTimestamp(),
                 updatedBy: actorUid,
               });
             } catch (e: unknown) {
-              failingFields[k] = e instanceof Error ? e.message : String(e);
+              failingFields[k] = (e as { code?: string })?.code || 'err';
               failingFieldStats[k] = summarizeFieldVal(v);
             }
           }
@@ -1688,188 +1679,92 @@ export async function saveFullStaffProfile(params: {
       }
     }
 
-    const probeHealth = async (id: string): Promise<string> => {
+    const shortCode = (e: unknown): string => {
+      const code = (e as { code?: string } | null)?.code;
+      if (code === 'not-found') return 'nf';
+      if (code === 'permission-denied') return 'pd';
+      return code || 'err';
+    };
+    const probeRead = async (id: string): Promise<string> => {
       try {
         const snap = await getDocFromServer(doc(db, '_rules_health', id));
-        return snap.exists() ? 'ok_exists' : 'ok';
+        return snap.exists() ? 'ok1' : 'ok';
       } catch (e: unknown) {
-        return e instanceof Error ? e.message : String(e);
+        return shortCode(e);
       }
     };
-    const probeUpdateHealth = async (id: string, body: Record<string, unknown>): Promise<string> => {
+    const probeUpd = async (id: string, body: Record<string, unknown>): Promise<string> => {
       try {
         await updateDoc(doc(db, '_rules_health', id), body);
         return 'ok';
       } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : String(e);
-        const code = (e as { code?: string } | null)?.code;
-        return code ? `${code}:${msg}` : msg;
+        return shortCode(e);
       }
     };
-    const [r1, r2, ru, rown, rvalid, uTs, uActive, uOwn, uSchema, uCreatedAt, uCreatedBy, uUserSelf] = await Promise.all([
-      probeHealth('probe_20261202_r1'),
-      probeHealth('probe_20261202_r2'),
-      probeHealth('probe_20261202_u'),
-      probeHealth('probe_20261202_own'),
-      probeHealth('probe_20261202_valid'),
-      probeUpdateHealth('probe_u_ts', { updatedAt: serverTimestamp() }),
-      probeUpdateHealth('probe_u_admin_or_active', { updatedBy: actorUid }),
-      probeUpdateHealth('probe_u_staff_own', { updatedBy: actorUid }),
-      serverDocData
-        ? probeUpdateHealth('probe_u_schema', {
-            ...serverDocData,
-            updatedAt: serverTimestamp(),
-            updatedBy: actorUid,
-          })
-        : Promise.resolve('skipped_no_server_doc'),
+
+    const [r1, r2, ru, rown, rvalid, uTs, uActive, uOwn, uSchema, uCreatedAt, uCreatedBy, uUserSelf, sp1, sp2, sp3, sp4, m1, m2, m3] = await Promise.all([
+      probeRead('probe_20261202_r1'),
+      probeRead('probe_v5'),
+      probeRead('probe_20261202_u'),
+      probeRead('probe_20261202_own'),
+      probeRead('probe_20261202_valid'),
+      probeUpd('probe_u_ts', { updatedAt: serverTimestamp() }),
+      probeUpd('probe_u_admin_or_active', { updatedBy: actorUid }),
+      probeUpd('probe_u_staff_own', { updatedBy: actorUid }),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_u_schema', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
       serverDocData && 'createdAt' in serverDocData
-        ? probeUpdateHealth('probe_u_created_at', { createdAt: serverDocData.createdAt })
-        : Promise.resolve('skipped_no_created_at'),
+        ? probeUpd('probe_u_created_at', { createdAt: serverDocData.createdAt })
+        : Promise.resolve('skip'),
       serverDocData && typeof serverDocData.createdBy === 'string'
-        ? probeUpdateHealth('probe_u_created_by', { createdBy: serverDocData.createdBy })
-        : Promise.resolve('skipped_no_created_by'),
+        ? probeUpd('probe_u_created_by', { createdBy: serverDocData.createdBy })
+        : Promise.resolve('skip'),
       (async () => {
         try {
-          await updateDoc(doc(db, 'users', actorUid), {
-            updatedAt: serverTimestamp(),
-            updatedBy: actorUid,
-          });
+          await updateDoc(doc(db, 'users', actorUid), { updatedAt: serverTimestamp(), updatedBy: actorUid });
           return 'ok';
         } catch (e: unknown) {
-          return e instanceof Error ? e.message : String(e);
+          return shortCode(e);
         }
       })(),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_p1', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_p2', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_p3', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_p4', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_min1', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_min2', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_min3', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
     ]);
-    const rulesProbe: Record<string, unknown> = {
-      tested: true,
-      r1,
-      r2,
-      u: ru,
-      own: rown,
-      valid: rvalid,
-      uTs,
-      uActive,
-      uOwn,
-      uSchema,
-      uCreatedAt,
-      uCreatedBy,
-      uUserSelf,
-    };
-
-    let createGate: Record<string, unknown> | null = null;
-    if (op === OperationType.CREATE) {
-      const failedChecks: string[] = [];
-      const checkStr = (name: string, min: number, max: number) => {
-        const val = payload[name];
-        const byteLen = typeof val === 'string' ? new TextEncoder().encode(val).length : -1;
-        if (typeof val !== 'string' || val.length < min || val.length > max || byteLen > max) {
-          failedChecks.push(`${name}(${typeof val}:${typeof val === 'string' ? `${val.length}/${byteLen}` : String(val)})`);
-        }
-      };
-      const checkList = (name: string, max: number) => {
-        const val = payload[name];
-        if (!Array.isArray(val) || val.length > max) {
-          failedChecks.push(`${name}(list:${Array.isArray(val) ? val.length : typeof val})`);
-          return;
-        }
-        val.forEach((item, idx) => {
-          const itemBytes = typeof item === 'string' ? new TextEncoder().encode(item).length : -1;
-          if (typeof item !== 'string' || item.length > 160 || itemBytes > 160) {
-            failedChecks.push(`${name}[${idx}](${typeof item}:${typeof item === 'string' ? `${item.length}/${itemBytes}` : String(item)})`);
-          }
-        });
-      };
-      const checkNum = (name: string, min: number, max: number) => {
-        const val = payload[name];
-        if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
-          failedChecks.push(`${name}(num:${String(val)})`);
-        }
-      };
-      const idRegex = /^[a-zA-Z0-9_-]+$/;
-      if (payload.id !== staffId) failedChecks.push('id!=staffId');
-      if (payload.staffId !== staffId) failedChecks.push('staffId!=target');
-      if (!idRegex.test(String(payload.id || ''))) failedChecks.push('idRegexFail');
-      if (!idRegex.test(String(payload.staffId || ''))) failedChecks.push('staffIdRegexFail');
-      if (payload.uid !== actorUid) failedChecks.push(`uid!=actor(${String(payload.uid).length})`);
-      if (payload.createdBy !== actorUid) failedChecks.push('createdBy!=actor');
-      if (payload.updatedBy !== actorUid) failedChecks.push('updatedBy!=actor');
-      if (typeof payload.isLecturer !== 'boolean') failedChecks.push('isLecturer!=bool');
-      if (typeof payload.hasPhoto !== 'boolean') failedChecks.push('hasPhoto!=bool');
-      if (!['active', 'inactive', 'draft'].includes(String(payload.status))) failedChecks.push(`status(${String(payload.status)})`);
-      if ('role' in payload && !['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5'].includes(String(payload.role))) {
-        failedChecks.push(`role(${String(payload.role)})`);
-      }
-      checkStr('id', 1, 128);
-      checkStr('staffId', 1, 128);
-      checkStr('uid', 0, 128);
-      checkStr('fullName', 1, 160);
-      checkStr('officialEmail', 3, 200);
-      checkStr('position', 0, 120);
-      checkStr('grade', 0, 40);
-      if ('kupGrade' in payload) checkStr('kupGrade', 0, 40);
-      checkStr('scheme', 0, 80);
-      checkStr('centerId', 0, 64);
-      checkStr('centerName', 0, 160);
-      checkStr('departmentId', 0, 64);
-      checkStr('departmentName', 0, 160);
-      checkStr('unit', 0, 120);
-      checkStr('orgPosition', 0, 120);
-      checkStr('headOfCenter', 0, 160);
-      checkStr('headOfDepartment', 0, 160);
-      checkStr('highestQualification', 0, 80);
-      checkStr('primaryExpertise', 0, 160);
-      checkStr('secondaryExpertise', 0, 160);
-      checkStr('photoDisplayUrl', 0, 500);
-      checkStr('createdBy', 1, 128);
-      checkStr('updatedBy', 1, 128);
-      checkList('digitalCompetencies', 60);
-      checkList('expertiseKeywords', 30);
-      checkList('missingSections', 12);
-      checkNum('completionPercent', 0, 100);
-      checkNum('certificateCount', 0, 500);
-      checkNum('publicationCount', 0, 500);
-
-      let tokenVerifiedClaim: unknown = null;
-      try {
-        const tok = await auth.currentUser?.getIdTokenResult();
-        tokenVerifiedClaim = tok?.claims?.email_verified ?? null;
-      } catch {
-        tokenVerifiedClaim = 'err';
-      }
-
-      createGate = {
-        uidMatchesActor: payload.uid === actorUid,
-        role: payload.role ?? null,
-        status: payload.status ?? null,
-        tokenVerifiedClaim,
-        rulesProbe,
-        failedChecks,
-        tail: {
-          keywordsLen: Array.isArray(payload.expertiseKeywords) ? payload.expertiseKeywords.length : null,
-          completionPercent: payload.completionPercent ?? null,
-          missingLen: Array.isArray(payload.missingSections) ? payload.missingSections.length : null,
-          hasPhoto: payload.hasPhoto ?? null,
-          photoLen: typeof payload.photoDisplayUrl === 'string' ? payload.photoDisplayUrl.length : null,
-          certCount: payload.certificateCount ?? null,
-          pubCount: payload.publicationCount ?? null,
-        },
-      };
-    }
 
     return JSON.stringify({
+      path: targetRefPath,
       op,
-      emailVerified: Boolean(auth.currentUser?.emailVerified),
-      missingKeys,
-      extraKeys,
-      rulesProbe,
-      userGate,
-      existingGate,
-      createGate,
-      updateGate,
-      serverProbe,
-      minProfileUpdateProbe,
+      minProbe,
       failingFields,
       failingFieldStats,
+      failedMerged,
+      missingKeys,
+      extraKeys,
+      emailVerified: Boolean(auth.currentUser?.emailVerified),
+      userGate,
+      existingGate,
+      serverProbe,
+      probes: `r=${r1}/${r2}/${ru}/${rown}/${rvalid} u=${uTs}/${uActive}/${uOwn}/${uSchema}/${uCreatedAt}/${uCreatedBy}/${uUserSelf} sp=${sp1}/${sp2}/${sp3}/${sp4} m=${m1}/${m2}/${m3}`,
     });
   };
 
@@ -1883,7 +1778,7 @@ export async function saveFullStaffProfile(params: {
     'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
   ];
 
-  // 1. staff_profiles/{staffId}
+  // 1. staff_profiles/{staffId} (Profil Asas sahaja)
   const profilePath = `staff_profiles/${staffId}`;
   let profileOp: OperationType = OperationType.GET;
   let profileWritePayload: Record<string, unknown> = {};
@@ -1892,7 +1787,7 @@ export async function saveFullStaffProfile(params: {
     const profileRef = doc(db, 'staff_profiles', staffId);
     const existingProfile = await getDocFromServer(profileRef).catch(() => getDoc(profileRef));
     const validRoles: UserRole[] = ['L0', 'L1', 'L2', 'L3', 'L4', 'L5'];
-    const profileMutableFields: Record<string, unknown> = {
+    const basicUpdateFields: Record<string, unknown> = {
       fullName: String(params.profile.fullName || '').trim().slice(0, 160),
       officialEmail: String(params.profile.officialEmail || '').trim().toLowerCase().slice(0, 200),
       position: String(params.profile.position || '').trim().slice(0, 120),
@@ -1909,18 +1804,6 @@ export async function saveFullStaffProfile(params: {
       headOfCenter: String(params.profile.headOfCenter || '').trim().slice(0, 160),
       headOfDepartment: String(params.profile.headOfDepartment || '').trim().slice(0, 160),
       highestQualification: String(params.profile.highestQualification || '').trim().slice(0, 80),
-      primaryExpertise: String(
-        params.expertise.primaryExpertise || params.profile.primaryExpertise || ''
-      )
-        .trim()
-        .slice(0, 160),
-      secondaryExpertise: String(
-        params.expertise.secondaryExpertise || params.profile.secondaryExpertise || ''
-      )
-        .trim()
-        .slice(0, 160),
-      digitalCompetencies: digitalCompNames,
-      expertiseKeywords: safeKeywords,
       completionPercent: Math.max(0, Math.min(100, Math.round(Number(completionPercent) || 0))),
       missingSections: sanitizeStringList(missingSections, 12),
       hasPhoto: Boolean(params.profile.hasPhoto),
@@ -1933,39 +1816,52 @@ export async function saveFullStaffProfile(params: {
         0,
         Math.min(500, Math.round(Number(params.profile.publicationCount) || 0))
       ),
-      status:
-        params.profile.status === 'inactive' || params.profile.status === 'draft'
-          ? params.profile.status
-          : ('active' as const),
       updatedAt: serverTimestamp(),
       updatedBy: actorUid,
     };
-    if (params.profile.role && validRoles.includes(params.profile.role)) {
-      profileMutableFields.role = params.profile.role;
-    } else if (actorUserRole && validRoles.includes(actorUserRole)) {
-      profileMutableFields.role = actorUserRole;
-    } else {
-      profileMutableFields.role = 'L3';
-    }
 
     if (existingProfile.exists()) {
       profileOp = OperationType.UPDATE;
       existingProfileData = existingProfile.data() as Record<string, unknown>;
-      if (!profileMutableFields.role && typeof existingProfileData.role === 'string' && validRoles.includes(existingProfileData.role as UserRole)) {
-        profileMutableFields.role = existingProfileData.role;
-      }
       const isClaimingUid = existingProfileData.uid === '' && Boolean(params.profile.uid);
-      profileWritePayload = isClaimingUid
-        ? { uid: String(params.profile.uid).slice(0, 128), ...profileMutableFields }
-        : profileMutableFields;
+      const adminOnlyOverrides: Record<string, unknown> = {};
+      if (actorUserData?.isAdmin) {
+        adminOnlyOverrides.status =
+          params.profile.status === 'inactive' || params.profile.status === 'draft'
+            ? params.profile.status
+            : ('active' as const);
+        if (params.profile.role && validRoles.includes(params.profile.role)) {
+          adminOnlyOverrides.role = params.profile.role;
+        }
+      }
+      profileWritePayload = {
+        ...(isClaimingUid ? { uid: String(params.profile.uid).slice(0, 128) } : {}),
+        ...basicUpdateFields,
+        ...adminOnlyOverrides,
+      };
       await updateDoc(profileRef, profileWritePayload);
     } else {
       profileOp = OperationType.CREATE;
+      const createRole =
+        params.profile.role && validRoles.includes(params.profile.role)
+          ? params.profile.role
+          : actorUserRole && validRoles.includes(actorUserRole)
+          ? actorUserRole
+          : 'L5';
       profileWritePayload = {
         id: staffId,
         staffId,
         uid: isOwnStaffRecord ? actorUid : ensureCreateUid(params.profile.uid),
-        ...profileMutableFields,
+        role: createRole,
+        ...basicUpdateFields,
+        primaryExpertise: String(currentExpertise?.primaryExpertise || params.profile.primaryExpertise || '').trim().slice(0, 160),
+        secondaryExpertise: String(currentExpertise?.secondaryExpertise || params.profile.secondaryExpertise || '').trim().slice(0, 160),
+        digitalCompetencies: digitalCompNames,
+        expertiseKeywords: safeKeywords,
+        status:
+          params.profile.status === 'inactive' || params.profile.status === 'draft'
+            ? params.profile.status
+            : ('active' as const),
         createdAt: serverTimestamp(),
         createdBy: actorUid,
       };
@@ -1988,7 +1884,7 @@ export async function saveFullStaffProfile(params: {
     handleFirestoreError(err, profileOp, profilePath);
   }
 
-  // 2. staff_profiles/{staffId}/private/pii
+  // 2. staff_profiles/{staffId}/private/pii (Maklumat PII Terhad sahaja)
   const expectedPiiFullKeys = [
     'staffId', 'uid', 'centerId', 'departmentId', 'phone', 'gender', 'icNumber',
     'altContact', 'appointmentDate', 'serviceStatus', 'yearsOfService',
@@ -2052,137 +1948,7 @@ export async function saveFullStaffProfile(params: {
     handleFirestoreError(err, piiOp, piiPath);
   }
 
-  // 3. expertise/{staffId}
-  const expectedExpFullKeys = [
-    'id', 'staffId', 'uid', 'centerId', 'departmentId', 'primaryExpertise', 'secondaryExpertise',
-    'specializations', 'researchAreas', 'teachingAreas', 'trainingAreas', 'keywords',
-    'teachingExp', 'managementExp', 'facilitatorExp', 'speakerExp', 'coachExp',
-    'projectExp', 'professionalExp', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
-  ];
-  const expPath = `expertise/${staffId}`;
-  let expOp: OperationType = OperationType.GET;
-  let expWritePayload: Record<string, unknown> = {};
-  let existingExpData: Record<string, unknown> | null = null;
-  try {
-    const expRef = doc(db, 'expertise', staffId);
-    const existingExp = await getDocFromServer(expRef).catch(() => getDoc(expRef));
-    const expMutableFields = {
-      centerId: safeCenterId,
-      departmentId: safeDepartmentId,
-      primaryExpertise: String(params.expertise.primaryExpertise || '').trim().slice(0, 160),
-      secondaryExpertise: String(params.expertise.secondaryExpertise || '').trim().slice(0, 160),
-      specializations: sanitizeStringList(params.expertise.specializations, 20),
-      researchAreas: sanitizeStringList(params.expertise.researchAreas, 20),
-      teachingAreas: sanitizeStringList(params.expertise.teachingAreas, 20),
-      trainingAreas: sanitizeStringList(params.expertise.trainingAreas, 20),
-      keywords: safeKeywords,
-      teachingExp: String(params.expertise.teachingExp || '').trim().slice(0, 1500),
-      managementExp: String(params.expertise.managementExp || '').trim().slice(0, 1500),
-      facilitatorExp: String(params.expertise.facilitatorExp || '').trim().slice(0, 1500),
-      speakerExp: String(params.expertise.speakerExp || '').trim().slice(0, 1500),
-      coachExp: String(params.expertise.coachExp || '').trim().slice(0, 1500),
-      projectExp: String(params.expertise.projectExp || '').trim().slice(0, 1500),
-      professionalExp: String(params.expertise.professionalExp || '').trim().slice(0, 1500),
-      status: params.expertise.status === 'draft' ? ('draft' as const) : ('active' as const),
-      updatedAt: serverTimestamp(),
-      updatedBy: actorUid,
-    };
-
-    if (existingExp.exists()) {
-      expOp = OperationType.UPDATE;
-      existingExpData = existingExp.data() as Record<string, unknown>;
-      const isClaimingUid = existingExpData.uid === '' && Boolean(params.expertise.uid);
-      expWritePayload = isClaimingUid
-        ? { uid: String(params.expertise.uid).slice(0, 128), ...expMutableFields }
-        : expMutableFields;
-      await updateDoc(expRef, expWritePayload);
-    } else {
-      expOp = OperationType.CREATE;
-      expWritePayload = {
-        id: staffId,
-        staffId,
-        uid: isOwnStaffRecord ? actorUid : ensureCreateUid(params.expertise.uid),
-        ...expMutableFields,
-        createdAt: serverTimestamp(),
-        createdBy: actorUid,
-      };
-      await setDoc(expRef, expWritePayload);
-    }
-  } catch (err) {
-    const baseMsg = err instanceof Error ? err.message : String(err);
-    if (baseMsg.toLowerCase().includes('permission')) {
-      const diag = await buildPermissionDiag(
-        expOp,
-        expPath,
-        expWritePayload,
-        expOp === OperationType.CREATE ? expectedExpFullKeys : Object.keys(expWritePayload),
-        expectedExpFullKeys,
-        existingExpData
-      );
-      handleFirestoreError(new Error(`${baseMsg} [diag:${diag}]`), expOp, expPath);
-    }
-    handleFirestoreError(err, expOp, expPath);
-  }
-
-  // 4. competencies/{staffId}
-  const expectedCompFullKeys = [
-    'id', 'staffId', 'uid', 'centerId', 'departmentId', 'items', 'status',
-    'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
-  ];
-  const compPath = `competencies/${staffId}`;
-  let compOp: OperationType = OperationType.GET;
-  let compWritePayload: Record<string, unknown> = {};
-  let existingCompData: Record<string, unknown> | null = null;
-  try {
-    const compRef = doc(db, 'competencies', staffId);
-    const existingComp = await getDocFromServer(compRef).catch(() => getDoc(compRef));
-    const safeItems = sanitizeCompetencyItems(params.competencies.items || []);
-    const compMutableFields = {
-      centerId: safeCenterId,
-      departmentId: safeDepartmentId,
-      items: safeItems,
-      status: params.competencies.status === 'draft' ? ('draft' as const) : ('active' as const),
-      updatedAt: serverTimestamp(),
-      updatedBy: actorUid,
-    };
-
-    if (existingComp.exists()) {
-      compOp = OperationType.UPDATE;
-      existingCompData = existingComp.data() as Record<string, unknown>;
-      const isClaimingUid = existingCompData.uid === '' && Boolean(params.competencies.uid);
-      compWritePayload = isClaimingUid
-        ? { uid: String(params.competencies.uid).slice(0, 128), ...compMutableFields }
-        : compMutableFields;
-      await updateDoc(compRef, compWritePayload);
-    } else {
-      compOp = OperationType.CREATE;
-      compWritePayload = {
-        id: staffId,
-        staffId,
-        uid: isOwnStaffRecord ? actorUid : ensureCreateUid(params.competencies.uid),
-        ...compMutableFields,
-        createdAt: serverTimestamp(),
-        createdBy: actorUid,
-      };
-      await setDoc(compRef, compWritePayload);
-    }
-  } catch (err) {
-    const baseMsg = err instanceof Error ? err.message : String(err);
-    if (baseMsg.toLowerCase().includes('permission')) {
-      const diag = await buildPermissionDiag(
-        compOp,
-        compPath,
-        compWritePayload,
-        compOp === OperationType.CREATE ? expectedCompFullKeys : Object.keys(compWritePayload),
-        expectedCompFullKeys,
-        existingCompData
-      );
-      handleFirestoreError(new Error(`${baseMsg} [diag:${diag}]`), compOp, compPath);
-    }
-    handleFirestoreError(err, compOp, compPath);
-  }
-
-  // Best-effort sync of displayName to users/{uid} so Nama Paparan in Pengurusan Pengguna matches Nama Penuh
+  // 3. Penyelarasan sampingan (non-blocking / best-effort sahaja, tidak menyekat simpanan profil asas)
   const syncedFullName = String(params.profile.fullName || '').trim().slice(0, 160);
   const targetUserUid = String(
     (existingProfileData?.uid as string) || params.profile.uid || (isOwnStaffRecord ? actorUid : '')
@@ -2203,9 +1969,15 @@ export async function saveFullStaffProfile(params: {
     }
   }
 
-  // Best-effort sync of centerId & departmentId across existing single-doc and sub-collection records for this staffId
-  if (isOwnStaffRecord || actorUserData?.isAdmin) {
+  const orgScopeChanged =
+    !existingProfileData ||
+    existingProfileData.centerId !== safeCenterId ||
+    existingProfileData.departmentId !== safeDepartmentId;
+
+  if (orgScopeChanged && (isOwnStaffRecord || actorUserData?.isAdmin)) {
     const singletonCollections = [
+      'expertise',
+      'competencies',
       'iab_competencies',
       'staff_functions',
       'staff_achievements',
@@ -2256,8 +2028,8 @@ export async function saveFullStaffProfile(params: {
     targetId: staffId,
     staffId,
     outcome: 'success',
-    details: `Mengemas kini profil pegawai (${completionPercent}% lengkap)`,
-  });
+    details: `Mengemas kini profil asas pegawai (${completionPercent}% lengkap)`,
+  }).catch(() => {});
 }
 
 export function sanitizeCompetencyItems(items: CompetencyItem[]): CompetencyItem[] {

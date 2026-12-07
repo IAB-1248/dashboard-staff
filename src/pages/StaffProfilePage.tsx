@@ -30,7 +30,7 @@ import {
 import {
   getStaffProfileBundle,
   getSystemSettings,
-  saveFullStaffProfile,
+  saveBasicStaffProfile,
   saveSystemSettings,
 } from '../services/firestoreService';
 import type {
@@ -102,7 +102,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [mode, setMode] = useState<'view' | 'edit' | 'preview'>(isOwnProfile ? 'edit' : 'view');
+  const [mode, setMode] = useState<'view' | 'edit' | 'preview'>('view');
   const [activeTab, setActiveTab] = useState<ProfileSectionTab>('A_C');
 
   const [sysSettings, setSysSettings] = useState<SystemSetting | null>(propSysSettings || null);
@@ -143,8 +143,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
 
   const [centerId, setCenterId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
-  const [unit, setUnit] = useState('');
-  const [orgPosition, setOrgPosition] = useState('');
+  const [unit, setUnit] = useState('TIADA');
+  const [orgPosition, setOrgPosition] = useState('TIADA');
   const [headOfCenter, setHeadOfCenter] = useState('');
   const [headOfDepartment, setHeadOfDepartment] = useState('');
 
@@ -279,8 +279,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       const did = p?.departmentId || targetStub?.departmentId || (isOwnProfile ? userAccount.departmentId : '') || '';
       setCenterId(cid);
       setDepartmentId(did);
-      setUnit(p?.unit || '');
-      setOrgPosition(p?.orgPosition || '');
+      setUnit(p?.unit || 'TIADA');
+      setOrgPosition(p?.orgPosition || 'TIADA');
       setHeadOfCenter(p?.headOfCenter || '');
       setHeadOfDepartment(p?.headOfDepartment || '');
 
@@ -307,7 +307,18 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   };
 
   useEffect(() => {
-    setMode(isOwnProfile ? 'edit' : 'view');
+    if (['Ketua Pusat', 'Ketua Jabatan', 'Pensyarah'].includes(position)) {
+      setIsLecturer(true);
+    } else {
+      setIsLecturer(false);
+    }
+    if (position.trim() === 'Ketua Pusat') {
+      setDepartmentId('');
+    }
+  }, [position]);
+
+  useEffect(() => {
+    setMode('view');
     loadBundle();
   }, [effectiveStaffId]);
 
@@ -396,8 +407,19 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
 
   const handleSaveAll = async () => {
     if (!userAccount || !effectiveStaffId) return;
-    if (!fullName.trim() || officialEmail.trim().length < 3) {
-      showToast('error', 'Nama penuh dan emel rasmi yang sah wajib diisi.');
+    const isKetuaPusat = position.trim() === 'Ketua Pusat';
+    if (
+      !fullName.trim() ||
+      officialEmail.trim().length < 3 ||
+      !gender.trim() ||
+      !position.trim() ||
+      !grade.trim() ||
+      !scheme.trim() ||
+      !appointmentDate.trim() ||
+      !serviceStatus.trim() ||
+      (!isKetuaPusat && !departmentId.trim())
+    ) {
+      showToast('error', 'Sila lengkapkan semua maklumat wajib: Nama Penuh, Emel Rasmi, Jantina, Jawatan, Gred Hakiki, Skim Perkhidmatan, Tarikh Lantikan, Status Perkhidmatan dan Jabatan.');
       return;
     }
 
@@ -406,10 +428,11 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       const ownUid = firebaseUser?.uid || userAccount.uid;
       const targetUid = profile?.uid || activeProfileStub?.uid || (isOwnProfile ? ownUid : '');
       const centerName = selectedCenter?.name || profile?.centerName || '';
-      const departmentName = selectedDept?.name || profile?.departmentName || '';
+      const resolvedDeptId = isKetuaPusat ? '' : departmentId;
+      const resolvedDeptName = isKetuaPusat ? '' : (selectedDept?.name || profile?.departmentName || '');
       const resolvedRole = profile?.role || activeProfileStub?.role || (isOwnProfile ? userAccount.role : undefined);
 
-      await saveFullStaffProfile({
+      await saveBasicStaffProfile({
         profile: {
           id: effectiveStaffId,
           staffId: effectiveStaffId,
@@ -424,8 +447,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
           isLecturer,
           centerId,
           centerName,
-          departmentId,
-          departmentName,
+          departmentId: resolvedDeptId,
+          departmentName: resolvedDeptName,
           unit: unit.trim(),
           orgPosition: orgPosition.trim(),
           headOfCenter: resolvedHeadOfCenter,
@@ -451,7 +474,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
           staffId: effectiveStaffId,
           uid: targetUid,
           centerId,
-          departmentId,
+          departmentId: resolvedDeptId,
           phone: phone.trim(),
           gender: gender.trim(),
           icNumber: icNumber.trim(),
@@ -462,18 +485,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
             ? computeYearsOfService(appointmentDate)
             : Number(yearsOfService) || 0,
         },
-        expertise: {
-          id: effectiveStaffId,
-          staffId: effectiveStaffId,
-          uid: targetUid,
-          centerId,
-          departmentId,
+        expertise: expertise || {
           primaryExpertise: primaryExpertise.trim(),
           secondaryExpertise: secondaryExpertise.trim(),
-          specializations: splitCsv(specializationsText),
-          researchAreas: splitCsv(researchAreasText),
-          teachingAreas: splitCsv(teachingAreasText),
-          trainingAreas: splitCsv(trainingAreasText),
           keywords: splitCsv(keywordsText),
           teachingExp: teachingExp.trim(),
           managementExp: managementExp.trim(),
@@ -482,17 +496,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
           coachExp: coachExp.trim(),
           projectExp: projectExp.trim(),
           professionalExp: professionalExp.trim(),
-          status: 'active',
         },
-        competencies: {
-          id: effectiveStaffId,
-          staffId: effectiveStaffId,
-          uid: targetUid,
-          centerId,
-          departmentId,
-          items: competencyItems,
-          status: 'active',
-        },
+        competencies: { items: competencyItems },
         qualificationsCount: qualifications.length,
         publicationsCount: publications.length,
         certificatesCount: certificates.length,
@@ -952,7 +957,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Jantina</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Jantina <span className="text-red-500">*</span>
+                      </label>
                       <select
                         disabled={!canEdit || mode !== 'edit'}
                         value={gender}
@@ -997,7 +1004,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="block text-xs font-semibold text-slate-700">Jawatan</label>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Jawatan <span className="text-red-500">*</span>
+                        </label>
                         {userAccount?.isAdmin && isEditableActive && (
                           <button
                             type="button"
@@ -1027,7 +1036,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                     </div>
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="block text-xs font-semibold text-slate-700">Gred Hakiki</label>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Gred Hakiki <span className="text-red-500">*</span>
+                        </label>
                         {userAccount?.isAdmin && isEditableActive && (
                           <button
                             type="button"
@@ -1086,7 +1097,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                     </div>
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="block text-xs font-semibold text-slate-700">Skim Perkhidmatan</label>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Skim Perkhidmatan <span className="text-red-500">*</span>
+                        </label>
                         {userAccount?.isAdmin && isEditableActive && (
                           <button
                             type="button"
@@ -1115,7 +1128,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Tarikh Lantikan</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Tarikh Lantikan <span className="text-red-500">*</span>
+                      </label>
                       <input
                         type="date"
                         disabled={!canEdit || mode !== 'edit'}
@@ -1130,7 +1145,9 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                     </div>
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="block text-xs font-semibold text-slate-700">Status Perkhidmatan</label>
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Status Perkhidmatan <span className="text-red-500">*</span>
+                        </label>
                         {userAccount?.isAdmin && isEditableActive && (
                           <button
                             type="button"
@@ -1212,20 +1229,31 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Jabatan</label>
-                      <select
-                        disabled={!canEdit || mode !== 'edit'}
-                        value={departmentId}
-                        onChange={(e) => setDepartmentId(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg disabled:bg-slate-50"
-                      >
-                        <option value="">-- Pilih Jabatan --</option>
-                        {filteredDepts.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Jabatan {position.trim() !== 'Ketua Pusat' && <span className="text-red-500">*</span>}
+                      </label>
+                      {position.trim() === 'Ketua Pusat' ? (
+                        <input
+                          type="text"
+                          disabled
+                          value="TIDAK BERKENAAN"
+                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-100 text-slate-700 font-semibold cursor-not-allowed"
+                        />
+                      ) : (
+                        <select
+                          disabled={!canEdit || mode !== 'edit'}
+                          value={departmentId}
+                          onChange={(e) => setDepartmentId(e.target.value)}
+                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg disabled:bg-slate-50"
+                        >
+                          <option value="">-- Pilih Jabatan --</option>
+                          {filteredDepts.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">Unit</label>
@@ -1249,21 +1277,21 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Ketua Pusat (Autofill)</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Ketua Pusat</label>
                       <input
                         type="text"
                         disabled
                         value={resolvedHeadOfCenter}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-50 text-slate-700 font-semibold"
+                        className="w-full px-3 py-2 text-sm border border-blue-200 rounded-lg bg-blue-50 text-slate-800 font-semibold"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Ketua Jabatan (Autofill)</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Ketua Jabatan</label>
                       <input
                         type="text"
                         disabled
                         value={resolvedHeadOfDepartment}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-50 text-slate-700 font-semibold"
+                        className="w-full px-3 py-2 text-sm border border-blue-200 rounded-lg bg-blue-50 text-slate-800 font-semibold"
                       />
                     </div>
 

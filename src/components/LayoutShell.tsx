@@ -381,7 +381,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 </h1>
               </div>
               <p className="text-[11px] text-slate-600 truncate mt-0.5">
-                Pengguna: {userAccount.displayName}, {staffPosition || ROLE_SHORT_LABELS[userAccount.role] || userAccount.role}
+                Pengguna: <span className="font-bold text-slate-900">{userAccount.displayName}</span>, <span className="font-bold text-red-600">{staffPosition || ROLE_SHORT_LABELS[userAccount.role] || userAccount.role}</span>
               </p>
             </div>
           </div>

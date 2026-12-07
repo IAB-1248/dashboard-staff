@@ -218,17 +218,25 @@ service cloud.firestore {
         || (isVerified() && hasUserDoc() && canUserDataCreateOwnedStaffRecord(userDoc(), targetStaffId, data));
     }
 
+    function isStaffProfileOwner(targetStaffId) {
+      return isActiveUser()
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && targetStaffId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        );
+    }
+
     function isActiveUserOwnedUpdateFields() {
       return incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && !incoming().diff(existing()).affectedKeys().hasAny(['createdBy'])))
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
         && (
-          (('uid' in existing()) && existing().uid == request.auth.uid && !incoming().diff(existing()).affectedKeys().hasAny(['uid']))
+          (('uid' in existing()) && existing().uid == request.auth.uid && incoming().uid == existing().uid)
           || ((!('uid' in existing()) || existing().uid == '') && incoming().uid == request.auth.uid)
           || (
             userHasAnyStaffId()
             && ('staffId' in existing())
             && existing().staffId == userDoc().staffId
-            && (incoming().uid == request.auth.uid || (('uid' in existing()) && !incoming().diff(existing()).affectedKeys().hasAny(['uid'])))
+            && (incoming().uid == request.auth.uid || (('uid' in existing()) && incoming().uid == existing().uid))
           )
         );
     }
@@ -344,6 +352,44 @@ service cloud.firestore {
       && isValidNumberRange(data.publicationCount, 0, 500, 0.0, 500.0)
       && data.status in ['active', 'inactive', 'draft']
       && isValidString(data.createdBy, 1, 128)
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidStaffProfileUpdate(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'fullName', 'officialEmail', 'position', 'grade', 'scheme',
+        'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
+        'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
+        'highestQualification', 'primaryExpertise', 'secondaryExpertise',
+        'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
+        'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'role', 'fullName', 'officialEmail', 'position', 'grade', 'kupGrade', 'scheme',
+        'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
+        'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
+        'highestQualification', 'primaryExpertise', 'secondaryExpertise',
+        'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
+        'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && isValidString(data.fullName, 1, 160)
+      && isValidString(data.officialEmail, 3, 200)
+      && isValidString(data.position, 0, 120)
+      && isValidString(data.grade, 0, 40)
+      && (!('kupGrade' in data) || isValidString(data.kupGrade, 0, 40))
+      && isValidString(data.scheme, 0, 80)
+      && data.isLecturer is bool
+      && data.hasPhoto is bool
+      && data.status in ['active', 'inactive', 'draft']
+      && (!('role' in data) || data.role in ['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5'])
+      && isValidStringList(data.digitalCompetencies, 60)
+      && isValidStringList(data.expertiseKeywords, 30)
+      && isValidStringList(data.missingSections, 12)
+      && isValidNumberRange(data.completionPercent, 0, 100, 0.0, 100.0)
+      && isValidNumberRange(data.certificateCount, 0, 500, 0.0, 500.0)
+      && isValidNumberRange(data.publicationCount, 0, 500, 0.0, 500.0)
+      && isValidString(data.photoDisplayUrl, 0, 500)
       && isValidString(data.updatedBy, 1, 128);
     }
 
@@ -991,9 +1037,34 @@ service cloud.firestore {
         && incoming().id == staffId
         && canCreateOwnedStaffRecord(staffId, incoming());
 
-      allow update: if isVerified() && isValidId(staffId) && isValidStaffProfile(incoming()) && hasUpdatedTimestamps(incoming())
-        && !incoming().diff(existing()).affectedKeys().hasAny(['id', 'staffId'])
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(staffId)
+        && isValidStaffProfileUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(staffId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && staffId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidStaffProfileUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().status == existing().status
+        && (
+          (!('role' in existing()) && !('role' in incoming()))
+          || (('role' in existing()) && ('role' in incoming()) && incoming().role == existing().role)
+        )
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && (
+          incoming().uid == existing().uid
+          || ((!('uid' in existing()) || existing().uid == '') && incoming().uid == request.auth.uid)
+        );
 
       allow delete: if isAdmin() && isValidId(staffId);
 
@@ -1012,9 +1083,29 @@ service cloud.firestore {
         allow create: if isVerified() && isValidId(staffId) && isValidId(docId) && isValidStaffPrivatePII(incoming()) && hasCreatedTimestamps(incoming())
           && incoming().staffId == staffId
           && canCreateOwnedStaffRecord(staffId, incoming());
-        allow update: if isVerified() && isValidId(staffId) && isValidId(docId) && isValidStaffPrivatePII(incoming()) && hasUpdatedTimestamps(incoming())
+        allow update: if isAdmin()
+          && isValidId(staffId)
+          && isValidId(docId)
+          && isValidStaffPrivatePII(incoming())
+          && hasUpdatedTimestamps(incoming())
+          && incoming().staffId == existing().staffId;
+
+        allow update: if isActiveUser()
+          && isValidId(staffId)
+          && isValidId(docId)
+          && (
+            (('uid' in existing()) && existing().uid == request.auth.uid)
+            || (userHasAnyStaffId() && staffId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+          )
+          && isValidStaffPrivatePII(incoming())
+          && hasUpdatedTimestamps(incoming())
           && incoming().staffId == existing().staffId
-          && canUpdateOwnedStaffRecord();
+          && incoming().updatedBy == request.auth.uid
+          && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+          && (
+            incoming().uid == existing().uid
+            || ((!('uid' in existing()) || existing().uid == '') && incoming().uid == request.auth.uid)
+          );
         allow delete: if isAdmin() && isValidId(staffId) && isValidId(docId);
       }
     }
@@ -1307,6 +1398,7 @@ service cloud.firestore {
     match /_rules_health/{probeId} {
       allow get: if isVerified() && isValidId(probeId) && (
         probeId == 'probe_20261202_r2'
+        || probeId == 'probe_v5'
         || (probeId == 'probe_20261202_u' && hasUserDoc() && isUserDataActive(userDoc()))
         || (
           probeId == 'probe_20261202_own'
@@ -1350,6 +1442,63 @@ service cloud.firestore {
           && userHasAnyStaffId()
           && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
           && incoming().createdBy == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.createdBy
+        )
+        || (
+          probeId == 'probe_sp_p1'
+          && isActiveUser()
+          && userHasAnyStaffId()
+          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+          && isValidStaffProfile(incoming())
+          && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
+          && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.staffId
+          && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
+        )
+        || (
+          probeId == 'probe_sp_p2'
+          && isActiveUser()
+          && userHasAnyStaffId()
+          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+          && (
+            !('createdAt' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data)
+            || (('createdAt' in incoming()) && !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data).affectedKeys().hasAny(['createdAt']))
+          )
+        )
+        || (
+          probeId == 'probe_sp_p3'
+          && isActiveUser()
+          && userHasAnyStaffId()
+          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+          && ('uid' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data)
+          && get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid == request.auth.uid
+          && incoming().updatedBy == request.auth.uid
+        )
+        || (
+          probeId == 'probe_sp_p4'
+          && isActiveUser()
+          && userHasAnyStaffId()
+          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+          && incoming().status == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.status
+          && (
+            (!('role' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) && !('role' in incoming()))
+            || (('role' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) && ('role' in incoming()) && incoming().role == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.role)
+          )
+          && (!('createdBy' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) || (('createdBy' in incoming()) && incoming().createdBy == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.createdBy))
+          && incoming().uid == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid
+        )
+        || (
+          probeId == 'probe_sp_min1'
+          && isValidStaffProfile(incoming())
+          && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
+        )
+        || (
+          probeId == 'probe_sp_min2'
+          && isActiveUser()
+          && isValidStaffProfile(incoming())
+        )
+        || (
+          probeId == 'probe_sp_min3'
+          && isActiveUser()
+          && isValidStaffProfileUpdate(incoming())
         )
       );
       allow list, create, delete: if false;
