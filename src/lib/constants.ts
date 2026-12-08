@@ -144,7 +144,7 @@ export const CONSULTATION_TYPES: string[] = [
 
 export const THINK_TANK_LEVELS: string[] = [
   'IAB / Institut',
-  'Kementerian Pendidikan Malaysia (KPM)',
+  'Kementerian Pendidikan',
   'Kebangsaan',
   'Antarabangsa',
 ];

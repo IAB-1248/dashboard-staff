@@ -80,7 +80,7 @@ export function generateProfessionalProfilePdf(
   doc.setFontSize(9.5);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(226, 232, 240);
-  doc.text('KEMENTERIAN PENDIDIKAN MALAYSIA', 14, 19);
+  doc.text('KEMENTERIAN PENDIDIKAN', 14, 19);
   doc.setTextColor(245, 208, 118);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);

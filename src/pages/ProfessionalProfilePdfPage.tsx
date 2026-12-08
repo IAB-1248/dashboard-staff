@@ -300,7 +300,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
           <div className="bg-[#0B1F3B] text-white px-8 py-6 border-b-2 border-[#C69738] flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-[11px] font-bold tracking-widest text-[#F5D076] uppercase">
-                INSTITUT AMINUDDIN BAKI · KEMENTERIAN PENDIDIKAN MALAYSIA
+                INSTITUT AMINUDDIN BAKI · KEMENTERIAN PENDIDIKAN
               </p>
               <h3 className="text-lg font-extrabold mt-1 tracking-tight">
                 {templateType === 'ringkas'

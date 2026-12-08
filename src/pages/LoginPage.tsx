@@ -108,7 +108,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
   if (firebaseUser && !firebaseUser.emailVerified) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-7 shadow-sm space-y-5">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-7 shadow-sm space-y-5">
           <div className="w-12 h-12 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center">
             <Mail className="w-6 h-6" />
           </div>
@@ -167,7 +167,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
     const isPending = userAccount.status === 'pending';
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="max-w-lg w-full bg-white border border-slate-200 rounded-xl p-8 shadow-sm space-y-5">
+        <div className="max-w-lg w-full bg-white border border-slate-200 rounded-2xl p-8 shadow-sm space-y-5">
           <div
             className={`w-12 h-12 rounded-lg flex items-center justify-center ${
               isPending ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'
@@ -213,50 +213,45 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       {/* Left Institutional Brand Panel */}
-      <div className="lg:w-[44%] bg-[#0B1F3B] text-white p-8 lg:p-14 flex flex-col justify-between border-b-4 lg:border-b-0 lg:border-r-4 border-[#C69738]">
+      <div className="lg:w-[42%] bg-[#0B1F3B] text-white p-8 lg:p-14 flex flex-col justify-between border-b-4 lg:border-b-0 lg:border-r-4 border-[#C69738]">
         <div>
           <button
             type="button"
             onClick={onBackToWelcome}
-            className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white mb-10"
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white mb-10 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             Kembali ke Laman Utama
           </button>
 
-          <div className="flex items-center gap-3.5 mb-8">
-            <IabCrest className="w-12 h-12 shrink-0" />
-            <div>
-              <p className="text-xs font-semibold text-[#F5D076] uppercase tracking-wider">
-                Institut Aminuddin Baki
-              </p>
-              <p className="text-sm text-slate-300">Kementerian Pendidikan Malaysia</p>
-            </div>
+          <div className="flex flex-col items-center text-center my-8">
+            <img
+              src="/assets/aistudio/JATA_NEGARA_AI-01_08d9bdeb.png"
+              alt="Jata Negara"
+              className="w-20 h-20 object-contain mb-4 filter drop-shadow"
+            />
+            <p className="text-xs font-bold text-[#F5D076] uppercase tracking-wider">
+              KEMENTERIAN PENDIDIKAN
+            </p>
+            <p className="text-xs font-semibold text-slate-300 uppercase tracking-wide mt-0.5">
+              INSTITUT AMINUDDIN BAKI
+            </p>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight text-white mb-4">
+          <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight text-white mb-4 text-center">
             Portal Pengurusan Modal Insan dan Kepakaran
           </h1>
-          <p className="text-sm text-slate-300 leading-relaxed max-w-md">
+          <p className="text-sm text-slate-300 leading-relaxed text-center max-w-md mx-auto">
             Log masuk menggunakan akaun Google rasmi atau emel yang telah diluluskan oleh Pentadbir Sistem IAB.
           </p>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-white/10 space-y-2.5 text-xs text-slate-300">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#C69738] shrink-0" />
-            <span>Pemautan akaun selamat berasaskan Firebase UID</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#C69738] shrink-0" />
-            <span>Kawalan akses mengikut tahap peranan (L0–L5 & Admin)</span>
-          </div>
-        </div>
+
       </div>
 
-      {/* Right Authentication Form Panel */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-14">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-7 sm:p-8 shadow-sm space-y-6">
+      {/* Right Authentication Form Panel matching attached design */}
+      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-14 bg-slate-50/50">
+        <div className="max-w-md w-full bg-white border border-slate-200/90 rounded-2xl p-8 sm:p-9 shadow-sm space-y-6">
           {pendingLink ? (
             <form onSubmit={handleCompleteLink} className="space-y-4">
               <div className="w-11 h-11 rounded-lg bg-[#0B1F3B]/10 text-[#0B1F3B] flex items-center justify-center">
@@ -298,9 +293,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
             </form>
           ) : (
             <>
-              <div>
-                <h2 className="text-xl font-bold text-[#0B1F3B]">Log Masuk Sistem</h2>
-                <p className="text-xs text-slate-500 mt-1">
+              {/* Crest & Title Header exactly matching screenshot */}
+              <div className="flex flex-col items-center text-center space-y-2 pb-1">
+                <img
+                  src="/assets/aistudio/JATA_NEGARA_AI-01_08d9bdeb.png"
+                  alt="Jata Negara"
+                  className="w-16 h-16 object-contain mb-1"
+                />
+                <div className="space-y-0.5">
+                  <p className="text-[10px] font-bold text-slate-800 uppercase tracking-widest">
+                    KEMENTERIAN PENDIDIKAN
+                  </p>
+                  <p className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider">
+                    INSTITUT AMINUDDIN BAKI
+                  </p>
+                </div>
+                <h2 className="text-xl font-extrabold text-[#0B1F3B] pt-2">Log Masuk Sistem</h2>
+                <p className="text-xs text-slate-500">
                   Pilih kaedah pengesahan rasmi anda di bawah.
                 </p>
               </div>
@@ -311,14 +320,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                 </div>
               )}
 
-              {/* Google Sign-In */}
+              {/* Google Sign-In Button */}
               <button
                 type="button"
                 onClick={() => {
                   clearAuthError();
                   loginWithGoogle();
                 }}
-                className="w-full flex items-center justify-center gap-3 px-4 py-2.5 text-sm font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors"
+                className="w-full flex items-center justify-center gap-3 px-4 py-3 text-sm font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors shadow-xs"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -363,7 +372,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                       clearAuthError();
                       setTab(k);
                     }}
-                    className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                    className={`py-2 px-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap text-center ${
                       tab === k
                         ? 'bg-white text-[#0B1F3B] shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -401,7 +410,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50 transition-colors shadow-xs"
                   >
                     <Lock className="w-4 h-4" />
                     {busy ? 'Mengesahkan...' : 'Log Masuk'}
@@ -450,7 +459,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
+                    className="w-full px-4 py-3 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50 transition-colors shadow-xs"
                   >
                     {busy ? 'Mendaftar...' : 'Hantar Permohonan Akaun'}
                   </button>
@@ -475,7 +484,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50 transition-colors shadow-xs"
                   >
                     <KeyRound className="w-4 h-4" />
                     {busy ? 'Menghantar...' : 'Hantar Pautan Tetapan Semula'}

@@ -261,7 +261,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
           sysSettings?.systemName || 'Sistem Pengurusan Modal Insan dan Kepakaran IAB',
         institutionName:
           sysSettings?.institutionName ||
-          'Institut Aminuddin Baki (IAB), Kementerian Pendidikan Malaysia',
+          'Institut Aminuddin Baki (IAB), Kementerian Pendidikan',
         expertiseCategories: sysSettings?.expertiseCategories?.length
           ? sysSettings.expertiseCategories
           : DEFAULT_EXPERTISE_CATEGORIES,

@@ -248,7 +248,7 @@ export async function saveSystemSettings(data: {
         id: 'main',
         systemName: (data.systemName || 'Sistem Pengurusan Modal Insan dan Kepakaran IAB').slice(0, 160),
         institutionName: (
-          data.institutionName || 'Institut Aminuddin Baki (IAB), Kementerian Pendidikan Malaysia'
+          data.institutionName || 'Institut Aminuddin Baki (IAB), Kementerian Pendidikan'
         ).slice(0, 160),
         expertiseCategories: safeExp || DEFAULT_EXPERTISE_CATEGORIES,
         competencyCategories: mergedComp || DEFAULT_COMPETENCY_CATEGORIES,
@@ -295,7 +295,7 @@ export async function ensureInitialSystemDefaults(adminUid: string): Promise<voi
       await setDoc(doc(db, 'system_settings', 'main'), {
         id: 'main',
         systemName: 'Sistem Pengurusan Modal Insan dan Kepakaran IAB',
-        institutionName: 'Institut Aminuddin Baki (IAB), Kementerian Pendidikan Malaysia',
+        institutionName: 'Institut Aminuddin Baki (IAB), Kementerian Pendidikan',
         expertiseCategories: DEFAULT_EXPERTISE_CATEGORIES,
         competencyCategories: DEFAULT_COMPETENCY_CATEGORIES,
         applicationSkillCategories: DEFAULT_APPLICATION_SKILL_CATEGORIES,

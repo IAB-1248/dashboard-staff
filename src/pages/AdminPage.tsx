@@ -225,7 +225,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   // (9) System Settings state
   const [systemName, setSystemName] = useState('Sistem Pengurusan Modal Insan dan Kepakaran IAB');
   const [institutionName, setInstitutionName] = useState(
-    'Institut Aminuddin Baki (IAB), Kementerian Pendidikan Malaysia'
+    'Institut Aminuddin Baki (IAB), Kementerian Pendidikan'
   );
   const [maxPhotoSizeMb, setMaxPhotoSizeMb] = useState(5);
   const [maxCertSizeMb, setMaxCertSizeMb] = useState(15);
