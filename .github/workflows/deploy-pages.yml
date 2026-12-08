@@ -25,6 +25,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Build production bundle
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
         run: bun run build
       - name: Setup Pages
         uses: actions/configure-pages@v5
