@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: iab-modal-insan-kepakaran
+    env: node
+    region: singapore
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    autoDeploy: true
