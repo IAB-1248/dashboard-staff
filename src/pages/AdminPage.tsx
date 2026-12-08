@@ -1544,7 +1544,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   </p>
                   <p className="leading-relaxed">
                     {driveStatus?.message ||
-                      'Untuk mengaktifkan muat naik sebenar ke Google Drive, tetapkan pemboleh ubah persekitaran pelayan berikut dalam AI Studio Secrets:'}
+                      'Untuk mengaktifkan muat naik sebenar ke Google Drive, tetapkan pemboleh ubah persekitaran pelayan berikut dalam AI Studio Secrets atau Render Environment Variables:'}
                   </p>
                   <ul className="list-disc pl-5 space-y-1 font-mono-tabular text-[11px]">
                     <li>GOOGLE_DRIVE_CLIENT_ID ({driveStatus?.oauthConfigured ? 'Dikesan' : 'Belum ditetapkan'})</li>
@@ -1557,6 +1557,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <p className="font-semibold text-slate-900">
                       Authorized Redirect URIs (Google Cloud Console &gt; OAuth 2.0 Client):
                     </p>
+                    <div className="p-2.5 rounded bg-white border border-amber-200 font-mono-tabular text-[11px] break-all">
+                      {driveStatus?.redirectUri || `${window.location.origin}/api/drive/callback`}
+                    </div>
                     <div className="p-2.5 rounded bg-white border border-amber-200 font-mono-tabular text-[11px] break-all">
                       {DEV_CALLBACK_URL}
                     </div>

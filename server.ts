@@ -3,7 +3,6 @@ import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import {
   firestoreGetAsCaller,
@@ -28,9 +27,53 @@ import {
 
 dotenv.config();
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const app = express();
 app.set('trust proxy', 1);
+
+function getRequestHost(req: express.Request): string | undefined {
+  const forwarded = req.get('x-forwarded-host');
+  const raw = forwarded ? forwarded.split(',')[0]?.trim() : req.get('host');
+  return raw || undefined;
+}
+
+function isAllowedCorsOrigin(origin: string): boolean {
+  if (!origin) return false;
+  const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (appUrl && origin === appUrl) return true;
+  const extra = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  if (extra.includes(origin)) return true;
+  try {
+    const parsed = new URL(origin);
+    return (
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname.endsWith('.run.app') ||
+      parsed.hostname.endsWith('.onrender.com') ||
+      parsed.hostname.endsWith('.github.io')
+    );
+  } catch {
+    return false;
+  }
+}
+
+app.use('/api', (req, res, next) => {
+  const origin = req.get('origin') || '';
+  if (origin && isAllowedCorsOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
 
 app.use(express.json({ limit: '4mb' }));
 
@@ -71,8 +114,8 @@ const ALLOWED_CERT_MIMES = new Set([
 // =========================================================
 // PUBLIC / HEALTH ENDPOINTS (NO PII)
 // =========================================================
-app.get('/api/health', (_req, res) => {
-  const driveStatus = getDriveStatusSummary();
+app.get('/api/health', (req, res) => {
+  const driveStatus = getDriveStatusSummary(getRequestHost(req));
   res.json({
     ok: true,
     service: 'iab-modal-insan-api',
@@ -112,14 +155,14 @@ app.post('/api/auth/link-provider', requireVerifiedAuth, async (req, res) => {
 // =========================================================
 // GOOGLE DRIVE OAUTH & STORAGE OWNER ENDPOINTS
 // =========================================================
-app.get('/api/drive/status', requireActiveStaff, (_req, res) => {
-  res.json(getDriveStatusSummary());
+app.get('/api/drive/status', requireActiveStaff, (req, res) => {
+  res.json(getDriveStatusSummary(getRequestHost(req)));
 });
 
 app.get('/api/drive/connect', requireAdmin, (req, res) => {
   try {
     const caller = req.caller!;
-    const url = generateDriveAuthUrl(caller.uid, req.get('host'));
+    const url = generateDriveAuthUrl(caller.uid, getRequestHost(req));
     res.json({ url });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'Gagal menjana pautan OAuth Google Drive.' });
@@ -129,7 +172,7 @@ app.get('/api/drive/connect', requireAdmin, (req, res) => {
 app.post('/api/drive/reconnect', requireAdmin, (req, res) => {
   try {
     const caller = req.caller!;
-    const url = generateDriveAuthUrl(caller.uid, req.get('host'));
+    const url = generateDriveAuthUrl(caller.uid, getRequestHost(req));
     res.json({ url });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'Gagal menjana pautan sambungan semula.' });
@@ -180,7 +223,7 @@ app.get(['/api/drive/callback', '/api/drive/callback/'], async (req, res) => {
   }
 
   try {
-    const summary = await completeDriveOAuthCallback(code, req.get('host'));
+    const summary = await completeDriveOAuthCallback(code, getRequestHost(req));
     sendPopupClose(true, `Berjaya disambungkan ke akaun storan ${summary.connectedEmail}.`);
   } catch (err: any) {
     sendPopupClose(false, err?.message || 'Gagal melengkapkan sambungan Google Drive.');
@@ -196,9 +239,9 @@ app.post('/api/drive/test', requireAdmin, async (_req, res) => {
   }
 });
 
-app.post('/api/drive/disconnect', requireAdmin, (_req, res) => {
+app.post('/api/drive/disconnect', requireAdmin, (req, res) => {
   clearDriveVault();
-  res.json({ disconnected: true, status: getDriveStatusSummary() });
+  res.json({ disconnected: true, status: getDriveStatusSummary(getRequestHost(req)) });
 });
 
 async function resolveStaffDriveIdentity(
@@ -548,6 +591,7 @@ app.use('/api', (err: any, _req: express.Request, res: express.Response, _next: 
 // =========================================================
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

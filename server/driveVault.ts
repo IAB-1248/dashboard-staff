@@ -297,10 +297,10 @@ export async function completeDriveOAuthCallback(code: string, host?: string) {
   return getDriveStatusSummary();
 }
 
-export function getDriveStatusSummary() {
+export function getDriveStatusSummary(fallbackHost?: string) {
   const oauthConfigured = isDriveOAuthConfigured();
   const { persistent } = getEncryptionKey();
-  const redirectUri = getAppRedirectUri();
+  const redirectUri = getAppRedirectUri(fallbackHost);
 
   if (!oauthConfigured) {
     return {

@@ -15,6 +15,16 @@ export interface DriveStatusResponse {
   message: string;
 }
 
+const API_BASE = ((import.meta as any).env?.VITE_API_BASE_URL || '')
+  .toString()
+  .trim()
+  .replace(/\/+$/, '');
+
+function apiUrl(path: string): string {
+  if (!API_BASE) return path;
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser;
   if (!user) {
@@ -47,8 +57,15 @@ async function parseApiJsonResponse<T>(res: Response, fallbackError: string): Pr
     trimmed.startsWith('<html') ||
     contentType.includes('text/html')
   ) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    const targetUrl = res.url || (typeof window !== 'undefined' ? window.location.origin : '');
+    if (host.endsWith('.github.io')) {
+      throw new Error(
+        `Anda sedang mengakses versi statik GitHub Pages (${host}) yang tidak mempunyai pelayan API (HTTP ${res.status}). Sila buka pautan rasmi Render Web Service (contoh: https://dashboard-staff.onrender.com) untuk menyambungkan Google Drive.`
+      );
+    }
     throw new Error(
-      `Pelayan muat naik tidak memulangkan respons JSON yang sah (HTTP ${res.status}). Pastikan pelayan API aktif dan storan Google Drive telah disambungkan oleh Pentadbir.`
+      `Pelayan muat naik tidak memulangkan respons JSON yang sah (HTTP ${res.status} pada ${targetUrl}). Pastikan Start Command di Render ialah "npm start" (bukan vite preview) dan pelayan API aktif.`
     );
   }
 
@@ -70,7 +87,7 @@ async function parseApiJsonResponse<T>(res: Response, fallbackError: string): Pr
 
 export async function getDriveStatus(): Promise<DriveStatusResponse> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/drive/status', { headers });
+  const res = await fetch(apiUrl('/api/drive/status'), { headers });
   return parseApiJsonResponse<DriveStatusResponse>(res, 'Gagal mendapatkan status Google Drive.');
 }
 
@@ -79,7 +96,7 @@ export async function openDriveOAuthPopup(mode: 'connect' | 'reconnect' = 'conne
   const endpoint = mode === 'reconnect' ? '/api/drive/reconnect' : '/api/drive/connect';
   const method = mode === 'reconnect' ? 'POST' : 'GET';
 
-  const res = await fetch(endpoint, { method, headers });
+  const res = await fetch(apiUrl(endpoint), { method, headers });
   const json = await parseApiJsonResponse<{ url?: string; error?: string }>(
     res,
     'Gagal mendapatkan pautan pengesahan Google Drive.'
@@ -102,7 +119,14 @@ export async function openDriveOAuthPopup(mode: 'connect' | 'reconnect' = 'conne
 
     const onMessage = (event: MessageEvent) => {
       const origin = event.origin || '';
-      if (!origin.endsWith('.run.app') && !origin.includes('localhost') && origin !== window.location.origin) {
+      const apiOrigin = API_BASE ? new URL(API_BASE).origin : '';
+      if (
+        !origin.endsWith('.run.app') &&
+        !origin.endsWith('.onrender.com') &&
+        !origin.includes('localhost') &&
+        origin !== window.location.origin &&
+        (!apiOrigin || origin !== apiOrigin)
+      ) {
         return;
       }
       if (event.data?.type === 'IAB_DRIVE_OAUTH_SUCCESS') {
@@ -128,13 +152,13 @@ export async function testDriveConnectionApi(): Promise<{
   folderIds: Record<string, string>;
 }> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/drive/test', { method: 'POST', headers });
+  const res = await fetch(apiUrl('/api/drive/test'), { method: 'POST', headers });
   return parseApiJsonResponse(res, 'Ujian sambungan Google Drive gagal.');
 }
 
 export async function disconnectDriveApi(): Promise<void> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/drive/disconnect', { method: 'POST', headers });
+  const res = await fetch(apiUrl('/api/drive/disconnect'), { method: 'POST', headers });
   await parseApiJsonResponse(res, 'Gagal memutuskan sambungan Google Drive.');
 }
 
@@ -162,7 +186,7 @@ export async function uploadFileToDriveApi(params: {
   form.append('category', params.category);
   form.append('isPhoto', params.isPhoto ? 'true' : 'false');
 
-  const res = await fetch('/api/drive/upload', {
+  const res = await fetch(apiUrl('/api/drive/upload'), {
     method: 'POST',
     headers,
     body: form,
@@ -195,7 +219,7 @@ export async function uploadStaffPhotosApi(params: {
       .slice(0, 60) || params.staffId;
   form.append('display', params.displayBlob, `display_${safePrefix}.png`);
 
-  const res = await fetch('/api/profile/photo', {
+  const res = await fetch(apiUrl('/api/profile/photo'), {
     method: 'POST',
     headers,
     body: form,
@@ -210,7 +234,7 @@ export async function replaceDriveFileApi(
   const headers = await getAuthHeaders();
   const form = new FormData();
   form.append('file', file, file.name);
-  const res = await fetch(`/api/drive/replace/${encodeURIComponent(driveFileId)}`, {
+  const res = await fetch(apiUrl(`/api/drive/replace/${encodeURIComponent(driveFileId)}`), {
     method: 'POST',
     headers,
     body: form,
@@ -221,7 +245,7 @@ export async function replaceDriveFileApi(
 export async function deleteDriveFileApi(driveFileId: string, orphanCleanup = false): Promise<void> {
   const headers = await getAuthHeaders();
   const url = `/api/drive/file/${encodeURIComponent(driveFileId)}${orphanCleanup ? '?orphan=1' : ''}`;
-  const res = await fetch(url, { method: 'DELETE', headers });
+  const res = await fetch(apiUrl(url), { method: 'DELETE', headers });
   await parseApiJsonResponse(res, 'Gagal memadam fail dalam Google Drive.');
 }
 
@@ -231,7 +255,7 @@ export async function fetchDriveFileBlob(
 ): Promise<{ blobUrl: string; mimeType: string; fileName: string }> {
   const headers = await getAuthHeaders();
   const res = await fetch(
-    `/api/drive/file/${encodeURIComponent(driveFileId)}${download ? '?download=1' : ''}`,
+    apiUrl(`/api/drive/file/${encodeURIComponent(driveFileId)}${download ? '?download=1' : ''}`),
     { headers }
   );
   if (!res.ok) {
