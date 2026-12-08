@@ -43,7 +43,7 @@ interface AuthContextValue {
   clearPendingLink: () => void;
   loginWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
-  registerWithEmail: (email: string, password: string, fullName: string) => Promise<void>;
+  registerWithEmail: (email: string, fullName: string, centerId: string, departmentId: string) => Promise<void>;
   completeAccountLinkWithPassword: (password: string) => Promise<void>;
   linkGoogleProviderToCurrentUser: () => Promise<void>;
   sendResetPassword: (email: string) => Promise<void>;
@@ -177,6 +177,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
         await batch.commit();
       } else {
+        const pendingCenterId = sessionStorage.getItem('iab_pending_centerId') || '';
+        const pendingDepartmentId = sessionStorage.getItem('iab_pending_departmentId') || '';
+        sessionStorage.removeItem('iab_pending_centerId');
+        sessionStorage.removeItem('iab_pending_departmentId');
         await setDoc(userRef, {
           uid,
           email,
@@ -185,8 +189,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           role: isBootstrap ? 'L0' : 'L5',
           isAdmin: isBootstrap,
           status: isBootstrap ? 'active' : 'pending',
-          centerId: isBootstrap ? 'CTR-IAB-INDUK' : '',
-          departmentId: isBootstrap ? 'DEPT-KEPIMPINAN' : '',
+          centerId: isBootstrap ? 'CTR-IAB-INDUK' : pendingCenterId,
+          departmentId: isBootstrap ? 'DEPT-KEPIMPINAN' : pendingDepartmentId,
           emailVerified: fbUser.emailVerified,
           providers: providers.length ? providers : ['google.com'],
           invitationId: '',
@@ -315,12 +319,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const registerWithEmail = async (email: string, password: string, fullName: string) => {
+  const registerWithEmail = async (email: string, fullName: string, centerId: string, departmentId: string) => {
     setAuthError(null);
     try {
-      const res = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const tempPassword = 'IAB!' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + '9#';
+      const res = await createUserWithEmailAndPassword(auth, email.trim(), tempPassword);
       const { updateProfile } = await import('firebase/auth');
       await updateProfile(res.user, { displayName: fullName.trim() });
+      sessionStorage.setItem('iab_pending_centerId', centerId);
+      sessionStorage.setItem('iab_pending_departmentId', departmentId);
       await sendEmailVerification(res.user);
     } catch (err: any) {
       setAuthError(mapAuthErrorToMalay(err));

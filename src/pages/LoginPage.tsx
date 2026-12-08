@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -11,9 +11,11 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
-import { IabCrest } from '../components/IabCrest';
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
+import type { OrganizationCenter, Department } from '../types/iab';
 
 interface LoginPageProps {
   onBackToWelcome: () => void;
@@ -47,6 +49,35 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
   const [linkPassword, setLinkPassword] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [organizations, setOrganizations] = useState<OrganizationCenter[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [selectedCenterId, setSelectedCenterId] = useState('');
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState('');
+
+  useEffect(() => {
+    Promise.all([
+      getDocs(collection(db, 'organizations')),
+      getDocs(collection(db, 'departments')),
+    ])
+      .then(([orgSnap, deptSnap]) => {
+        const orgs = orgSnap.docs.map((d) => d.data() as OrganizationCenter);
+        const depts = deptSnap.docs.map((d) => d.data() as Department);
+        setOrganizations(orgs);
+        setDepartments(depts);
+        if (orgs.length > 0) {
+          setSelectedCenterId(orgs[0].id);
+          const firstDept = depts.find((d) => d.centerId === orgs[0].id);
+          if (firstDept) setSelectedDepartmentId(firstDept.id);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const filteredDepts = useMemo(
+    () => departments.filter((d) => !selectedCenterId || d.centerId === selectedCenterId),
+    [departments, selectedCenterId]
+  );
+
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -61,9 +92,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedCenterId || !selectedDepartmentId) {
+      showToast('error', 'Sila pilih Pusat dan Jabatan.');
+      return;
+    }
     setBusy(true);
     try {
-      await registerWithEmail(email, password, fullName);
+      await registerWithEmail(email, fullName, selectedCenterId, selectedDepartmentId);
       showToast(
         'success',
         'Pendaftaran dihantar. Sila semak emel anda untuk pengesahan dan tunggu kelulusan Admin.'
@@ -224,11 +259,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
             Kembali ke Laman Utama
           </button>
 
-          <div className="flex flex-col items-center text-center my-8">
+          <div className="flex flex-col items-center text-center my-6">
             <img
               src="/assets/aistudio/JATA_NEGARA_AI-01_08d9bdeb.png"
               alt="Jata Negara"
-              className="w-20 h-20 object-contain mb-4 filter drop-shadow"
+              className="w-20 h-20 object-contain mb-1.5 filter drop-shadow"
             />
             <p className="text-xs font-bold text-[#F5D076] uppercase tracking-wider">
               KEMENTERIAN PENDIDIKAN
@@ -245,8 +280,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
             Log masuk menggunakan akaun Google rasmi atau emel yang telah diluluskan oleh Pentadbir Sistem IAB.
           </p>
         </div>
-
-
       </div>
 
       {/* Right Authentication Form Panel matching attached design */}
@@ -294,11 +327,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
           ) : (
             <>
               {/* Crest & Title Header exactly matching screenshot */}
-              <div className="flex flex-col items-center text-center space-y-2 pb-1">
+              <div className="flex flex-col items-center text-center space-y-1 pb-1">
                 <img
                   src="/assets/aistudio/JATA_NEGARA_AI-01_08d9bdeb.png"
                   alt="Jata Negara"
-                  className="w-16 h-16 object-contain mb-1"
+                  className="w-16 h-16 object-contain mb-0"
                 />
                 <div className="space-y-0.5">
                   <p className="text-[10px] font-bold text-slate-800 uppercase tracking-widest">
@@ -392,7 +425,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="nama@iab.edu.my"
+                      placeholder="nama@iab.moe.gov.my atau nama@gmail.com"
                       className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
                     />
                   </div>
@@ -441,20 +474,45 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="nama@iab.edu.my"
+                      placeholder="nama@iab.moe.gov.my atau nama@gmail.com"
                       className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Kata Laluan (Min. 6 aksara)</label>
-                    <input
-                      type="password"
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Pusat</label>
+                    <select
                       required
-                      minLength={6}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
-                    />
+                      value={selectedCenterId}
+                      onChange={(e) => {
+                        setSelectedCenterId(e.target.value);
+                        const firstDept = departments.find((d) => d.centerId === e.target.value);
+                        setSelectedDepartmentId(firstDept ? firstDept.id : '');
+                      }}
+                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
+                    >
+                      <option value="">-- Pilih Pusat --</option>
+                      {organizations.map((org) => (
+                        <option key={org.id} value={org.id}>
+                          {org.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Jabatan</label>
+                    <select
+                      required
+                      value={selectedDepartmentId}
+                      onChange={(e) => setSelectedDepartmentId(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
+                    >
+                      <option value="">-- Pilih Jabatan --</option>
+                      {filteredDepts.map((dept) => (
+                        <option key={dept.id} value={dept.id}>
+                          {dept.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <button
                     type="submit"
@@ -478,6 +536,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      placeholder="nama@iab.moe.gov.my atau nama@gmail.com"
                       className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
                     />
                   </div>

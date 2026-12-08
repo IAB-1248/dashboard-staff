@@ -1112,8 +1112,7 @@ service cloud.firestore {
 
     // 4. organizations
     match /organizations/{centerId} {
-      allow get: if isActiveUser() && isValidId(centerId);
-      allow list: if isActiveUser();
+      allow get, list: if true;
       allow create: if isAdmin() && isValidId(centerId) && isValidOrganization(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == centerId;
       allow update: if isAdmin() && isValidId(centerId) && isValidOrganization(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id;
       allow delete: if isAdmin() && isValidId(centerId);
@@ -1121,8 +1120,7 @@ service cloud.firestore {
 
     // 5. departments
     match /departments/{departmentId} {
-      allow get: if isActiveUser() && isValidId(departmentId);
-      allow list: if isActiveUser();
+      allow get, list: if true;
       allow create: if isAdmin() && isValidId(departmentId) && isValidDepartment(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == departmentId && exists(/databases/$(database)/documents/organizations/$(incoming().centerId));
       allow update: if isAdmin() && isValidId(departmentId) && isValidDepartment(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id;
       allow delete: if isAdmin() && isValidId(departmentId);
