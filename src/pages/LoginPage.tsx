@@ -261,7 +261,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
 
           <div className="flex flex-col items-center text-center my-6">
             <img
-              src="/assets/aistudio/JATA_NEGARA_AI-01_08d9bdeb.png"
+              src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/assets/aistudio/JATA_NEGARA_AI-01_08d9bdeb.png`}
               alt="Jata Negara"
               className="w-20 h-20 object-contain mb-1.5 filter drop-shadow"
             />
@@ -329,7 +329,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
               {/* Crest & Title Header exactly matching screenshot */}
               <div className="flex flex-col items-center text-center space-y-1 pb-1">
                 <img
-                  src="/assets/aistudio/JATA_NEGARA_AI-01_08d9bdeb.png"
+                  src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/assets/aistudio/JATA_NEGARA_AI-01_08d9bdeb.png`}
                   alt="Jata Negara"
                   className="w-16 h-16 object-contain mb-0"
                 />

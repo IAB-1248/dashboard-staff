@@ -52,7 +52,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({ onGoToLogin }) => {
         <section id="pengenalan" className="bg-[#0B1F3B] text-white border-b-4 border-[#C69738]">
           <div className="max-w-4xl mx-auto px-6 lg:px-10 py-16 lg:py-24 flex flex-col items-center text-center">
             <img
-              src="/assets/aistudio/LOGO-KPM_UNIT_WHITE--26-IAB_eec24b5c.png"
+              src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/assets/aistudio/LOGO-KPM_UNIT_WHITE--26-IAB_eec24b5c.png`}
               alt="Logo Kementerian Pendidikan & IAB"
               className="h-20 sm:h-28 object-contain mx-auto mb-8 filter drop-shadow-md"
             />
