@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: iab-modal-insan-kepakaran
+    name: iab-modal-insan-1248
     env: node
     region: singapore
     plan: free
