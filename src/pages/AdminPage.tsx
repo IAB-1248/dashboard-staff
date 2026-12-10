@@ -1558,13 +1558,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       Authorized Redirect URIs (Google Cloud Console &gt; OAuth 2.0 Client):
                     </p>
                     <div className="p-2.5 rounded bg-white border border-amber-200 font-mono-tabular text-[11px] break-all">
-                      {driveStatus?.redirectUri || `${window.location.origin}/api/drive/callback`}
+                      {driveStatus?.redirectUri || `${window.location.origin}/api/drive/callback`} (Domain Semasa / Render)
                     </div>
                     <div className="p-2.5 rounded bg-white border border-amber-200 font-mono-tabular text-[11px] break-all">
-                      {DEV_CALLBACK_URL}
-                    </div>
-                    <div className="p-2.5 rounded bg-white border border-amber-200 font-mono-tabular text-[11px] break-all">
-                      {PRE_CALLBACK_URL}
+                      {DEV_CALLBACK_URL} (AI Studio Dev)
                     </div>
                   </div>
                 </div>
