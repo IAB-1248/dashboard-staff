@@ -360,7 +360,7 @@
     },
     "IabCompetencyRecord": {
       "title": "IabCompetencyRecord",
-      "description": "Rekod Kompetensi IAB pegawai merangkumi Bahagian A (Pensijilan & Prasyarat) dan Bahagian B (Penggubal/Pembangun Modul/CPD).",
+      "description": "Rekod Kompetensi IAB pegawai merangkumi Bahagian A (Pensijilan, Prasyarat & fail bukti sijil Google Drive) dan Bahagian B (Penggubal/Pembangun Modul/CPD).",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64 },

@@ -257,7 +257,6 @@ const AppContent: React.FC = () => {
         existing.fullName !== targetName ||
         (targetEmail.length >= 3 && existing.officialEmail !== targetEmail) ||
         existing.role !== u.role ||
-        existing.isLecturer !== targetIsLecturer ||
         existing.centerId !== targetCenterId ||
         existing.centerName !== expectedCenterName ||
         existing.departmentId !== targetDeptId ||
@@ -333,7 +332,8 @@ const AppContent: React.FC = () => {
       const headOfCenter = org?.headName || (centerChanged ? '' : existing?.headOfCenter || '');
       const headOfDepartment = dept?.headName || (deptChanged ? '' : existing?.headOfDepartment || '');
       const mappedStatus = mapAccountStatusToProfileStatus(u.status);
-      const isLecturer = isLecturerRole(u.role);
+      const isLecturer =
+        typeof existing?.isLecturer === 'boolean' ? existing.isLecturer : isLecturerRole(u.role);
       const fullName = (u.displayName || existing?.fullName || u.email || sid).trim();
       const officialEmail = rawEmail || existing?.officialEmail || '';
 

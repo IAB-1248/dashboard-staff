@@ -930,7 +930,8 @@ export async function adminUpdateUserAccount(
               ? nextEmail
               : existing.officialEmail || `${nextStaffId.toLowerCase()}@iab.edu.my`,
           role: nextRole,
-          isLecturer: isLecturerRole(nextRole),
+          isLecturer:
+            typeof existing.isLecturer === 'boolean' ? existing.isLecturer : isLecturerRole(nextRole),
           centerId: nextCenterId,
           centerName: centerName || (centerChanged ? '' : existing.centerName || ''),
           departmentId: nextDepartmentId,
@@ -1070,7 +1071,6 @@ export async function syncStaffProfilesFromUsers(params: {
         existing.fullName !== targetName ||
         existing.officialEmail !== targetEmail ||
         existing.role !== u.role ||
-        existing.isLecturer !== targetIsLecturer ||
         existing.centerId !== centerId ||
         existing.centerName !== nextCenterName ||
         existing.departmentId !== departmentId ||
@@ -1084,7 +1084,8 @@ export async function syncStaffProfilesFromUsers(params: {
             fullName: targetName,
             officialEmail: targetEmail,
             role: u.role,
-            isLecturer: targetIsLecturer,
+            isLecturer:
+              typeof existing.isLecturer === 'boolean' ? existing.isLecturer : targetIsLecturer,
             centerId,
             centerName: nextCenterName,
             departmentId,
@@ -2158,22 +2159,27 @@ export function sanitizeIabCertifications(certs: IabCertItem[]): IabCertItem[] {
       label: def.label,
       status,
       passYear: status === 'Ada' ? String(raw?.passYear || '').trim().slice(0, 24) : '',
+      driveFileId: status === 'Ada' ? String(raw?.driveFileId || '').trim().slice(0, 200) : '',
+      fileName: status === 'Ada' ? String(raw?.fileName || '').trim().slice(0, 255) : '',
+      mimeType: status === 'Ada' ? String(raw?.mimeType || '').trim().slice(0, 120) : '',
+      certificateId: status === 'Ada' ? String(raw?.certificateId || '').trim().slice(0, 64) : '',
     };
   });
+  const resetCert = (item: IabCertItem | undefined) => {
+    if (!item) return;
+    item.status = 'Tiada';
+    item.passYear = '';
+    item.driveFileId = '';
+    item.fileName = '';
+    item.mimeType = '';
+    item.certificateId = '';
+  };
   const map = new Map(normalized.map((c) => [c.key, c]));
   if (map.get('certifiedCoach')?.status !== 'Ada') {
-    const mc = map.get('certifiedMasterCoach');
-    if (mc) {
-      mc.status = 'Tiada';
-      mc.passYear = '';
-    }
+    resetCert(map.get('certifiedMasterCoach'));
   }
   if (map.get('certifiedTrainer')?.status !== 'Ada') {
-    const mt = map.get('certifiedMasterTrainer');
-    if (mt) {
-      mt.status = 'Tiada';
-      mt.passYear = '';
-    }
+    resetCert(map.get('certifiedMasterTrainer'));
   }
   const prereqsForKonsultan: Array<IabCertItem['key']> = [
     'certifiedCoach',
@@ -2184,11 +2190,7 @@ export function sanitizeIabCertifications(certs: IabCertItem[]): IabCertItem[] {
   ];
   const allFiveAda = prereqsForKonsultan.every((k) => map.get(k)?.status === 'Ada');
   if (!allFiveAda) {
-    const kon = map.get('konsultanIab');
-    if (kon) {
-      kon.status = 'Tiada';
-      kon.passYear = '';
-    }
+    resetCert(map.get('konsultanIab'));
   }
   return normalized;
 }

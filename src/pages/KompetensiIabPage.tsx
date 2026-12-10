@@ -128,6 +128,7 @@ export const KompetensiIabPage: React.FC<KompetensiIabPageProps> = ({
           centerId={activeProfile?.centerId || userAccount.centerId}
           departmentId={activeProfile?.departmentId || userAccount.departmentId}
           staffName={activeProfile?.fullName || userAccount.displayName}
+          staffEmail={activeProfile?.officialEmail || userAccount.email}
           record={record}
           canEdit={canEdit}
           isAdmin={userAccount.isAdmin}

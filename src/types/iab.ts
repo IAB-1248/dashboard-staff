@@ -281,6 +281,10 @@ export interface IabCertItem {
   label: string;
   status: IabCertStatus;
   passYear: string;
+  driveFileId?: string;
+  fileName?: string;
+  mimeType?: string;
+  certificateId?: string;
 }
 
 export type IabModuleContributionRole =

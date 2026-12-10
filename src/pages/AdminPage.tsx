@@ -10,6 +10,7 @@ import {
   Cloud,
   Database,
   Download,
+  ExternalLink,
   Eye,
   FileSpreadsheet,
   HardDrive,
@@ -1479,10 +1480,23 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </p>
                   </div>
                   <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
-                    <p className="text-slate-500">Folder Induk & Penyulitan</p>
-                    <p className="text-xs font-mono-tabular font-semibold text-[#0B1F3B] mt-1 truncate">
-                      {driveStatus?.rootFolderId || '-'}
-                    </p>
+                    <p className="text-slate-500">Folder Induk &amp; Penyulitan</p>
+                    {driveStatus?.driveUrl ? (
+                      <a
+                        href={driveStatus.driveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-mono-tabular font-semibold text-[#0B1F3B] hover:underline mt-1 max-w-full truncate"
+                        title="Buka folder Google Drive dalam tab baharu"
+                      >
+                        <span className="truncate">{driveStatus.rootFolderId || 'Google Drive'}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    ) : (
+                      <p className="text-xs font-mono-tabular font-semibold text-[#0B1F3B] mt-1 truncate">
+                        {driveStatus?.rootFolderId || '-'}
+                      </p>
+                    )}
                     <p
                       className={`text-[11px] font-semibold mt-0.5 ${
                         driveStatus?.encryptionKeyPersistent ? 'text-emerald-700' : 'text-amber-700'
@@ -1525,6 +1539,27 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <CheckCircle2 className="w-4 h-4" />
                     Uji Sambungan & Folder
                   </button>
+                  {(() => {
+                    const resolvedDriveBrowseUrl =
+                      driveStatus?.driveUrl ||
+                      (driveStatus?.rootFolderId &&
+                      driveStatus.rootFolderId !== 'apps_script_root' &&
+                      driveStatus.rootFolderId !== 'folder_gs' &&
+                      driveStatus.rootFolderId !== 'ID_FOLDER_ANDA'
+                        ? `https://drive.google.com/drive/folders/${encodeURIComponent(driveStatus.rootFolderId)}`
+                        : 'https://drive.google.com/drive/my-drive');
+                    return (
+                      <a
+                        href={resolvedDriveBrowseUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0B1F3B] bg-amber-50 border border-amber-300 hover:bg-amber-100 rounded-lg whitespace-nowrap"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        Buka Google Drive
+                      </a>
+                    );
+                  })()}
                   {driveStatus?.status === 'connected' && (
                     <button
                       type="button"
@@ -1658,47 +1693,152 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           )}
 
           {/* 8. PHOTO MANAGEMENT */}
-          {section === 'photos' && (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
-              <div>
-                <h3 className="text-base font-bold text-[#0B1F3B]">
-                  Pengurusan Gambar Profil Pegawai (1:1)
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {photosAdmin.length} gambar berdaftar ·{' '}
-                  {countableProfiles.filter((p) => !p.hasPhoto).length} pegawai belum memuat naik gambar profil.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {countableProfiles.map((p) => (
-                  <div
-                    key={p.staffId}
-                    className="p-3.5 rounded-lg border border-slate-200 flex items-center gap-3"
-                  >
-                    <DriveImage
-                      driveFileId={p.photoDisplayUrl}
-                      fullName={p.fullName}
-                      className="w-12 h-12 rounded-lg"
-                    />
-                    <div className="min-w-0 flex-1 text-xs">
-                      <p className="font-bold text-[#0B1F3B] truncate">{p.fullName}</p>
-                      <p className="text-slate-500 font-mono-tabular">{p.staffId}</p>
-                      <p className={p.hasPhoto ? 'text-emerald-700 font-semibold mt-0.5' : 'text-amber-700 font-semibold mt-0.5'}>
-                        {p.hasPhoto ? 'Gambar 1:1 Tersedia' : 'Tiada Gambar'}
-                      </p>
+          {section === 'photos' && (() => {
+            const roleGroups: Array<{ role: UserRole; label: string }> = [
+              { role: 'L0', label: 'L0 - Admin' },
+              { role: 'L1', label: 'L1 - Ketua Pusat' },
+              { role: 'L2', label: 'L2 - Ketua Jabatan' },
+              { role: 'L3', label: 'L3 - Pensyarah' },
+              { role: 'L4', label: 'L4 - Bukan Pensyarah (Pegawai)' },
+              { role: 'L5', label: 'L5 - Bukan Pensyarah (Bukan Pegawai)' },
+            ];
+
+            const resolvePhotoOwner = (photo: ProfilePhoto) => {
+              const p = profiles.find(
+                (item) => item.staffId === photo.staffId || (photo.uid && item.uid === photo.uid)
+              );
+              const u = users.find(
+                (item) => item.staffId === photo.staffId || (photo.uid && item.uid === photo.uid)
+              );
+              return {
+                profile: p,
+                user: u,
+                fullName: p?.fullName || u?.displayName || photo.staffId,
+                role: p?.role || u?.role,
+              };
+            };
+
+            const photosByRole = new Map<string, Array<{ photo: ProfilePhoto; fullName: string; role?: UserRole }>>();
+            for (const g of roleGroups) {
+              photosByRole.set(g.role, []);
+            }
+            photosByRole.set('OTHER', []);
+
+            for (const photo of photosAdmin) {
+              const owner = resolvePhotoOwner(photo);
+              const bucket = owner.role && photosByRole.has(owner.role) ? owner.role : 'OTHER';
+              photosByRole.get(bucket)!.push({
+                photo,
+                fullName: owner.fullName,
+                role: owner.role,
+              });
+            }
+
+            const otherPhotos = photosByRole.get('OTHER') || [];
+
+            return (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-6">
+                <div>
+                  <h3 className="text-base font-bold text-[#0B1F3B]">
+                    Pengurusan Gambar Profil Pegawai (1:1)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {photosAdmin.length} gambar berdaftar ·{' '}
+                    {countableProfiles.filter((p) => !p.hasPhoto).length} pegawai belum memuat naik gambar profil.
+                  </p>
+                </div>
+
+                <div className="space-y-6">
+                  {roleGroups.map((group) => {
+                    const items = photosByRole.get(group.role) || [];
+                    return (
+                      <div key={group.role} className="space-y-3">
+                        <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                          <h4 className="text-sm font-bold text-[#0B1F3B]">{group.label}</h4>
+                          <span className="text-xs font-semibold text-slate-500 font-mono-tabular">
+                            {items.length} gambar
+                          </span>
+                        </div>
+                        {items.length === 0 ? (
+                          <p className="text-xs text-slate-400 italic py-1">
+                            Tiada gambar profil berdaftar dalam kategori ini.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {items.map(({ photo, fullName }) => (
+                              <div
+                                key={photo.id}
+                                className="p-3.5 rounded-lg border border-slate-200 flex items-center gap-3"
+                              >
+                                <DriveImage
+                                  driveFileId={photo.displayDriveFileId}
+                                  fullName={fullName}
+                                  className="w-12 h-12 rounded-lg"
+                                />
+                                <div className="min-w-0 flex-1 text-xs">
+                                  <p className="font-bold text-[#0B1F3B] truncate">{fullName}</p>
+                                  <p className="text-slate-500 font-mono-tabular">{photo.staffId}</p>
+                                  <p className="text-emerald-700 font-semibold mt-0.5">
+                                    Gambar 1:1 Tersedia
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => onInspectProfile(photo.staffId)}
+                                  className="px-2.5 py-1 text-xs font-semibold text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
+                                >
+                                  Lihat
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {otherPhotos.length > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                        <h4 className="text-sm font-bold text-[#0B1F3B]">Kategori Lain</h4>
+                        <span className="text-xs font-semibold text-slate-500 font-mono-tabular">
+                          {otherPhotos.length} gambar
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {otherPhotos.map(({ photo, fullName }) => (
+                          <div
+                            key={photo.id}
+                            className="p-3.5 rounded-lg border border-slate-200 flex items-center gap-3"
+                          >
+                            <DriveImage
+                              driveFileId={photo.displayDriveFileId}
+                              fullName={fullName}
+                              className="w-12 h-12 rounded-lg"
+                            />
+                            <div className="min-w-0 flex-1 text-xs">
+                              <p className="font-bold text-[#0B1F3B] truncate">{fullName}</p>
+                              <p className="text-slate-500 font-mono-tabular">{photo.staffId}</p>
+                              <p className="text-emerald-700 font-semibold mt-0.5">
+                                Gambar 1:1 Tersedia
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onInspectProfile(photo.staffId)}
+                              className="px-2.5 py-1 text-xs font-semibold text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
+                            >
+                              Lihat
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onInspectProfile(p.staffId)}
-                      className="px-2.5 py-1 text-xs font-semibold text-[#0B1F3B] bg-slate-100 rounded"
-                    >
-                      Lihat
-                    </button>
-                  </div>
-                ))}
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* 9. SYSTEM SETTINGS */}
           {section === 'settings' && (

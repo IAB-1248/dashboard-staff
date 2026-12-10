@@ -575,11 +575,18 @@ service cloud.firestore {
       && data.certifications is list && data.certifications.size() <= 20
       && (data.certifications.size() == 0 || (
         data.certifications[0] is map
-        && data.certifications[0].keys().hasOnly(['key', 'label', 'status', 'passYear'])
+        && data.certifications[0].keys().hasOnly([
+          'key', 'label', 'status', 'passYear',
+          'driveFileId', 'fileName', 'mimeType', 'certificateId'
+        ])
         && data.certifications[0].key is string && data.certifications[0].key.size() <= 60
         && data.certifications[0].label is string && data.certifications[0].label.size() <= 120
         && data.certifications[0].status in ['Ada', 'Tiada']
         && data.certifications[0].passYear is string && data.certifications[0].passYear.size() <= 24
+        && (!('driveFileId' in data.certifications[0]) || (data.certifications[0].driveFileId is string && data.certifications[0].driveFileId.size() <= 200))
+        && (!('fileName' in data.certifications[0]) || (data.certifications[0].fileName is string && data.certifications[0].fileName.size() <= 255))
+        && (!('mimeType' in data.certifications[0]) || (data.certifications[0].mimeType is string && data.certifications[0].mimeType.size() <= 120))
+        && (!('certificateId' in data.certifications[0]) || (data.certifications[0].certificateId is string && data.certifications[0].certificateId.size() <= 64))
       ))
       && data.modules is list && data.modules.size() <= 100
       && (data.modules.size() == 0 || (

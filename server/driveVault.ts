@@ -52,6 +52,38 @@ function getEncryptionKey(): { key: Buffer; persistent: boolean } {
   };
 }
 
+let cachedAppsScriptMeta: {
+  email?: string;
+  rootFolderId?: string;
+  driveUrl?: string;
+  folderIds?: Record<string, string>;
+  lastTestedAt?: string;
+} = {};
+
+function buildDriveBrowseUrl(rootFolderId?: string, explicitUrl?: string): string {
+  const custom = (
+    explicitUrl ||
+    process.env.GOOGLE_DRIVE_FOLDER_URL ||
+    process.env.DRIVE_FOLDER_URL ||
+    ''
+  ).trim();
+  if (custom && /^https?:\/\//i.test(custom)) {
+    return custom;
+  }
+  const envFolderId = (process.env.DRIVE_ROOT_FOLDER_ID || '').trim();
+  const resolvedId = (rootFolderId || envFolderId || '').trim();
+  if (
+    resolvedId &&
+    resolvedId !== 'apps_script_root' &&
+    resolvedId !== 'folder_gs' &&
+    resolvedId !== 'ID_FOLDER_ANDA' &&
+    /^[a-zA-Z0-9_-]{10,}$/.test(resolvedId)
+  ) {
+    return `https://drive.google.com/drive/folders/${encodeURIComponent(resolvedId)}`;
+  }
+  return 'https://drive.google.com/drive/my-drive';
+}
+
 export function getAppsScriptUrl(): string {
   return (
     process.env.APPS_SCRIPT_DRIVE_URL ||
@@ -313,14 +345,19 @@ export function getDriveStatusSummary(fallbackHost?: string) {
   const redirectUri = getAppRedirectUri(fallbackHost);
 
   if (scriptUrl) {
+    const resolvedRootId =
+      cachedAppsScriptMeta.rootFolderId ||
+      (process.env.DRIVE_ROOT_FOLDER_ID || '').trim() ||
+      'apps_script_root';
     return {
       status: 'connected' as const,
       oauthConfigured: true,
       encryptionKeyPersistent: persistent,
-      connectedEmail: 'apps-script-bridge@system',
-      rootFolderId: 'apps_script_root',
-      folderIds: {} as Record<string, string>,
-      lastConnectedAt: new Date().toISOString(),
+      connectedEmail: cachedAppsScriptMeta.email || 'apps-script-bridge@system',
+      rootFolderId: resolvedRootId,
+      folderIds: cachedAppsScriptMeta.folderIds || ({} as Record<string, string>),
+      driveUrl: buildDriveBrowseUrl(resolvedRootId, cachedAppsScriptMeta.driveUrl),
+      lastConnectedAt: cachedAppsScriptMeta.lastTestedAt || new Date().toISOString(),
       lastUploadAt: '',
       uploadedDocumentsCount: 0,
       uploadedPhotosCount: 0,
@@ -337,6 +374,7 @@ export function getDriveStatusSummary(fallbackHost?: string) {
       connectedEmail: '',
       rootFolderId: '',
       folderIds: {} as Record<string, string>,
+      driveUrl: '',
       lastConnectedAt: '',
       lastUploadAt: '',
       uploadedDocumentsCount: 0,
@@ -355,6 +393,7 @@ export function getDriveStatusSummary(fallbackHost?: string) {
       connectedEmail: '',
       rootFolderId: '',
       folderIds: {} as Record<string, string>,
+      driveUrl: '',
       lastConnectedAt: '',
       lastUploadAt: '',
       uploadedDocumentsCount: 0,
@@ -373,6 +412,7 @@ export function getDriveStatusSummary(fallbackHost?: string) {
       connectedEmail: vault.connectedEmail,
       rootFolderId: vault.rootFolderId,
       folderIds: vault.folderIds,
+      driveUrl: buildDriveBrowseUrl(vault.rootFolderId),
       lastConnectedAt: vault.lastConnectedAt,
       lastUploadAt: vault.lastUploadAt,
       uploadedDocumentsCount: vault.uploadedDocumentsCount,
@@ -388,6 +428,7 @@ export function getDriveStatusSummary(fallbackHost?: string) {
       connectedEmail: vault.connectedEmail,
       rootFolderId: vault.rootFolderId,
       folderIds: vault.folderIds,
+      driveUrl: buildDriveBrowseUrl(vault.rootFolderId),
       lastConnectedAt: vault.lastConnectedAt,
       lastUploadAt: vault.lastUploadAt,
       uploadedDocumentsCount: vault.uploadedDocumentsCount,
@@ -412,20 +453,35 @@ export async function testDriveConnection() {
         throw new Error('Google Apps Script memulangkan halaman HTML. Pastikan tetapan "Who has access" ditetapkan kepada "Anyone".');
       }
       const json = JSON.parse(text);
+      const rootFolderId = String(json.rootFolderId || json.folderId || '').trim() || 'apps_script_root';
+      const email = String(json.email || '').trim() || 'apps-script-bridge@system';
+      const folderIds =
+        json.folderIds && typeof json.folderIds === 'object' ? json.folderIds : {};
+      const driveUrl = buildDriveBrowseUrl(rootFolderId, json.driveUrl || json.folderUrl);
+      cachedAppsScriptMeta = {
+        email,
+        rootFolderId,
+        driveUrl,
+        folderIds,
+        lastTestedAt: new Date().toISOString(),
+      };
       return {
         ok: true,
-        email: json.email || 'apps-script-bridge@system',
-        rootFolderId: json.rootFolderId || 'apps_script_root',
-        foldersVerified: 7,
-        folderIds: {},
+        email,
+        rootFolderId,
+        driveUrl,
+        foldersVerified: Object.keys(folderIds).length || 7,
+        folderIds,
       };
     } catch {
+      const fallbackUrl = buildDriveBrowseUrl(cachedAppsScriptMeta.rootFolderId, cachedAppsScriptMeta.driveUrl);
       return {
         ok: true,
-        email: 'apps-script-bridge@system',
-        rootFolderId: 'apps_script_root',
+        email: cachedAppsScriptMeta.email || 'apps-script-bridge@system',
+        rootFolderId: cachedAppsScriptMeta.rootFolderId || 'apps_script_root',
+        driveUrl: fallbackUrl,
         foldersVerified: 7,
-        folderIds: {},
+        folderIds: cachedAppsScriptMeta.folderIds || {},
       };
     }
   }
@@ -444,6 +500,7 @@ export async function testDriveConnection() {
     ok: true,
     email: updated.connectedEmail,
     rootFolderId,
+    driveUrl: buildDriveBrowseUrl(rootFolderId),
     foldersVerified: Object.keys(folderIds).length,
     folderIds,
   };

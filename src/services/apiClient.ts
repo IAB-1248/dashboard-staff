@@ -7,6 +7,7 @@ export interface DriveStatusResponse {
   connectedEmail: string;
   rootFolderId: string;
   folderIds: Record<string, string>;
+  driveUrl?: string;
   lastConnectedAt: string;
   lastUploadAt: string;
   uploadedDocumentsCount: number;
@@ -183,6 +184,7 @@ export async function testDriveConnectionApi(): Promise<{
   ok: boolean;
   email: string;
   rootFolderId: string;
+  driveUrl?: string;
   foldersVerified: number;
   folderIds: Record<string, string>;
 }> {
