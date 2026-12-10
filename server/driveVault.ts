@@ -609,7 +609,31 @@ export async function replaceDriveFileContent(params: {
 }
 
 export async function streamDriveFile(fileId: string) {
-  const { drive } = await getAuthenticatedDriveClient();
+  const scriptUrl = getAppsScriptUrl();
+  if (scriptUrl) {
+    const res = await fetch(scriptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'download', fileId }),
+    });
+    const text = await res.text();
+    if (text.trim().toLowerCase().startsWith('<!doctype') || text.trim().toLowerCase().startsWith('<html')) {
+      throw new Error('Google Apps Script memulangkan halaman HTML.');
+    }
+    const json = JSON.parse(text);
+    if (!res.ok || !json.ok || !json.fileBase64) {
+      throw new Error(json.error || 'Gagal memuat turun fail melalui Google Apps Script.');
+    }
+    const buffer = Buffer.from(json.fileBase64, 'base64');
+    return {
+      name: json.fileName || 'dokumen',
+      mimeType: json.mimeType || 'application/octet-stream',
+      size: buffer.length,
+      stream: Readable.from(buffer),
+    };
+  }
+
+  const { drive, vault } = await getAuthenticatedDriveClient();
   const meta = await drive.files.get({
     fileId,
     fields: 'id, name, mimeType, size, trashed',
@@ -643,6 +667,24 @@ export async function getDriveFileMetadata(fileId: string) {
 }
 
 export async function deleteDriveFile(fileId: string) {
+  const scriptUrl = getAppsScriptUrl();
+  if (scriptUrl) {
+    const res = await fetch(scriptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', fileId }),
+    });
+    const text = await res.text();
+    if (text.trim().toLowerCase().startsWith('<!doctype') || text.trim().toLowerCase().startsWith('<html')) {
+      throw new Error('Google Apps Script memulangkan halaman HTML.');
+    }
+    const json = JSON.parse(text);
+    if (!res.ok || !json.ok) {
+      throw new Error(json.error || 'Gagal memadam fail melalui Google Apps Script.');
+    }
+    return { deleted: true, fileId };
+  }
+
   const { drive } = await getAuthenticatedDriveClient();
   await drive.files.delete({ fileId });
   return { deleted: true, fileId };
