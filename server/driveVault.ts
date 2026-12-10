@@ -407,7 +407,11 @@ export async function testDriveConnection() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'test' }),
       });
-      const json = await res.json();
+      const text = await res.text();
+      if (text.trim().toLowerCase().startsWith('<!doctype') || text.trim().toLowerCase().startsWith('<html')) {
+        throw new Error('Google Apps Script memulangkan halaman HTML. Pastikan tetapan "Who has access" ditetapkan kepada "Anyone".');
+      }
+      const json = JSON.parse(text);
       return {
         ok: true,
         email: json.email || 'apps-script-bridge@system',
@@ -512,7 +516,11 @@ export async function uploadFileToDrive(params: {
         category: params.category,
       }),
     });
-    const json = await res.json();
+    const text = await res.text();
+    if (text.trim().toLowerCase().startsWith('<!doctype') || text.trim().toLowerCase().startsWith('<html')) {
+      throw new Error('Google Apps Script memulangkan halaman HTML (Google Login). Sila pastikan tetapan deploy Google Apps Script (Who has access) ditetapkan kepada "Anyone" (Sesiapa sahaja).');
+    }
+    const json = JSON.parse(text);
     if (!res.ok || !json.ok) {
       throw new Error(json.error || 'Muat naik melalui Google Apps Script gagal.');
     }

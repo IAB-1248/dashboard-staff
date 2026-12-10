@@ -27,25 +27,35 @@ function apiUrl(path: string): string {
 
 async function safeFetch(
   url: string,
-  options: RequestInit,
+  options: RequestInit = {},
   retries = 3,
-  delay = 3000
+  delay = 3000,
+  timeoutMs = 90000
 ): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, options);
+    const res = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    return res;
   } catch (err: any) {
+    clearTimeout(timeoutId);
     if (
       retries > 0 &&
-      (err?.message === 'Failed to fetch' ||
+      (err?.name === 'AbortError' ||
+        err?.message === 'Failed to fetch' ||
         err?.name === 'TypeError' ||
         err?.message?.includes('NetworkError') ||
         err?.message?.includes('network'))
     ) {
       await new Promise((res) => setTimeout(res, delay));
-      return safeFetch(url, options, retries - 1, delay * 1.5);
+      return safeFetch(url, options, retries - 1, delay * 1.5, timeoutMs);
     }
     throw new Error(
-      'Gagal menghubungi pelayan API. Pelayan Render mungkin sedang aktif dari mod tidur (Cold Start) atau terdapat gangguan rangkaian. Sila cuba sebentar lagi.'
+      'Gagal menghubungi pelayan API. Pelayan Render mungkin sedang bangun dari mod tidur atau muat naik mengambil masa yang lama. Sila cuba sebentar lagi.'
     );
   }
 }
