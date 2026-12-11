@@ -32,6 +32,7 @@ import {
 } from '../services/apiClient';
 import {
   createSubkepakaranProposal,
+  deleteCertificateMetadata,
   makeRecordId,
   saveCertificateMetadata,
   saveDigitalExpertise,
@@ -421,11 +422,13 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
 
     setSaving(true);
     const uploadedDriveIds: string[] = [];
+    const createdCertIds: string[] = [];
     try {
       const centerId = activeProfile?.centerId || userAccount.centerId || '';
       const departmentId = activeProfile?.departmentId || userAccount.departmentId || '';
-      const targetUid =
-        activeProfile?.uid || (isOwnRecord ? userAccount.uid : '') || userAccount.uid;
+      const targetUid = isOwnRecord
+        ? userAccount.uid
+        : activeProfile?.uid || userAccount.uid;
       const resolvedStaffName =
         activeProfile?.fullName?.trim() || userAccount.displayName || selectedStaffId;
       const resolvedStaffEmail =
@@ -451,6 +454,9 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
           uploadedDriveIds.push(uploadRes.fileId);
 
           const newCertId = makeRecordId('CERT');
+          const safeCertFileName = String(uploadRes.fileName || item.pendingFile.name || 'dokumen')
+            .trim()
+            .slice(0, 255);
           const certRecord: Omit<Certificate, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'> =
             {
               id: newCertId,
@@ -461,15 +467,18 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
               title: `${item.evidenceTypeLabel}: ${resolvedSubExpertise}`.slice(0, 200),
               category: 'Sijil Kompetensi',
               certificateDate: new Date().toISOString().slice(0, 10),
-              driveFileId: uploadRes.fileId,
-              driveFolderId: uploadRes.folderId,
-              fileName: uploadRes.fileName,
-              mimeType: uploadRes.mimeType,
-              fileSize: uploadRes.size,
+              driveFileId: String(uploadRes.fileId || '').trim().slice(0, 200),
+              driveFolderId: String(uploadRes.folderId || '').trim().slice(0, 200),
+              fileName: safeCertFileName,
+              mimeType: String(uploadRes.mimeType || item.pendingFile.type || 'application/octet-stream')
+                .trim()
+                .slice(0, 120),
+              fileSize: Math.max(0, Math.min(52428800, Math.round(Number(uploadRes.size) || item.pendingFile.size || 0))),
               uploadedBy: userAccount.uid,
               status: 'active',
             };
           await saveCertificateMetadata(certRecord, true);
+          createdCertIds.push(newCertId);
           onCertificateCreated(certRecord as Certificate);
 
           finalizedEvidences.push({
@@ -568,6 +577,11 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
       setEditingIndex(null);
       resetModalFields();
     } catch (err: any) {
+      for (const cid of createdCertIds) {
+        await deleteCertificateMetadata(cid, selectedStaffId, 'Rollback bukti kepakaran digital').catch(
+          () => {}
+        );
+      }
       for (const fid of uploadedDriveIds) {
         await deleteDriveFileApi(fid, true).catch(() => {});
       }

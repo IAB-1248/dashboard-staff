@@ -2230,6 +2230,8 @@ export async function saveDigitalExpertise(params: {
   const safeDepartmentId = String(params.departmentId || '').slice(0, 64);
 
   let op: OperationType = OperationType.WRITE;
+  let existingDataForDiag: Record<string, unknown> | null = null;
+  let writePayloadForDiag: Record<string, unknown> = {};
   try {
     const ref = doc(db, 'digital_expertise', staffId);
     const existing = await getDocFromServer(ref).catch(() => getDoc(ref));
@@ -2245,24 +2247,27 @@ export async function saveDigitalExpertise(params: {
     if (existing.exists()) {
       op = OperationType.UPDATE;
       const existingData = existing.data() as Record<string, unknown>;
+      existingDataForDiag = existingData;
+      const existingUid = typeof existingData.uid === 'string' ? existingData.uid : '';
       const isOwnerSaving = Boolean(params.uid) && params.uid === actorUid;
       const isClaimingUid =
         Boolean(params.uid) &&
-        (existingData.uid === '' || (isOwnerSaving && existingData.uid !== actorUid));
-      await updateDoc(
-        ref,
-        isClaimingUid ? { uid: String(params.uid).slice(0, 128), ...mutableFields } : mutableFields
-      );
+        (existingUid === '' || (isOwnerSaving && existingUid !== actorUid));
+      writePayloadForDiag = isClaimingUid
+        ? { uid: String(params.uid).slice(0, 128), ...mutableFields }
+        : mutableFields;
+      await updateDoc(ref, writePayloadForDiag);
     } else {
       op = OperationType.CREATE;
-      await setDoc(ref, {
+      writePayloadForDiag = {
         id: staffId,
         staffId,
         uid: String(params.uid || actorUid).slice(0, 128),
         ...mutableFields,
         createdAt: serverTimestamp(),
         createdBy: actorUid,
-      });
+      };
+      await setDoc(ref, writePayloadForDiag);
     }
 
     await logAudit({
@@ -2276,6 +2281,82 @@ export async function saveDigitalExpertise(params: {
 
     return safeEntries;
   } catch (err) {
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    if (baseMsg.toLowerCase().includes('permission')) {
+      try {
+        const ref = doc(db, 'digital_expertise', staffId);
+        const [uSnap, dSnap] = await Promise.all([
+          getDoc(doc(db, 'users', actorUid)).catch(() => null),
+          existingDataForDiag ? Promise.resolve(null) : getDoc(ref).catch(() => null),
+        ]);
+        const uData = uSnap && uSnap.exists() ? (uSnap.data() as Record<string, unknown>) : null;
+        const sData =
+          existingDataForDiag || (dSnap && dSnap.exists() ? (dSnap.data() as Record<string, unknown>) : null);
+
+        let minUpdateProbe: string | null = null;
+        const failingFields: Record<string, string> = {};
+        if (op === OperationType.UPDATE) {
+          try {
+            await updateDoc(ref, { updatedAt: serverTimestamp(), updatedBy: actorUid });
+            minUpdateProbe = 'ok';
+          } catch (e: unknown) {
+            minUpdateProbe = e instanceof Error ? e.message : String(e);
+          }
+          if (minUpdateProbe === 'ok') {
+            for (const [k, v] of Object.entries(writePayloadForDiag)) {
+              if (k === 'updatedAt' || k === 'updatedBy') continue;
+              try {
+                await updateDoc(ref, {
+                  [k]: v,
+                  updatedAt: serverTimestamp(),
+                  updatedBy: actorUid,
+                });
+              } catch (e: unknown) {
+                failingFields[k] = e instanceof Error ? e.message : String(e);
+              }
+            }
+          }
+        }
+
+        const expectedKeys = [
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+        ];
+        const sKeys = sData ? Object.keys(sData) : [];
+        const diag = JSON.stringify({
+          op,
+          emailVerified: Boolean(auth.currentUser?.emailVerified),
+          paramsUidMatchesActor: params.uid === actorUid,
+          entriesCount: safeEntries.length,
+          firstEntryEvCount: safeEntries[0]?.evidences?.length ?? 0,
+          userGate: uData
+            ? {
+                status: uData.status,
+                role: uData.role,
+                isAdmin: uData.isAdmin,
+                staffIdMatches: uData.staffId === staffId,
+              }
+            : { fetched: false },
+          existingGate: sData
+            ? {
+                uidMatchesActor: sData.uid === actorUid,
+                uidIsEmpty: sData.uid === '',
+                idMatchesStaffId: sData.id === staffId,
+                staffIdMatches: sData.staffId === staffId,
+                hasCreatedAt: 'createdAt' in sData,
+                createdByLen: typeof sData.createdBy === 'string' ? sData.createdBy.length : null,
+                missingKeys: expectedKeys.filter((k) => !sKeys.includes(k)),
+                extraKeys: sKeys.filter((k) => !expectedKeys.includes(k)),
+              }
+            : null,
+          minUpdateProbe,
+          failingFields,
+        });
+        handleFirestoreError(new Error(`${baseMsg} [diag:${diag}]`), op, path);
+      } catch (diagThrow) {
+        if (diagThrow !== err) throw diagThrow;
+      }
+    }
     handleFirestoreError(err, op, path);
   }
 }
