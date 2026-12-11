@@ -39,6 +39,8 @@ import type {
   CompetencyItem,
   CompetencyRecord,
   Department,
+  DigitalExpertiseEntry,
+  DigitalExpertiseRecord,
   IabCertKey,
   IabCompetencyRecord,
   QualificationLevel,
@@ -49,6 +51,7 @@ import type {
 interface DepartmentDashboardPageProps {
   profiles: StaffProfile[];
   competencyRecords?: CompetencyRecord[];
+  digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
@@ -162,6 +165,7 @@ function isProfileAndIabComplete(
 export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = ({
   profiles,
   competencyRecords = [],
+  digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
   sysSettings,
   departments,
@@ -246,6 +250,14 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     }
     return m;
   }, [competencyRecords]);
+
+  const digitalExpMap = useMemo(() => {
+    const m = new Map<string, DigitalExpertiseEntry[]>();
+    for (const rec of digitalExpertiseRecords) {
+      m.set(rec.staffId, rec.entries || []);
+    }
+    return m;
+  }, [digitalExpertiseRecords]);
 
   const iabMap = useMemo(() => {
     const m = new Map<string, IabCompetencyRecord>();
@@ -428,6 +440,19 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     ];
   }, [deptProfiles, genderMap, iabMap]);
 
+  const getStaffPrimaryExpertiseText = (p: StaffProfile): string => {
+    const entries = digitalExpMap.get(p.staffId) || [];
+    if (entries.length > 0) {
+      return (
+        entries
+          .slice(0, 2)
+          .map((e) => `${e.categoryCode} · ${e.subExpertise}`)
+          .join(', ') + (entries.length > 2 ? ` +${entries.length - 2}` : '')
+      );
+    }
+    return p.primaryExpertise?.trim() || 'Belum Diisi';
+  };
+
   // Directory filtering
   const filteredProfiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -435,8 +460,22 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       if (filterGrade !== 'ALL' && (p.grade || 'Belum Diisi') !== filterGrade) return false;
       if (filterQual !== 'ALL' && (p.highestQualification || 'Belum Diisi') !== filterQual)
         return false;
-      if (filterExpertise !== 'ALL' && (p.primaryExpertise || 'Belum Diisi') !== filterExpertise)
-        return false;
+
+      const digitalEntries = digitalExpMap.get(p.staffId) || [];
+      if (filterExpertise !== 'ALL') {
+        if (filterExpertise === 'Belum Diisi') {
+          if (digitalEntries.length > 0 || Boolean(p.primaryExpertise?.trim())) return false;
+        } else {
+          const matchesDigital = digitalEntries.some(
+            (de) =>
+              `${de.categoryCode} – ${de.categoryName}` === filterExpertise ||
+              de.categoryName === filterExpertise ||
+              de.subExpertise === filterExpertise
+          );
+          const matchesProfile = (p.primaryExpertise?.trim() || '') === filterExpertise;
+          if (!matchesDigital && !matchesProfile) return false;
+        }
+      }
 
       if (filterIabComp !== 'ALL') {
         const rec = iabMap.get(p.staffId);
@@ -453,6 +492,13 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       if (!q) return true;
       const items = compMap.get(p.staffId) || [];
       const compText = items.map((i) => `${i.categoryName} ${i.level}`).join(' ').toLowerCase();
+      const digitalExpText = digitalEntries
+        .map(
+          (de) =>
+            `${de.categoryCode} ${de.categoryName} ${de.domainCode} ${de.domainName} ${de.subExpertise} ${de.details}`
+        )
+        .join(' ')
+        .toLowerCase();
       const iabCodes = getIabCertCodesForStaff(iabMap.get(p.staffId)).join(' ').toLowerCase();
       return (
         p.fullName.toLowerCase().includes(q) ||
@@ -460,6 +506,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         (p.position || '').toLowerCase().includes(q) ||
         (p.primaryExpertise || '').toLowerCase().includes(q) ||
         (p.highestQualification || '').toLowerCase().includes(q) ||
+        digitalExpText.includes(q) ||
         compText.includes(q) ||
         iabCodes.includes(q)
       );
@@ -467,6 +514,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
   }, [
     deptProfiles,
     compMap,
+    digitalExpMap,
     iabMap,
     searchQuery,
     filterGrade,
@@ -499,8 +547,8 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         case 'primaryExpertise': {
           const ra = QUALIFICATION_LEVEL_RANK[a.highestQualification as QualificationLevel] || 0;
           const rb = QUALIFICATION_LEVEL_RANK[b.highestQualification as QualificationLevel] || 0;
-          const ea = a.primaryExpertise || '';
-          const eb = b.primaryExpertise || '';
+          const ea = getStaffPrimaryExpertiseText(a);
+          const eb = getStaffPrimaryExpertiseText(b);
           cmp = ea.localeCompare(eb, 'ms');
           if (cmp === 0) cmp = ra - rb;
           break;
@@ -533,7 +581,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       if (cmp !== 0) return cmp * dir;
       return a.fullName.localeCompare(b.fullName, 'ms');
     });
-  }, [filteredProfiles, sortKey, sortDir, genderMap, compMap, iabMap]);
+  }, [filteredProfiles, sortKey, sortDir, genderMap, compMap, digitalExpMap, iabMap]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -644,21 +692,45 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
   const expertiseGroups = useMemo(() => {
     const m = new Map<string, StaffProfile[]>();
     for (const p of deptProfiles) {
-      const field = p.primaryExpertise?.trim() || 'Belum Diisi';
-      const list = m.get(field) || [];
-      list.push(p);
-      m.set(field, list);
+      const digitalEntries = digitalExpMap.get(p.staffId) || [];
+      if (digitalEntries.length > 0) {
+        const seenCats = new Set<string>();
+        for (const de of digitalEntries) {
+          const field = `${de.categoryCode} – ${de.categoryName}`;
+          if (seenCats.has(field)) continue;
+          seenCats.add(field);
+          const list = m.get(field) || [];
+          list.push(p);
+          m.set(field, list);
+        }
+      } else {
+        const field = p.primaryExpertise?.trim() || 'Belum Diisi';
+        const list = m.get(field) || [];
+        list.push(p);
+        m.set(field, list);
+      }
     }
-    return Array.from(m.entries());
-  }, [deptProfiles]);
+    return Array.from(m.entries()).sort((a, b) => b[1].length - a[1].length);
+  }, [deptProfiles, digitalExpMap]);
 
   const uniqueGrades = Array.from(new Set(deptProfiles.map((p) => p.grade?.trim() || 'Belum Diisi')));
   const uniqueQuals = Array.from(
     new Set(deptProfiles.map((p) => p.highestQualification?.trim() || 'Belum Diisi'))
   );
-  const uniqueExps = Array.from(
-    new Set(deptProfiles.map((p) => p.primaryExpertise?.trim() || 'Belum Diisi'))
-  );
+  const uniqueExps = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of deptProfiles) {
+      const digitalEntries = digitalExpMap.get(p.staffId) || [];
+      if (digitalEntries.length > 0) {
+        for (const de of digitalEntries) {
+          set.add(`${de.categoryCode} – ${de.categoryName}`);
+        }
+      } else {
+        set.add(p.primaryExpertise?.trim() || 'Belum Diisi');
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ms'));
+  }, [deptProfiles, digitalExpMap]);
 
   const toggleSection = (key: SectionKey) => {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -776,7 +848,8 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
               exportStaffProfilesToExcel(
                 deptProfiles,
                 `IAB_Jabatan_${activeDept?.code || (isL1Center ? 'PUSAT' : 'SEMUA')}`,
-                compMap
+                compMap,
+                digitalExpMap
               )
             }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap"
@@ -1211,7 +1284,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                             <span className="font-mono-tabular">{p.grade || '-'}</span>
                           </td>
                           <td className="py-2.5 px-3 text-slate-700">
-                            {p.primaryExpertise || 'Belum Diisi'}
+                            {getStaffPrimaryExpertiseText(p)}
                           </td>
                           <td className="py-2.5 px-3 text-slate-700">{compSummary}</td>
                           <td className="py-2.5 px-3 text-slate-700 font-mono-tabular">
@@ -1423,7 +1496,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                               <span className="font-mono-tabular">{p.grade || '-'}</span>
                             </td>
                             <td className="py-2.5 px-3 text-slate-600">
-                              {p.primaryExpertise || 'Belum Diisi'}
+                              {getStaffPrimaryExpertiseText(p)}
                             </td>
                             <td className="py-2.5 px-3 text-slate-700">{detailText}</td>
                             <td className="py-2.5 px-3 text-right">

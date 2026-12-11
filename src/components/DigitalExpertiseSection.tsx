@@ -582,19 +582,19 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
   return (
     <>
       {/* SECTION 1: KEPAKARAN UTAMA DIGITAL DAN AI */}
-      <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+      <div className="border border-black/20 rounded-xl overflow-hidden bg-white">
+        <div className="px-4 py-3 bg-neutral-800 border-b border-neutral-900 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-[#0B1F3B] tracking-wide uppercase">
+            <h2 className="text-sm font-bold text-white tracking-wide uppercase">
               KEPAKARAN UTAMA DIGITAL DAN AI
             </h2>
-            <span className="text-xs font-mono-tabular text-slate-500">({entries.length})</span>
+            <span className="text-xs font-mono-tabular text-neutral-300">({entries.length})</span>
           </div>
           {canEdit && (
             <button
               type="button"
               onClick={openAddModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 bg-white hover:bg-neutral-100 rounded-lg shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" /> Tambah Kepakaran Utama
             </button>
@@ -602,14 +602,14 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
         </div>
 
         {entries.length === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-500 bg-white">
+          <div className="p-6 text-center text-xs text-neutral-800 bg-black/10">
             Tiada rekod Kepakaran Utama Digital dan AI didaftarkan lagi.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto bg-black/10">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <tr className="bg-neutral-700 border-b border-neutral-800 text-[11px] font-semibold uppercase tracking-wider text-white">
                   <th className="py-2.5 px-4 w-12">Bil.</th>
                   <th className="py-2.5 px-4 w-56">Kategori Kepakaran</th>
                   <th className="py-2.5 px-4 w-56">Domain Kepakaran</th>
@@ -619,32 +619,32 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                   {canEdit && <th className="py-2.5 px-4 text-right w-40">Tindakan</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+              <tbody className="divide-y divide-black/15 text-xs sm:text-sm">
                 {entries.map((entry, idx) => {
                   const linkedProposal = entry.customProposalId
                     ? proposalById.get(entry.customProposalId)
                     : undefined;
                   return (
-                    <tr key={entry.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-500 align-top">
+                    <tr key={entry.id} className="hover:bg-black/15 transition-colors">
+                      <td className="py-3 px-4 font-mono-tabular font-semibold text-neutral-900 align-top">
                         {idx + 1}.
                       </td>
                       <td className="py-3 px-4 align-top">
-                        <div className="text-[11px] font-mono-tabular font-bold text-[#0B1F3B]">
+                        <div className="text-[11px] font-mono-tabular font-bold text-neutral-800">
                           {entry.categoryCode}
                         </div>
-                        <div className="font-semibold text-slate-800 text-xs">
+                        <div className="font-semibold text-neutral-900 text-xs">
                           {entry.categoryName}
                         </div>
                       </td>
                       <td className="py-3 px-4 align-top">
-                        <div className="text-[11px] font-mono-tabular font-bold text-[#0B1F3B]">
+                        <div className="text-[11px] font-mono-tabular font-bold text-neutral-800">
                           {entry.domainCode}
                         </div>
-                        <div className="font-medium text-slate-800 text-xs">{entry.domainName}</div>
+                        <div className="font-medium text-neutral-900 text-xs">{entry.domainName}</div>
                       </td>
                       <td className="py-3 px-4 align-top">
-                        <div className="font-semibold text-[#0B1F3B] text-xs">
+                        <div className="font-semibold text-neutral-950 text-xs">
                           {entry.subExpertise}
                         </div>
                         {entry.isCustomSubExpertise && (
@@ -666,21 +666,21 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                         )}
                       </td>
                       <td className="py-3 px-4 align-top">
-                        <p className="text-xs text-slate-700 whitespace-pre-line leading-relaxed">
+                        <p className="text-xs text-neutral-900 whitespace-pre-line leading-relaxed">
                           {entry.details}
                         </p>
                       </td>
                       <td className="py-3 px-4 align-top">
                         {entry.evidences.length === 0 ? (
-                          <span className="text-xs text-slate-400">Tiada bukti dilampirkan</span>
+                          <span className="text-xs text-neutral-700">Tiada bukti dilampirkan</span>
                         ) : (
                           <div className="space-y-2">
                             {entry.evidences.map((ev) => (
                               <div
                                 key={ev.id}
-                                className="p-2 rounded-lg bg-slate-50 border border-slate-200 space-y-1 text-[11px]"
+                                className="p-2 rounded-lg bg-white/90 border border-black/15 space-y-1 text-[11px]"
                               >
-                                <div className="font-semibold text-[#0B1F3B]">
+                                <div className="font-semibold text-neutral-900">
                                   {ev.evidenceTypeLabel}
                                 </div>
                                 {ev.url && (
@@ -688,7 +688,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                     href={ev.url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-blue-700 hover:underline break-all"
+                                    className="inline-flex items-center gap-1 text-neutral-900 underline hover:text-black break-all"
                                   >
                                     <ExternalLink className="w-3 h-3 shrink-0" />
                                     <span className="truncate max-w-[200px]">{ev.url}</span>
@@ -706,7 +706,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                       <span className="truncate max-w-[140px]">
                                         {ev.fileName || 'Dokumen Bukti'}
                                       </span>
-                                      <span className="underline text-[#0B1F3B]">[Pratonton]</span>
+                                      <span className="underline text-neutral-900">[Pratonton]</span>
                                     </button>
                                   </div>
                                 )}
@@ -721,14 +721,14 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                             <button
                               type="button"
                               onClick={() => openEditModal(entry, idx)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-neutral-900 bg-white border border-black/20 hover:bg-neutral-100 rounded"
                             >
                               <Edit3 className="w-3 h-3" /> Edit
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeletingIndex(idx)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded"
                             >
                               <Trash2 className="w-3 h-3" /> Delete
                             </button>
@@ -744,23 +744,23 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
         )}
 
         {proposals.length > 0 && (
-          <div className="px-4 py-3 bg-amber-50/50 border-t border-amber-200 text-xs space-y-1.5">
-            <p className="font-bold text-[#0B1F3B]">
+          <div className="px-4 py-3 bg-black/10 border-t border-black/15 text-xs space-y-1.5">
+            <p className="font-bold text-neutral-900">
               Status Cadangan Subkepakaran Baharu ({proposals.length})
             </p>
             <div className="space-y-1">
               {proposals.map((p) => (
                 <div
                   key={p.id}
-                  className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-700"
+                  className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-900"
                 >
                   <div>
-                    <span className="font-mono-tabular font-semibold text-[#0B1F3B]">
+                    <span className="font-mono-tabular font-semibold text-neutral-900">
                       {p.domainCode}
                     </span>{' '}
                     · <span className="font-semibold">{p.proposedName}</span>
                     {p.reviewNotes && (
-                      <span className="text-slate-500"> — Catatan Admin: {p.reviewNotes}</span>
+                      <span className="text-neutral-700"> — Catatan Admin: {p.reviewNotes}</span>
                     )}
                   </div>
                   <span
@@ -813,7 +813,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
         onCancel={() => setDeletingIndex(null)}
       />
 
-      {/* Popup Modal: STRICTLY 7 FORM FIELDS */}
+      {/* Popup Modal: Borang Kepakaran Utama */}
       {modalOpen && canEdit && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
@@ -833,10 +833,10 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
           >
             <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
               <div>
-                <h4 className="text-sm font-bold text-[#0B1F3B]">
+                <h4 className="text-base font-bold text-[#0B1F3B]">
                   {editingIndex !== null ? 'Kemas Kini' : 'Tambah'} Kepakaran Utama Digital dan AI
                 </h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   Pilih kategori, domain dan subkepakaran serta huraikan kepakaran dan lampirkan bukti.
                 </p>
               </div>
@@ -854,102 +854,68 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-4">
+            <div className="p-5 overflow-y-auto space-y-5">
               {formError && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2.5 text-xs text-red-800">
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2.5 text-sm text-red-800">
                   <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
                   <p className="leading-relaxed">{formError}</p>
                 </div>
               )}
 
-              {/* Row 1: Field 1 (Kod Kategori) + Field 2 (Kategori Kepakaran) */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div>
-                  <label
-                    htmlFor="dig-exp-cat-code"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    1. Kod Kategori
-                  </label>
-                  <input
-                    id="dig-exp-cat-code"
-                    type="text"
-                    readOnly
-                    value={categoryCode || '-'}
-                    className="w-full px-3 py-2 text-sm bg-slate-100 border border-slate-200 rounded-lg font-mono-tabular font-bold text-[#0B1F3B]"
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <label
-                    htmlFor="dig-exp-category"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    2. Kategori Kepakaran *
-                  </label>
-                  <select
-                    id="dig-exp-category"
-                    required
-                    value={categoryCode}
-                    onChange={(e) => handleCategoryChange(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
-                  >
-                    <option value="">-- Pilih Kategori Kepakaran (K01–K08) --</option>
-                    {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => (
-                      <option key={cat.code} value={cat.code}>
-                        {cat.code} – {cat.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {/* Kategori Kepakaran */}
+              <div>
+                <label
+                  htmlFor="dig-exp-category"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
+                >
+                  Kategori Kepakaran *
+                </label>
+                <select
+                  id="dig-exp-category"
+                  required
+                  value={categoryCode}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
+                >
+                  <option value="">-- Pilih Kategori Kepakaran (K01–K08) --</option>
+                  {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => (
+                    <option key={cat.code} value={cat.code}>
+                      {cat.code} – {cat.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              {/* Row 2: Field 3 (Kod Domain) + Field 4 (Domain Kepakaran) */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div>
-                  <label
-                    htmlFor="dig-exp-dom-code"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    3. Kod Domain
-                  </label>
-                  <input
-                    id="dig-exp-dom-code"
-                    type="text"
-                    readOnly
-                    value={domainCode || '-'}
-                    className="w-full px-3 py-2 text-sm bg-slate-100 border border-slate-200 rounded-lg font-mono-tabular font-bold text-[#0B1F3B]"
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <label
-                    htmlFor="dig-exp-domain"
-                    className="block text-xs font-semibold text-slate-700 mb-1"
-                  >
-                    4. Domain Kepakaran *
-                  </label>
-                  <SearchableSelect
-                    id="dig-exp-domain"
-                    value={domainCode}
-                    options={domainOptions}
-                    onChange={handleDomainChange}
-                    disabled={!selectedCategory}
-                    placeholder={
-                      selectedCategory
-                        ? '-- Pilih Domain Kepakaran --'
-                        : '-- Pilih Kategori Kepakaran terlebih dahulu --'
-                    }
-                    searchPlaceholder="Cari kod atau nama domain..."
-                  />
-                </div>
+              {/* Domain Kepakaran */}
+              <div>
+                <label
+                  htmlFor="dig-exp-domain"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
+                >
+                  Domain Kepakaran *
+                </label>
+                <SearchableSelect
+                  id="dig-exp-domain"
+                  value={domainCode}
+                  options={domainOptions}
+                  onChange={handleDomainChange}
+                  disabled={!selectedCategory}
+                  placeholder={
+                    selectedCategory
+                      ? '-- Pilih Domain Kepakaran --'
+                      : '-- Pilih Kategori Kepakaran terlebih dahulu --'
+                  }
+                  searchPlaceholder="Cari kod atau nama domain..."
+                />
               </div>
 
-              {/* Field 5: Subkepakaran (+ custom text input when "Lain-lain – Cadangan Subkepakaran Baharu" selected) */}
+              {/* Subkepakaran (+ custom text input when "Lain-lain – Cadangan Subkepakaran Baharu" selected) */}
               <div className="space-y-2">
                 <label
                   htmlFor="dig-exp-sub"
-                  className="block text-xs font-semibold text-slate-700"
+                  className="block text-sm font-semibold text-slate-800"
                 >
-                  5. Subkepakaran *
+                  Subkepakaran *
                 </label>
                 <SearchableSelect
                   id="dig-exp-sub"
@@ -972,10 +938,10 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                 />
 
                 {subExpertiseChoice === CUSTOM_SUBEXPERTISE_OPTION && (
-                  <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-lg space-y-1.5">
+                  <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-lg space-y-2">
                     <label
                       htmlFor="dig-exp-custom-sub"
-                      className="block text-xs font-semibold text-amber-950"
+                      className="block text-sm font-semibold text-amber-950"
                     >
                       Cadangan Subkepakaran Baharu *
                     </label>
@@ -990,24 +956,24 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                         setFormError('');
                       }}
                       placeholder="Masukkan nama subkepakaran baharu yang dicadangkan..."
-                      className="w-full px-3 py-2 text-xs bg-white border border-amber-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
+                      className="w-full px-3 py-2 text-sm bg-white border border-amber-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
                     />
-                    <p className="text-[11px] text-amber-800">
+                    <p className="text-xs text-amber-800 leading-relaxed">
                       Cadangan ini akan disimpan secara berasingan untuk semakan dan pengesahan Pentadbir Sistem sebelum dimasukkan ke katalog induk.
                     </p>
                   </div>
                 )}
               </div>
 
-              {/* Field 6: Perincian Kepakaran */}
+              {/* Perincian Kepakaran */}
               <div>
                 <label
                   htmlFor="dig-exp-details"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
-                  6. Perincian Kepakaran *
+                  Perincian Kepakaran *
                 </label>
-                <p className="text-[11px] text-slate-500 mb-1.5 leading-relaxed">
+                <p className="text-xs text-slate-600 mb-2 leading-relaxed">
                   {DIGITAL_EXPERTISE_DETAILS_HELPER}
                 </p>
                 <textarea
@@ -1021,31 +987,31 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                     setFormError('');
                   }}
                   placeholder={DIGITAL_EXPERTISE_DETAILS_PLACEHOLDER}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg leading-relaxed focus:outline-none focus:border-[#0B1F3B]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg leading-relaxed focus:outline-none focus:border-[#0B1F3B]"
                 />
               </div>
 
-              {/* Field 7: Bukti atau Portfolio */}
+              {/* Bukti atau Portfolio */}
               <div className="space-y-3 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    7. Bukti atau Portfolio
+                  <label className="block text-sm font-semibold text-slate-800">
+                    Bukti atau Portfolio
                   </label>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     Anda boleh menambah satu atau lebih pautan URL dan/atau fail dokumen bukti (PDF/JPG/PNG, maks 15 MB). Fail disimpan secara terkawal di Google Drive IAB.
                   </p>
                 </div>
 
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3.5">
                   {draftEvError && (
-                    <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-[11px] text-red-700">
+                    <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
                       {draftEvError}
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Jenis Bukti / Portfolio (B01–B11)
                       </label>
                       <select
@@ -1062,11 +1028,11 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Pautan URL Portfolio / Bukti
                       </label>
                       <div className="relative">
-                        <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                        <Link2 className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                         <input
                           type="text"
                           value={draftEvUrl}
@@ -1075,18 +1041,18 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                             setDraftEvError('');
                           }}
                           placeholder="https://..."
-                          className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                          className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Muat Naik Fail (PDF/JPG/PNG)
                       </label>
                       <div className="flex items-center gap-1.5">
-                        <label className="flex-1 min-w-0 flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-[#0B1F3B] bg-white border border-slate-300 rounded-lg cursor-pointer hover:bg-slate-100">
-                          <Upload className="w-3.5 h-3.5 shrink-0" />
+                        <label className="flex-1 min-w-0 flex items-center gap-2 px-3 py-2 text-sm font-medium text-[#0B1F3B] bg-white border border-slate-300 rounded-lg cursor-pointer hover:bg-slate-100">
+                          <Upload className="w-4 h-4 shrink-0" />
                           <span className="truncate">
                             {draftEvFile ? draftEvFile.name : 'Pilih fail dokumen...'}
                           </span>
@@ -1107,10 +1073,10 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                               setDraftEvFile(null);
                               setDraftEvError('');
                             }}
-                            className="p-1.5 text-slate-500 hover:text-red-700 bg-white border border-slate-300 rounded-lg"
+                            className="p-2 text-slate-500 hover:text-red-700 bg-white border border-slate-300 rounded-lg"
                             title="Buang fail dipilih"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <X className="w-4 h-4" />
                           </button>
                         )}
                       </div>
@@ -1121,28 +1087,28 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                     <button
                       type="button"
                       onClick={handleAddEvidenceItem}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
                     >
-                      <Plus className="w-3.5 h-3.5" /> Tambah Bukti ke Senarai
+                      <Plus className="w-4 h-4" /> Tambah Bukti ke Senarai
                     </button>
                   </div>
 
                   {evidences.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-slate-200">
-                      <p className="text-[11px] font-semibold text-slate-600">
+                    <div className="space-y-2 pt-2.5 border-t border-slate-200">
+                      <p className="text-xs font-semibold text-slate-700">
                         Senarai Bukti Ditambah ({evidences.length}):
                       </p>
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {evidences.map((ev) => (
                           <div
                             key={ev.id}
-                            className="flex items-center justify-between gap-3 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white border border-slate-200 rounded-lg text-sm"
                           >
                             <div className="min-w-0 flex-1 space-y-0.5">
                               <p className="font-semibold text-[#0B1F3B] truncate">
                                 {ev.evidenceTypeLabel}
                               </p>
-                              <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                              <div className="flex flex-wrap items-center gap-3 text-xs">
                                 {ev.url && (
                                   <a
                                     href={ev.url}
@@ -1150,7 +1116,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center gap-1 text-blue-700 hover:underline truncate max-w-[260px]"
                                   >
-                                    <ExternalLink className="w-3 h-3 shrink-0" />
+                                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                                     <span className="truncate">{ev.url}</span>
                                   </a>
                                 )}
@@ -1161,7 +1127,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                     onClick={() => handlePreviewEvidence(ev)}
                                     className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-medium"
                                   >
-                                    <Eye className="w-3 h-3 shrink-0" />
+                                    <Eye className="w-3.5 h-3.5 shrink-0" />
                                     <span className="truncate max-w-[200px]">
                                       {ev.fileName || 'Dokumen Bukti'}
                                     </span>
@@ -1180,7 +1146,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                               className="p-1.5 text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100 rounded"
                               title="Buang bukti ini"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         ))}
@@ -1191,7 +1157,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
               </div>
             </div>
 
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
               <button
                 type="button"
                 disabled={saving}
@@ -1199,16 +1165,16 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                   setModalOpen(false);
                   setEditingIndex(null);
                 }}
-                className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 disabled:opacity-50"
+                className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 disabled:opacity-50"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
               >
-                <Save className="w-3.5 h-3.5" />
+                <Save className="w-4 h-4" />
                 {saving ? 'Menyimpan...' : 'Simpan Kepakaran'}
               </button>
             </div>

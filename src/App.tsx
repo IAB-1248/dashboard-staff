@@ -30,6 +30,7 @@ import {
   subscribeDepartments,
   subscribeOrganizations,
   subscribeScopedCompetencies,
+  subscribeScopedDigitalExpertise,
   subscribeScopedIabCompetencies,
   subscribeScopedStaffProfiles,
   subscribeUsers,
@@ -39,6 +40,7 @@ import type {
   AppRoute,
   CompetencyRecord,
   Department,
+  DigitalExpertiseRecord,
   IabCompetencyRecord,
   OrganizationCenter,
   StaffProfile,
@@ -118,6 +120,7 @@ const AppContent: React.FC = () => {
   const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [usersLoaded, setUsersLoaded] = useState(false);
   const [competencyRecords, setCompetencyRecords] = useState<CompetencyRecord[]>([]);
+  const [digitalExpertiseRecords, setDigitalExpertiseRecords] = useState<DigitalExpertiseRecord[]>([]);
   const [iabCompetencyRecords, setIabCompetencyRecords] = useState<IabCompetencyRecord[]>([]);
   const [sysSettings, setSysSettings] = useState<SystemSetting | null>(null);
 
@@ -149,6 +152,7 @@ const AppContent: React.FC = () => {
       setProfilesLoaded(false);
       setUsersLoaded(false);
       setCompetencyRecords([]);
+      setDigitalExpertiseRecords([]);
       setIabCompetencyRecords([]);
       setSysSettings(null);
       setHasInitializedRoute(false);
@@ -174,6 +178,10 @@ const AppContent: React.FC = () => {
       setProfilesLoaded(true);
     });
     const unsubCompetencies = subscribeScopedCompetencies(userAccount, setCompetencyRecords);
+    const unsubDigitalExpertise = subscribeScopedDigitalExpertise(
+      userAccount,
+      setDigitalExpertiseRecords
+    );
     const unsubIabCompetencies = subscribeScopedIabCompetencies(userAccount, setIabCompetencyRecords);
     const unsubUsers = userAccount.isAdmin
       ? subscribeUsers((items) => {
@@ -192,6 +200,7 @@ const AppContent: React.FC = () => {
       unsubDepts();
       unsubProfiles();
       unsubCompetencies();
+      unsubDigitalExpertise();
       unsubIabCompetencies();
       unsubUsers();
     };
@@ -600,6 +609,7 @@ const AppContent: React.FC = () => {
         <CenterDashboardPage
           profiles={countableProfiles}
           competencyRecords={competencyRecords}
+          digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
           sysSettings={sysSettings}
           organizations={organizations}
@@ -612,6 +622,7 @@ const AppContent: React.FC = () => {
         <DepartmentDashboardPage
           profiles={countableProfiles}
           competencyRecords={competencyRecords}
+          digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
           sysSettings={sysSettings}
           departments={departments}
@@ -623,6 +634,7 @@ const AppContent: React.FC = () => {
         <ExpertiseDirectoryPage
           profiles={countableProfiles}
           competencyRecords={competencyRecords}
+          digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
           sysSettings={sysSettings}
           departments={departments}
@@ -643,6 +655,7 @@ const AppContent: React.FC = () => {
         <CapacityAnalysisPage
           profiles={countableProfiles}
           competencyRecords={competencyRecords}
+          digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
           sysSettings={sysSettings}
           departments={departments}

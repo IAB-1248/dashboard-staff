@@ -10,6 +10,7 @@ import {
 import type {
   Certificate,
   CompetencyRecord,
+  DigitalExpertiseRecord,
   ExpertiseRecord,
   IabCompetencyRecord,
   Publication,
@@ -27,6 +28,7 @@ export interface ProfilePdfBundle {
   qualifications: Qualification[];
   expertise: ExpertiseRecord | null;
   competencies: CompetencyRecord | null;
+  digitalExpertise?: DigitalExpertiseRecord | null;
   iabCompetencies?: IabCompetencyRecord | null;
   staffFunctions?: StaffFunctionsRecord | null;
   staffAchievements?: StaffAchievementsRecord | null;
@@ -38,7 +40,7 @@ export interface ProfilePdfBundle {
 
 export function generateProfessionalProfilePdf(
   bundle: ProfilePdfBundle,
-  templateType: 'ringkas' | 'lengkap'
+  templateType: 'ringkas' | 'lengkap' = 'lengkap'
 ): { blob: Blob; fileName: string; dataVersion: string } {
   const {
     profile,
@@ -46,6 +48,7 @@ export function generateProfessionalProfilePdf(
     qualifications,
     expertise,
     competencies,
+    digitalExpertise,
     iabCompetencies,
     staffFunctions,
     staffAchievements,
@@ -143,6 +146,7 @@ export function generateProfessionalProfilePdf(
   cursorY += 42;
 
   const compItems = competencies?.items || [];
+  const digitalExpertiseEntries = digitalExpertise?.entries || [];
   const appSummary = compItems
     .filter((i) => i.skillType === 'aplikasi')
     .map((i) => `${i.categoryName} (${i.level}, ${i.years} thn)`);
@@ -498,6 +502,44 @@ export function generateProfessionalProfilePdf(
       headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
       bodyStyles: { textColor: [30, 41, 59] },
       columnStyles: {
+        0: { cellWidth: 40 },
+        1: { cellWidth: 38 },
+        2: { cellWidth: 34 },
+        3: { cellWidth: 42 },
+        4: { cellWidth: 28 },
+      },
+      head: [
+        [
+          '5C. Kepakaran Utama Digital & AI',
+          'Domain',
+          'Subkepakaran',
+          'Perincian Kepakaran',
+          'Bukti / Portfolio',
+        ],
+      ],
+      body:
+        digitalExpertiseEntries.length > 0
+          ? digitalExpertiseEntries.map((de) => [
+              `${de.categoryCode} – ${de.categoryName}`,
+              `${de.domainCode} ${de.domainName}`,
+              de.subExpertise,
+              de.details || '-',
+              de.evidences && de.evidences.length > 0
+                ? de.evidences
+                    .map((ev) => `${ev.evidenceTypeLabel}${ev.fileName ? ` (${ev.fileName})` : ''}`)
+                    .join('; ')
+                : 'Tiada',
+            ])
+          : [['Tiada rekod Kepakaran Utama Digital dan AI', '-', '-', '-', '-']],
+    });
+
+    autoTable(doc, {
+      startY: getLastY(),
+      theme: 'grid',
+      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.4 },
+      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+      bodyStyles: { textColor: [30, 41, 59] },
+      columnStyles: {
         0: { cellWidth: 46 },
         1: { cellWidth: 36 },
         2: { cellWidth: 22, halign: 'center' },
@@ -505,7 +547,7 @@ export function generateProfessionalProfilePdf(
         4: { cellWidth: 29, halign: 'center' },
         5: { cellWidth: 29, halign: 'center' },
       },
-      head: [['5C. Kompetensi Digital & AI', 'Kategori', 'Tahap', 'Pengalaman', 'Sijil Kursus', 'Sah Laku']],
+      head: [['5D. Kompetensi Digital & AI (Kemahiran)', 'Kategori', 'Tahap', 'Pengalaman', 'Sijil Kursus', 'Sah Laku']],
       body:
         compItems.length > 0
           ? compItems.map((c) => [
@@ -520,7 +562,7 @@ export function generateProfessionalProfilePdf(
                   : 'TIDAK BERKENAAN'
                 : '-',
             ])
-          : [['Tiada kompetensi digital/AI direkodkan', '-', '-', '-', '-', '-']],
+          : [['Tiada kemahiran digital/AI direkodkan', '-', '-', '-', '-', '-']],
     });
 
     // 6. Rekod Pencapaian & Pengiktirafan

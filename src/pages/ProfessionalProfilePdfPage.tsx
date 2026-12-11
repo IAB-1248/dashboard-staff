@@ -21,6 +21,7 @@ import type {
   Certificate,
   CompetencyRecord,
   Department,
+  DigitalExpertiseRecord,
   ExpertiseRecord,
   IabCompetencyRecord,
   Publication,
@@ -57,7 +58,6 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   const [selectedStaffId, setSelectedStaffId] = useState<string>(
     initialStaffId || userAccount?.staffId || selectableProfiles[0]?.staffId || ''
   );
-  const [templateType, setTemplateType] = useState<'ringkas' | 'lengkap'>('lengkap');
 
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -67,6 +67,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     qualifications: Qualification[];
     expertise: ExpertiseRecord | null;
     competencies: CompetencyRecord | null;
+    digitalExpertise?: DigitalExpertiseRecord | null;
     iabCompetencies?: IabCompetencyRecord | null;
     staffFunctions?: StaffFunctionsRecord | null;
     staffAchievements?: StaffAchievementsRecord | null;
@@ -148,13 +149,14 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
         }
       }
 
-      const { blob, fileName, dataVersion } = generateProfessionalProfilePdf(
+      const { blob, fileName } = generateProfessionalProfilePdf(
         {
           profile: resolvedProfile,
           pii: bundle?.pii || null,
           qualifications: bundle?.qualifications || [],
           expertise: bundle?.expertise || null,
           competencies: bundle?.competencies || null,
+          digitalExpertise: bundle?.digitalExpertise || null,
           iabCompetencies: bundle?.iabCompetencies,
           staffFunctions: bundle?.staffFunctions,
           staffAchievements: bundle?.staffAchievements,
@@ -163,7 +165,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
           certificates: bundle?.certificates || [],
           photoDataUrl,
         },
-        templateType
+        'lengkap'
       );
 
       const url = URL.createObjectURL(blob);
@@ -197,6 +199,15 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   const compItems = bundle?.competencies?.items || [];
   const appSkills = compItems.filter((c) => c.skillType === 'aplikasi');
   const knowSkills = compItems.filter((c) => c.skillType !== 'aplikasi');
+  const digitalExpertiseEntries = bundle?.digitalExpertise?.entries || [];
+
+  const digitalCertCount =
+    compItems.filter((c) => Boolean(c.certificateDriveFileId) || c.hasCertificate).length +
+    digitalExpertiseEntries.reduce(
+      (sum, entry) =>
+        sum + (entry.evidences?.filter((ev) => ev.evidenceTypeCode === 'B01').length || 0),
+      0
+    );
 
   const iabCerts = bundle?.iabCompetencies?.certifications || [];
   const iabCertsAda = iabCerts.filter((c) => c.status === 'Ada');
@@ -248,27 +259,6 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
             />
           )}
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-            <button
-              type="button"
-              onClick={() => setTemplateType('ringkas')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
-                templateType === 'ringkas' ? 'bg-white text-[#0B1F3B] shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              A. Profil Ringkas
-            </button>
-            <button
-              type="button"
-              onClick={() => setTemplateType('lengkap')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
-                templateType === 'lengkap' ? 'bg-white text-[#0B1F3B] shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              B. Profil Lengkap
-            </button>
-          </div>
-
 
 
           <button
@@ -303,9 +293,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                 INSTITUT AMINUDDIN BAKI · KEMENTERIAN PENDIDIKAN
               </p>
               <h3 className="text-lg font-extrabold mt-1 tracking-tight">
-                {templateType === 'ringkas'
-                  ? 'PRATONTON PROFIL PROFESIONAL (RINGKAS)'
-                  : 'PRATONTON PROFIL PROFESIONAL (LENGKAP)'}
+                PRATONTON PROFIL PROFESIONAL (LENGKAP)
               </h3>
             </div>
             <div className="text-right">
@@ -342,7 +330,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
             </div>
 
             {/* Executive Highlight Strip (Unboxed tabular metrics) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-6 border-b border-slate-200">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pb-6 border-b border-slate-200">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   Kelulusan Tertinggi
@@ -361,6 +349,27 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Kepakaran Utama
+                </p>
+                <p className="text-sm font-bold text-[#0B1F3B] mt-1">
+                  {digitalExpertiseEntries.length > 0
+                    ? `${digitalExpertiseEntries.length} Bidang`
+                    : p.primaryExpertise || 'Belum diisi'}
+                </p>
+                {digitalExpertiseEntries.length > 0 && (
+                  <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
+                    {digitalExpertiseEntries
+                      .slice(0, 2)
+                      .map((de) => de.subExpertise)
+                      .join(', ')}
+                    {digitalExpertiseEntries.length > 2
+                      ? ` +${digitalExpertiseEntries.length - 2}`
+                      : ''}
+                  </p>
+                )}
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   Pensijilan IAB
                 </p>
                 <p className="text-sm font-bold text-[#0B1F3B] font-mono-tabular mt-1">
@@ -375,54 +384,19 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   {totalAchievementsCount} Rekod
                 </p>
               </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Pensijilan Digital
+                </p>
+                <p className="text-sm font-bold text-[#0B1F3B] font-mono-tabular mt-1">
+                  {digitalCertCount} Sijil
+                </p>
+                <p className="text-[11px] text-slate-500 font-mono-tabular mt-0.5">
+                  {appSkills.length + knowSkills.length} Kemahiran AI
+                </p>
+              </div>
             </div>
 
-            {templateType === 'ringkas' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                  <p className="font-bold text-[#0B1F3B] mb-1">Kelayakan Akademik Tertinggi</p>
-                  <p className="text-slate-700">
-                    {sortedQuals[0]
-                      ? `${sortedQuals[0].level} — ${sortedQuals[0].fieldOfStudy} (${sortedQuals[0].institution}, ${sortedQuals[0].graduationYear})`
-                      : p.highestQualification || 'Belum diisi'}
-                  </p>
-                </div>
-                <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                  <p className="font-bold text-[#0B1F3B] mb-1">Kepakaran Utama</p>
-                  <p className="text-slate-700">{p.primaryExpertise || 'Belum diisi'}</p>
-                </div>
-                <div className="sm:col-span-2 p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
-                  <p className="font-bold text-[#0B1F3B]">Kompetensi Digital & AI</p>
-                  <p className="text-slate-700">
-                    <strong>Aplikasi AI:</strong>{' '}
-                    {appSkills.length
-                      ? appSkills.map((c) => `${c.categoryName} (${c.level}, ${c.years} thn)`).join(', ')
-                      : 'Tiada rekod'}
-                  </p>
-                  <p className="text-slate-700">
-                    <strong>Pengetahuan AI:</strong>{' '}
-                    {knowSkills.length
-                      ? knowSkills.map((c) => `${c.categoryName} (${c.level}, ${c.years} thn)`).join(', ')
-                      : 'Tiada rekod'}
-                  </p>
-                </div>
-                <div className="sm:col-span-2 p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
-                  <p className="font-bold text-[#0B1F3B]">Ringkasan Pengalaman Mengajar & Pencapaian</p>
-                  <p className="text-slate-700">
-                    <strong>Pengalaman Mengajar:</strong>{' '}
-                    {iabTeaching.length + schoolTeaching.length + extTeaching.length > 0
-                      ? `${iabTeaching.length} di IAB · ${schoolTeaching.length} di Sekolah · ${extTeaching.length} Luar`
-                      : bundle?.expertise?.professionalExp || bundle?.expertise?.teachingExp || 'Tiada rekod'}
-                  </p>
-                  <p className="text-slate-700">
-                    <strong>Pencapaian:</strong>{' '}
-                    {totalAchievementsCount > 0
-                      ? `${apcAwards.length} APC · ${innovations.length} Inovasi · ${otherAchievements.length} Lain-lain`
-                      : 'Tiada rekod pencapaian'}
-                  </p>
-                </div>
-              </div>
-            ) : (
               <div className="space-y-8">
                 {/* 1. PROFIL PERKHIDMATAN & ORGANISASI */}
                 <section className="space-y-3">
@@ -793,7 +767,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <div className="p-4 border border-slate-200 rounded-lg space-y-2">
                       <p className="font-bold text-[#0B1F3B]">Kompetensi Digital & AI</p>
                       {compItems.length === 0 ? (
-                        <p className="text-slate-500">Tiada rekod kompetensi digital & AI.</p>
+                        <p className="text-slate-500">Tiada rekod kemahiran aplikasi atau pengetahuan digital & AI.</p>
                       ) : (
                         <div className="space-y-2 text-slate-700">
                           {appSkills.length > 0 && (
@@ -827,6 +801,62 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                         </div>
                       )}
                     </div>
+                  </div>
+
+                  {/* Kepakaran Utama Digital dan AI */}
+                  <div className="p-4 border border-slate-200 rounded-lg space-y-2.5">
+                    <p className="font-bold text-[#0B1F3B]">
+                      Kepakaran Utama Digital dan AI ({digitalExpertiseEntries.length})
+                    </p>
+                    {digitalExpertiseEntries.length === 0 ? (
+                      <p className="text-slate-500">
+                        Tiada rekod Kepakaran Utama Digital dan AI didaftarkan.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {digitalExpertiseEntries.map((de, idx) => (
+                          <div
+                            key={de.id}
+                            className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-slate-700"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="font-bold text-[#0B1F3B]">
+                                {idx + 1}. {de.subExpertise}
+                              </p>
+                              <span className="text-[11px] font-mono-tabular text-slate-500">
+                                {de.categoryCode} · {de.domainCode}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600">
+                              <strong>Kategori:</strong> {de.categoryCode} – {de.categoryName} ·{' '}
+                              <strong>Domain:</strong> {de.domainCode} {de.domainName}
+                            </p>
+                            {de.details && (
+                              <p className="text-slate-700 whitespace-pre-line leading-relaxed pt-0.5">
+                                {de.details}
+                              </p>
+                            )}
+                            {de.evidences && de.evidences.length > 0 && (
+                              <p className="text-[11px] text-slate-600 pt-0.5">
+                                <strong>Bukti / Portfolio ({de.evidences.length}):</strong>{' '}
+                                {de.evidences
+                                  .map(
+                                    (ev) =>
+                                      `${ev.evidenceTypeLabel}${
+                                        ev.fileName
+                                          ? ` (${ev.fileName})`
+                                          : ev.url
+                                          ? ` (${ev.url})`
+                                          : ''
+                                      }`
+                                  )
+                                  .join('; ')}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </section>
 
@@ -915,7 +945,6 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   </ul>
                 </section>
               </div>
-            )}
           </div>
         </div>
       )}

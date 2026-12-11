@@ -8,6 +8,7 @@ import {
   DEFAULT_EXPERTISE_CATEGORIES,
   DEFAULT_IAB_MODULES,
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
+  DIGITAL_EXPERTISE_TAXONOMY,
   IAB_CERT_DEFINITIONS,
   IAB_CERT_SHORT_CODES,
   IAB_MODULE_CONTRIBUTIONS,
@@ -16,28 +17,35 @@ import {
   isCountableStaff,
 } from '../lib/constants';
 import {
+  getAllAchievementsForScope,
   getAllExpertiseForScope,
   getAllPublicationsForScope,
   getAllStaffFunctionsForScope,
+  getAllTeachingExperiencesForScope,
   getSystemSettings,
 } from '../services/firestoreService';
 import type {
   CompetencyItem,
   CompetencyRecord,
   Department,
+  DigitalExpertiseEntry,
+  DigitalExpertiseRecord,
   ExpertiseRecord,
   IabCertKey,
   IabCompetencyRecord,
   IabModuleContributionRole,
   Publication,
+  StaffAchievementsRecord,
   StaffFunctionsRecord,
   StaffProfile,
   SystemSetting,
+  TeachingExperienceRecord,
 } from '../types/iab';
 
 interface ExpertiseDirectoryPageProps {
   profiles: StaffProfile[];
   competencyRecords?: CompetencyRecord[];
+  digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
@@ -70,6 +78,7 @@ const FUNCTION_OPTIONS: Array<{ key: FunctionFilterKey; label: string; shortLabe
 export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
   profiles,
   competencyRecords = [],
+  digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
   sysSettings: propSysSettings,
   departments,
@@ -78,6 +87,8 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
 }) => {
   const { userAccount } = useAuth();
   const [expertiseMap, setExpertiseMap] = useState<Map<string, ExpertiseRecord>>(new Map());
+  const [teachingMap, setTeachingMap] = useState<Map<string, TeachingExperienceRecord>>(new Map());
+  const [achievementsMap, setAchievementsMap] = useState<Map<string, StaffAchievementsRecord>>(new Map());
   const [functionsMap, setFunctionsMap] = useState<Map<string, StaffFunctionsRecord>>(new Map());
   const [publicationsMap, setPublicationsMap] = useState<Map<string, Publication[]>>(new Map());
   const [localSettings, setLocalSettings] = useState<SystemSetting | null>(null);
@@ -91,7 +102,9 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
   const [iabModuleFilter, setIabModuleFilter] = useState<string>('ALL');
   const [iabModuleRoleFilter, setIabModuleRoleFilter] = useState<'ALL' | IabModuleContributionRole>('ALL');
 
-  // Bahagian 2: Kompetensi Digital & AI
+  // Bahagian 2: Kompetensi Digital & AI (Kepakaran Utama + Kemahiran)
+  const [digitalCatFilter, setDigitalCatFilter] = useState('ALL');
+  const [digitalDomainFilter, setDigitalDomainFilter] = useState('ALL');
   const [skillTypeFilter, setSkillTypeFilter] = useState<'ALL' | 'aplikasi' | 'pengetahuan'>('ALL');
   const [competencyFilter, setCompetencyFilter] = useState('ALL');
   const [skillLevelFilter, setSkillLevelFilter] = useState<'ALL' | CompetencyItem['level']>('ALL');
@@ -138,6 +151,24 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
       })
       .catch(() => {});
 
+    getAllTeachingExperiencesForScope(userAccount)
+      .then((list) => {
+        if (cancelled) return;
+        const m = new Map<string, TeachingExperienceRecord>();
+        for (const item of list) m.set(item.staffId, item);
+        setTeachingMap(m);
+      })
+      .catch(() => {});
+
+    getAllAchievementsForScope(userAccount)
+      .then((list) => {
+        if (cancelled) return;
+        const m = new Map<string, StaffAchievementsRecord>();
+        for (const item of list) m.set(item.staffId, item);
+        setAchievementsMap(m);
+      })
+      .catch(() => {});
+
     if (!propSysSettings) {
       getSystemSettings().then(setLocalSettings).catch(() => {});
     }
@@ -154,6 +185,22 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     }
     return m;
   }, [competencyRecords]);
+
+  const digitalExpMap = useMemo(() => {
+    const m = new Map<string, DigitalExpertiseEntry[]>();
+    for (const rec of digitalExpertiseRecords) {
+      m.set(rec.staffId, rec.entries || []);
+    }
+    return m;
+  }, [digitalExpertiseRecords]);
+
+  const digitalDomainFilterOptions = useMemo(() => {
+    if (digitalCatFilter !== 'ALL' && digitalCatFilter !== 'ANY') {
+      const cat = DIGITAL_EXPERTISE_TAXONOMY.find((c) => c.code === digitalCatFilter);
+      return cat ? cat.domains : [];
+    }
+    return DIGITAL_EXPERTISE_TAXONOMY.flatMap((c) => c.domains);
+  }, [digitalCatFilter]);
 
   const iabMap = useMemo(() => {
     const m = new Map<string, IabCompetencyRecord>();
@@ -267,6 +314,8 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     iabCertFilter !== 'ALL' ||
     iabModuleFilter !== 'ALL' ||
     iabModuleRoleFilter !== 'ALL' ||
+    digitalCatFilter !== 'ALL' ||
+    digitalDomainFilter !== 'ALL' ||
     skillTypeFilter !== 'ALL' ||
     competencyFilter !== 'ALL' ||
     skillLevelFilter !== 'ALL' ||
@@ -280,6 +329,8 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     setIabCertFilter('ALL');
     setIabModuleFilter('ALL');
     setIabModuleRoleFilter('ALL');
+    setDigitalCatFilter('ALL');
+    setDigitalDomainFilter('ALL');
     setSkillTypeFilter('ALL');
     setCompetencyFilter('ALL');
     setSkillLevelFilter('ALL');
@@ -290,9 +341,12 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
 
   const filtered = useMemo(() => {
     const q = queryText.trim().toLowerCase();
-    return countableProfiles.filter((p) => {
+    const countableProfilesFiltered = countableProfiles.filter((p) => {
       const exp = expertiseMap.get(p.staffId);
+      const teachRec = teachingMap.get(p.staffId);
+      const achRec = achievementsMap.get(p.staffId);
       const items = compMap.get(p.staffId) || [];
+      const digitalEntries = digitalExpMap.get(p.staffId) || [];
       const iabRec = iabMap.get(p.staffId);
       const iabCerts = (iabRec?.certifications || []).filter((c) => c.status === 'Ada');
       const iabModules = iabRec?.modules || [];
@@ -322,7 +376,17 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         if (!matchedModule) return false;
       }
 
-      // BAHAGIAN 2: KOMPETENSI DIGITAL & AI
+      // BAHAGIAN 2: KOMPETENSI DIGITAL & AI (Kepakaran Utama + Kemahiran)
+      if (digitalCatFilter === 'ANY') {
+        if (digitalEntries.length === 0) return false;
+      } else if (digitalCatFilter !== 'ALL') {
+        if (!digitalEntries.some((de) => de.categoryCode === digitalCatFilter)) return false;
+      }
+
+      if (digitalDomainFilter !== 'ALL') {
+        if (!digitalEntries.some((de) => de.domainCode === digitalDomainFilter)) return false;
+      }
+
       if (skillTypeFilter !== 'ALL' || competencyFilter !== 'ALL' || skillLevelFilter !== 'ALL') {
         const matchedDigital = items.some((i) => {
           const matchType = skillTypeFilter === 'ALL' || i.skillType === skillTypeFilter;
@@ -355,19 +419,42 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
       if (roleExpFilter === 'facilitator') {
         const ok =
           Boolean(exp?.facilitatorExp?.trim()) ||
-          Boolean(fn?.trainings?.some((t) => t.role.toLowerCase().includes('fasilitator')));
+          Boolean(fn?.trainings?.some((t) => t.role.toLowerCase().includes('fasilitator'))) ||
+          Boolean(
+            teachRec?.iabTeachingList?.some((t) =>
+              t.teachingType.toLowerCase().includes('fasilitator')
+            )
+          ) ||
+          Boolean(
+            teachRec?.externalTeachingList?.some((t) =>
+              t.teachingType.toLowerCase().includes('fasilitator')
+            )
+          );
         if (!ok) return false;
       }
       if (roleExpFilter === 'speaker') {
         const ok =
           Boolean(exp?.speakerExp?.trim()) ||
-          Boolean(fn?.trainings?.some((t) => t.role.toLowerCase().includes('penceramah')));
+          Boolean(fn?.trainings?.some((t) => t.role.toLowerCase().includes('penceramah'))) ||
+          Boolean(
+            teachRec?.iabTeachingList?.some((t) =>
+              t.teachingType.toLowerCase().includes('penceramah')
+            )
+          ) ||
+          Boolean(
+            teachRec?.externalTeachingList?.some((t) =>
+              t.teachingType.toLowerCase().includes('penceramah')
+            )
+          );
         if (!ok) return false;
       }
       if (roleExpFilter === 'coach') {
         const ok =
           Boolean(exp?.coachExp?.trim()) ||
           Boolean(fn?.trainings?.some((t) => /coach|pembimbing/i.test(t.role))) ||
+          Boolean(
+            teachRec?.iabTeachingList?.some((t) => /coach|pembimbing/i.test(t.teachingType))
+          ) ||
           iabCerts.some((c) => c.key === 'certifiedCoach' || c.key === 'certifiedMasterCoach');
         if (!ok) return false;
       }
@@ -378,13 +465,28 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         p.staffId,
         p.position,
         p.departmentName,
+        p.highestQualification,
         p.primaryExpertise,
         p.secondaryExpertise,
         ...(p.expertiseKeywords || []),
         ...(p.digitalCompetencies || []),
+        ...digitalEntries.map(
+          (de) =>
+            `${de.categoryCode} ${de.categoryName} ${de.domainCode} ${de.domainName} ${de.subExpertise} ${de.details} ${de.evidences
+              .map((ev) => ev.evidenceTypeLabel)
+              .join(' ')}`
+        ),
         ...items.map((i) => `${i.categoryName} ${i.level} ${i.skillType}`),
         ...iabCerts.map((c) => `${c.label} ${IAB_CERT_SHORT_CODES[c.key]}`),
         ...iabModules.map((m) => `${m.moduleName} ${m.contribution}`),
+        ...(teachRec?.iabTeachingList || []).map((t) => `${t.moduleOrField} ${t.teachingType}`),
+        ...(teachRec?.schoolTeachingList || []).map((s) => s.subject),
+        ...(teachRec?.externalTeachingList || []).map(
+          (e) => `${e.institution} ${e.moduleOrField} ${e.teachingType}`
+        ),
+        ...(achRec?.apcAwards || []).map((a) => `${a.awardName} ${a.year}`),
+        ...(achRec?.innovations || []).map((inv) => `${inv.projectName} ${inv.recognition}`),
+        ...(achRec?.otherAchievements || []).map((o) => `${o.title} ${o.organization}`),
         ...(fn?.trainings || []).map((t) => `${t.moduleName} ${t.role}`),
         ...(fn?.programManagements || []).map((pm) => `${pm.programName} ${pm.role}`),
         ...(fn?.consultations || []).map((c) => `${c.title} ${c.organization} ${c.consultationType}`),
@@ -401,10 +503,14 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
 
       return haystack.includes(q);
     });
+    return countableProfilesFiltered;
   }, [
     countableProfiles,
     expertiseMap,
+    teachingMap,
+    achievementsMap,
     compMap,
+    digitalExpMap,
     iabMap,
     functionsMap,
     publicationsMap,
@@ -414,6 +520,8 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     iabCertFilter,
     iabModuleFilter,
     iabModuleRoleFilter,
+    digitalCatFilter,
+    digitalDomainFilter,
     skillTypeFilter,
     competencyFilter,
     skillLevelFilter,
@@ -571,6 +679,46 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
             <div className="space-y-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Kepakaran Utama Digital &amp; AI (K01–K08)
+                </label>
+                <select
+                  value={digitalCatFilter}
+                  onChange={(e) => {
+                    setDigitalCatFilter(e.target.value);
+                    setDigitalDomainFilter('ALL');
+                  }}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="ALL">Semua Kategori Kepakaran Utama</option>
+                  <option value="ANY">Memiliki Rekod Kepakaran Utama Digital &amp; AI</option>
+                  {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => (
+                    <option key={cat.code} value={cat.code}>
+                      {cat.code} – {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Domain Kepakaran Utama
+                </label>
+                <select
+                  value={digitalDomainFilter}
+                  onChange={(e) => setDigitalDomainFilter(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="ALL">Semua Domain Kepakaran</option>
+                  {digitalDomainFilterOptions.map((dom) => (
+                    <option key={dom.code} value={dom.code}>
+                      {dom.code} – {dom.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                   Jenis Kemahiran
                 </label>
                 <select
@@ -709,7 +857,10 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {filtered.map((p) => {
             const exp = expertiseMap.get(p.staffId);
+            const teachRec = teachingMap.get(p.staffId);
+            const achRec = achievementsMap.get(p.staffId);
             const items = compMap.get(p.staffId) || [];
+            const digitalEntries = digitalExpMap.get(p.staffId) || [];
             const appItems = items.filter((i) => i.skillType === 'aplikasi');
             const knowItems = items.filter((i) => i.skillType === 'pengetahuan');
             const iabRec = iabMap.get(p.staffId);
@@ -721,6 +872,14 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
             const activeFnLabels = FUNCTION_OPTIONS.filter((f) => activeFns.includes(f.key)).map(
               (f) => f.shortLabel
             );
+            const teachCount =
+              (teachRec?.iabTeachingList?.length || 0) +
+              (teachRec?.schoolTeachingList?.length || 0) +
+              (teachRec?.externalTeachingList?.length || 0);
+            const achCount =
+              (achRec?.apcAwards?.length || 0) +
+              (achRec?.innovations?.length || 0) +
+              (achRec?.otherAchievements?.length || 0);
             const expSummary =
               exp?.facilitatorExp || exp?.speakerExp || exp?.coachExp || exp?.professionalExp || '';
 
@@ -749,10 +908,40 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                   </div>
 
                   <div className="pt-2 border-t border-slate-100 space-y-1.5 text-xs">
-                    <p className="text-slate-800">
-                      <span className="font-semibold text-[#0B1F3B]">Kepakaran Utama:</span>{' '}
-                      {p.primaryExpertise || 'Belum diisi'}
-                    </p>
+                    <div className="text-slate-800">
+                      <span className="font-semibold text-[#0B1F3B]">
+                        Kepakaran Utama (Digital &amp; AI):
+                      </span>{' '}
+                      {digitalEntries.length > 0 ? (
+                        <ul className="mt-1 space-y-1">
+                          {digitalEntries.slice(0, 3).map((de) => (
+                            <li key={de.id} className="text-xs text-slate-700 leading-snug">
+                              <span className="font-semibold text-[#0B1F3B]">
+                                {de.categoryCode} · {de.subExpertise}
+                              </span>{' '}
+                              <span className="text-slate-500">
+                                ({de.domainCode} {de.domainName})
+                              </span>
+                            </li>
+                          ))}
+                          {digitalEntries.length > 3 && (
+                            <li className="text-[11px] font-medium text-blue-700">
+                              +{digitalEntries.length - 3} kepakaran utama lagi
+                            </li>
+                          )}
+                        </ul>
+                      ) : (
+                        <span className="text-slate-500">Belum diisi</span>
+                      )}
+                    </div>
+                    {p.primaryExpertise && (
+                      <p className="text-slate-700">
+                        <span className="font-semibold text-[#0B1F3B]">
+                          Bidang Kepakaran (Profil):
+                        </span>{' '}
+                        {p.primaryExpertise}
+                      </p>
+                    )}
                     {(iabCertCodes.length > 0 || iabModules.length > 0) && (
                       <p className="text-slate-700">
                         <span className="font-semibold text-[#0B1F3B]">Kompetensi IAB:</span>{' '}
@@ -795,6 +984,17 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                       <p className="text-slate-600">
                         <span className="font-semibold text-slate-700">Fungsi Aktif:</span>{' '}
                         {activeFnLabels.join(' · ')}
+                      </p>
+                    )}
+                    {(p.highestQualification || teachCount > 0 || achCount > 0) && (
+                      <p className="text-slate-600">
+                        {p.highestQualification ? `Kelulusan: ${p.highestQualification}` : ''}
+                        {teachCount > 0
+                          ? `${p.highestQualification ? ' · ' : ''}Mengajar: ${teachCount} rekod`
+                          : ''}
+                        {achCount > 0
+                          ? `${p.highestQualification || teachCount > 0 ? ' · ' : ''}Pencapaian: ${achCount} rekod`
+                          : ''}
                       </p>
                     )}
                     {expSummary && (

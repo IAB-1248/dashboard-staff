@@ -1,13 +1,15 @@
 import * as XLSX from 'xlsx';
-import type { AuditLog, CompetencyItem, StaffProfile } from '../types/iab';
+import type { AuditLog, CompetencyItem, DigitalExpertiseEntry, StaffProfile } from '../types/iab';
 
 export function exportStaffProfilesToExcel(
   profiles: StaffProfile[],
   fileNamePrefix = 'IAB_Modal_Insan',
-  compMap?: Map<string, CompetencyItem[]>
+  compMap?: Map<string, CompetencyItem[]>,
+  digitalExpMap?: Map<string, DigitalExpertiseEntry[]>
 ) {
   const rows = profiles.map((p) => {
     const compItems = compMap?.get(p.staffId) || [];
+    const digitalEntries = digitalExpMap?.get(p.staffId) || [];
     const appSkills = compItems.filter((i) => i.skillType === 'aplikasi');
     const knowSkills = compItems.filter((i) => i.skillType === 'pengetahuan');
     const otherSkills = compItems.filter(
@@ -18,6 +20,13 @@ export function exportStaffProfilesToExcel(
       `${i.categoryName} (${i.level}, ${i.years} thn${
         i.certificateDriveFileId ? ', Ada Sijil' : i.hasCertificate ? ', Sijil Belum Muat Naik' : ''
       })`;
+
+    const digitalExpertiseSummary =
+      digitalEntries.length > 0
+        ? digitalEntries
+            .map((de) => `${de.categoryCode} – ${de.categoryName}: ${de.subExpertise}`)
+            .join('; ')
+        : p.primaryExpertise || 'Belum Diisi';
 
     const combinedSummary =
       compItems.length > 0
@@ -37,7 +46,8 @@ export function exportStaffProfilesToExcel(
       Pusat: p.centerName || 'Belum Diisi',
       Jabatan: p.departmentName || 'Belum Diisi',
       'Kelayakan Tertinggi': p.highestQualification || 'Belum Diisi',
-      'Kepakaran Utama': p.primaryExpertise || 'Belum Diisi',
+      'Kepakaran Utama (Digital & AI)': digitalExpertiseSummary,
+      'Kepakaran Utama (Profil)': p.primaryExpertise || 'Belum Diisi',
       'Kepakaran Kedua': p.secondaryExpertise || '-',
       'Kemahiran Aplikasi AI': appSkills.length ? appSkills.map(formatItem).join('; ') : '-',
       'Kemahiran Pengetahuan AI':

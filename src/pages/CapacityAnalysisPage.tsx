@@ -18,6 +18,7 @@ import {
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
   DEFAULT_EXPERTISE_CATEGORIES,
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
+  DIGITAL_EXPERTISE_TAXONOMY,
   IAB_CERT_DEFINITIONS,
   IAB_CERT_SHORT_CODES,
   RESEARCH_PUBLICATION_TYPES,
@@ -25,26 +26,33 @@ import {
   isCountableStaff,
 } from '../lib/constants';
 import {
+  getAllAchievementsForScope,
   getAllExpertiseForScope,
   getAllPublicationsForScope,
   getAllStaffFunctionsForScope,
+  getAllTeachingExperiencesForScope,
   getSystemSettings,
 } from '../services/firestoreService';
 import type {
   CompetencyItem,
   CompetencyRecord,
   Department,
+  DigitalExpertiseEntry,
+  DigitalExpertiseRecord,
   ExpertiseRecord,
   IabCompetencyRecord,
   Publication,
+  StaffAchievementsRecord,
   StaffFunctionsRecord,
   StaffProfile,
   SystemSetting,
+  TeachingExperienceRecord,
 } from '../types/iab';
 
 interface CapacityAnalysisPageProps {
   profiles: StaffProfile[];
   competencyRecords?: CompetencyRecord[];
+  digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
@@ -68,6 +76,7 @@ function pct(count: number, total: number): number {
 export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   profiles,
   competencyRecords = [],
+  digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
   sysSettings: propSysSettings,
   departments,
@@ -75,6 +84,8 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   const { userAccount } = useAuth();
   const [localSettings, setLocalSettings] = useState<SystemSetting | null>(null);
   const [expertiseMap, setExpertiseMap] = useState<Map<string, ExpertiseRecord>>(new Map());
+  const [teachingMap, setTeachingMap] = useState<Map<string, TeachingExperienceRecord>>(new Map());
+  const [achievementsMap, setAchievementsMap] = useState<Map<string, StaffAchievementsRecord>>(new Map());
   const [functionsMap, setFunctionsMap] = useState<Map<string, StaffFunctionsRecord>>(new Map());
   const [publicationsMap, setPublicationsMap] = useState<Map<string, Publication[]>>(new Map());
 
@@ -121,6 +132,24 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
       })
       .catch(() => {});
 
+    getAllTeachingExperiencesForScope(userAccount)
+      .then((list) => {
+        if (cancelled) return;
+        const m = new Map<string, TeachingExperienceRecord>();
+        for (const item of list) m.set(item.staffId, item);
+        setTeachingMap(m);
+      })
+      .catch(() => {});
+
+    getAllAchievementsForScope(userAccount)
+      .then((list) => {
+        if (cancelled) return;
+        const m = new Map<string, StaffAchievementsRecord>();
+        for (const item of list) m.set(item.staffId, item);
+        setAchievementsMap(m);
+      })
+      .catch(() => {});
+
     if (!propSysSettings) {
       getSystemSettings().then(setLocalSettings).catch(() => {});
     }
@@ -137,6 +166,14 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     }
     return m;
   }, [competencyRecords]);
+
+  const digitalExpMap = useMemo(() => {
+    const m = new Map<string, DigitalExpertiseEntry[]>();
+    for (const rec of digitalExpertiseRecords) {
+      m.set(rec.staffId, rec.entries || []);
+    }
+    return m;
+  }, [digitalExpertiseRecords]);
 
   const iabMap = useMemo(() => {
     const m = new Map<string, IabCompetencyRecord>();
@@ -209,30 +246,52 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   const scopedProfiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return roleScopedStaffOptions.filter((p) => {
-      if (
-        categoryFilter !== 'ALL' &&
-        p.primaryExpertise !== categoryFilter &&
-        p.secondaryExpertise !== categoryFilter
-      ) {
-        return false;
+      const digitalEntries = digitalExpMap.get(p.staffId) || [];
+      if (categoryFilter !== 'ALL') {
+        if (categoryFilter.startsWith('DIGCAT:')) {
+          const code = categoryFilter.slice('DIGCAT:'.length);
+          if (!digitalEntries.some((de) => de.categoryCode === code)) return false;
+        } else {
+          const matchedProfile =
+            p.primaryExpertise === categoryFilter || p.secondaryExpertise === categoryFilter;
+          const matchedDigital = digitalEntries.some(
+            (de) =>
+              de.categoryName === categoryFilter ||
+              de.domainName === categoryFilter ||
+              de.subExpertise === categoryFilter
+          );
+          if (!matchedProfile && !matchedDigital) return false;
+        }
       }
       if (staffFilter !== 'ALL' && p.staffId !== staffFilter) {
         return false;
       }
       if (q) {
-        const hay = `${p.fullName || ''} ${p.staffId || ''} ${p.position || ''} ${p.departmentName || ''}`.toLowerCase();
+        const digitalHay = digitalEntries
+          .map(
+            (de) =>
+              `${de.categoryCode} ${de.categoryName} ${de.domainCode} ${de.domainName} ${de.subExpertise} ${de.details}`
+          )
+          .join(' ');
+        const hay = `${p.fullName || ''} ${p.staffId || ''} ${p.position || ''} ${p.departmentName || ''} ${digitalHay}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [roleScopedStaffOptions, categoryFilter, staffFilter, searchQuery]);
+  }, [roleScopedStaffOptions, digitalExpMap, categoryFilter, staffFilter, searchQuery]);
 
   const totalDenominator = scopedProfiles.length;
-  const filledExpertiseCount = scopedProfiles.filter((p) => Boolean(p.primaryExpertise?.trim())).length;
+  const filledExpertiseCount = scopedProfiles.filter(
+    (p) => (digitalExpMap.get(p.staffId)?.length || 0) > 0
+  ).length;
   const unfilledExpertiseCount = totalDenominator - filledExpertiseCount;
+  const filledProfileExpertiseCount = scopedProfiles.filter((p) =>
+    Boolean(p.primaryExpertise?.trim())
+  ).length;
   const filledCompCount = scopedProfiles.filter((p) => {
     const items = compMap.get(p.staffId) || [];
-    return items.length > 0 || (p.digitalCompetencies?.length || 0) > 0;
+    const digEntries = digitalExpMap.get(p.staffId) || [];
+    return items.length > 0 || digEntries.length > 0 || (p.digitalCompetencies?.length || 0) > 0;
   }).length;
   const filledIabCount = scopedProfiles.filter((p) => {
     const rec = iabMap.get(p.staffId);
@@ -371,6 +430,71 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
       certDonut,
     };
   }, [scopedProfiles, compMap, skillTypeView, totalDenominator]);
+
+  const digitalPrimaryExpertiseAnalytics = useMemo(() => {
+    let totalEntries = 0;
+    let totalEvidences = 0;
+    let staffWithEvidence = 0;
+
+    for (const p of scopedProfiles) {
+      const entries = digitalExpMap.get(p.staffId) || [];
+      totalEntries += entries.length;
+      const evCount = entries.reduce((sum, e) => sum + (e.evidences?.length || 0), 0);
+      totalEvidences += evCount;
+      if (evCount > 0) staffWithEvidence += 1;
+    }
+
+    const categoryRows = DIGITAL_EXPERTISE_TAXONOMY.map((cat) => {
+      let staffCount = 0;
+      let entryCount = 0;
+      const coveredDomainCodes = new Set<string>();
+      const subExpertiseCounts = new Map<string, number>();
+
+      for (const p of scopedProfiles) {
+        const entries = digitalExpMap.get(p.staffId) || [];
+        const matched = entries.filter((e) => e.categoryCode === cat.code);
+        if (matched.length > 0) {
+          staffCount += 1;
+          entryCount += matched.length;
+          for (const m of matched) {
+            if (m.domainCode) coveredDomainCodes.add(m.domainCode);
+            if (m.subExpertise) {
+              subExpertiseCounts.set(m.subExpertise, (subExpertiseCounts.get(m.subExpertise) || 0) + 1);
+            }
+          }
+        }
+      }
+
+      const topSubs = Array.from(subExpertiseCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([name, cnt]) => `${name} (${cnt})`);
+
+      let statusText = 'Kapasiti Mencukupi';
+      if (staffCount === 0) statusText = 'Tiada Rekod';
+      else if (staffCount === 1) statusText = 'Kebergantungan Tunggal (1 Pakar)';
+
+      return {
+        code: cat.code,
+        name: cat.name,
+        shortLabel: `${cat.code} – ${cat.name.length > 26 ? `${cat.name.slice(0, 24)}...` : cat.name}`,
+        staffCount,
+        entryCount,
+        domainCoveredCount: coveredDomainCodes.size,
+        totalDomains: cat.domains.length,
+        pct: pct(staffCount, totalDenominator),
+        statusText,
+        topSubs,
+      };
+    });
+
+    return {
+      totalEntries,
+      totalEvidences,
+      staffWithEvidence,
+      categoryRows,
+    };
+  }, [scopedProfiles, digitalExpMap, totalDenominator]);
 
   const competencyBarData = useMemo(() => {
     return competencyCategories.map((cat) => {
@@ -538,14 +662,57 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     let facilitator = 0;
     let speaker = 0;
     let coach = 0;
+    let teachingRecords = 0;
+    let achievementRecords = 0;
     for (const p of scopedProfiles) {
       const exp = expertiseMap.get(p.staffId);
-      if (exp?.facilitatorExp?.trim()) facilitator += 1;
-      if (exp?.speakerExp?.trim()) speaker += 1;
-      if (exp?.coachExp?.trim()) coach += 1;
+      const fn = functionsMap.get(p.staffId);
+      const teach = teachingMap.get(p.staffId);
+      const ach = achievementsMap.get(p.staffId);
+      const iab = iabMap.get(p.staffId);
+
+      const isFac =
+        Boolean(exp?.facilitatorExp?.trim()) ||
+        Boolean(fn?.trainings?.some((t) => t.role.toLowerCase().includes('fasilitator'))) ||
+        Boolean(teach?.iabTeachingList?.some((t) => t.teachingType.toLowerCase().includes('fasilitator'))) ||
+        Boolean(teach?.externalTeachingList?.some((t) => t.teachingType.toLowerCase().includes('fasilitator')));
+      const isSpk =
+        Boolean(exp?.speakerExp?.trim()) ||
+        Boolean(fn?.trainings?.some((t) => t.role.toLowerCase().includes('penceramah'))) ||
+        Boolean(teach?.iabTeachingList?.some((t) => t.teachingType.toLowerCase().includes('penceramah'))) ||
+        Boolean(teach?.externalTeachingList?.some((t) => t.teachingType.toLowerCase().includes('penceramah')));
+      const isCoach =
+        Boolean(exp?.coachExp?.trim()) ||
+        Boolean(fn?.trainings?.some((t) => /coach|pembimbing/i.test(t.role))) ||
+        Boolean(teach?.iabTeachingList?.some((t) => /coach|pembimbing/i.test(t.teachingType))) ||
+        Boolean(
+          iab?.certifications?.some(
+            (c) => c.status === 'Ada' && (c.key === 'certifiedCoach' || c.key === 'certifiedMasterCoach')
+          )
+        );
+
+      if (isFac) facilitator += 1;
+      if (isSpk) speaker += 1;
+      if (isCoach) coach += 1;
+      if (
+        (teach?.iabTeachingList?.length || 0) +
+          (teach?.schoolTeachingList?.length || 0) +
+          (teach?.externalTeachingList?.length || 0) >
+        0
+      ) {
+        teachingRecords += 1;
+      }
+      if (
+        (ach?.apcAwards?.length || 0) +
+          (ach?.innovations?.length || 0) +
+          (ach?.otherAchievements?.length || 0) >
+        0
+      ) {
+        achievementRecords += 1;
+      }
     }
-    return { facilitator, speaker, coach };
-  }, [scopedProfiles, expertiseMap]);
+    return { facilitator, speaker, coach, teachingRecords, achievementRecords };
+  }, [scopedProfiles, expertiseMap, functionsMap, teachingMap, achievementsMap, iabMap]);
 
   const qualPieData = useMemo(() => {
     const m = new Map<string, number>();
@@ -573,7 +740,10 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
         const totalCapable = scopedProfiles.filter(
           (p) => p.primaryExpertise === cat || p.secondaryExpertise === cat
         ).length;
-        const percent = filledExpertiseCount > 0 ? Math.round((totalCapable / filledExpertiseCount) * 100) : 0;
+        const percent =
+          filledProfileExpertiseCount > 0
+            ? Math.round((totalCapable / filledProfileExpertiseCount) * 100)
+            : 0;
 
         let statusText = 'Kapasiti Mencukupi';
         if (totalCapable === 0) {
@@ -594,7 +764,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
         };
       })
       .sort((a, b) => a.totalCapable - b.totalCapable);
-  }, [scopedProfiles, expertiseCategories, filledExpertiseCount, dataSufficiencyWarning]);
+  }, [scopedProfiles, expertiseCategories, filledProfileExpertiseCount, dataSufficiencyWarning]);
 
   const expertiseChartData = useMemo(
     () =>
@@ -661,14 +831,23 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               aria-label="Tapis Bidang Kepakaran"
-              className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white"
+              className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white max-w-[260px]"
             >
-              <option value="ALL">Semua Bidang Kepakaran</option>
-              {expertiseCategories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
+              <option value="ALL">Semua Kepakaran Utama &amp; Bidang</option>
+              <optgroup label="Kepakaran Utama Digital & AI (K01–K08)">
+                {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => (
+                  <option key={cat.code} value={`DIGCAT:${cat.code}`}>
+                    {cat.code} – {cat.name}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Bidang Kepakaran Profil">
+                {expertiseCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </optgroup>
             </select>
             {(userAccount?.isAdmin || isL1Center || isL2Locked) && (
               <>
@@ -760,7 +939,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               </span>
             </p>
             <p className="text-[11px] text-amber-700/80 mt-0.5">
-              {unfilledExpertiseCount} profil belum mengisi bidang utama
+              {unfilledExpertiseCount} belum isi Kepakaran Utama Digital &amp; AI
             </p>
           </div>
         </div>
@@ -771,9 +950,8 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             <div className="flex items-start gap-2">
               <Info className="w-4 h-4 text-[#0B1F3B] shrink-0 mt-0.5" />
               <span>
-                <strong className="text-[#0B1F3B]">Kaedah Pengiraan:</strong> Peratusan kapasiti dikira berdasarkan{' '}
-                <strong className="font-mono-tabular">{totalDenominator}</strong> pegawai dalam skop semasa. Peratusan jadual jurang menggunakan denominator{' '}
-                <strong className="font-mono-tabular">{filledExpertiseCount}</strong> profil yang mengisi kepakaran.
+                <strong className="text-[#0B1F3B]">Kaedah Pengiraan:</strong> Peratusan kapasiti dan kepakaran utama digital &amp; AI dikira berdasarkan{' '}
+                <strong className="font-mono-tabular">{totalDenominator}</strong> pegawai dalam skop semasa ({filledExpertiseCount} mengisi Kepakaran Utama Digital &amp; AI).
               </span>
             </div>
             <span className="text-[11px] text-slate-500 font-mono-tabular shrink-0">
@@ -786,7 +964,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <span>
                 <strong>Peringatan Kualiti Data:</strong> Terdapat{' '}
-                <span className="font-mono-tabular font-semibold">{unfilledExpertiseCount}</span> profil belum mengisi kepakaran utama dan{' '}
+                <span className="font-mono-tabular font-semibold">{unfilledExpertiseCount}</span> profil belum mengisi Kepakaran Utama Digital &amp; AI dan{' '}
                 <span className="font-mono-tabular font-semibold">{incompleteProfilesCount}</span> profil di bawah 100% kelengkapan.
               </span>
             </div>
@@ -1127,6 +1305,195 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               </div>
             </div>
           </div>
+
+          {/* KEPAKARAN UTAMA DIGITAL DAN AI (K01–K08) */}
+          <div className="border border-blue-200 rounded-xl overflow-hidden bg-blue-50/40">
+            <div className="px-5 py-3.5 bg-blue-700 text-white flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold tracking-wide uppercase">
+                  KEPAKARAN UTAMA DIGITAL DAN AI (K01–K08)
+                </h3>
+                <p className="text-xs text-blue-100">
+                  Bacaan terus daripada rekod Kepakaran Utama Digital dan AI yang didaftarkan oleh pegawai
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular bg-blue-800/70 px-3 py-1.5 rounded-lg">
+                <span>{filledExpertiseCount} Pegawai</span>
+                <span>·</span>
+                <span>{digitalPrimaryExpertiseAnalytics.totalEntries} Rekod</span>
+                <span>·</span>
+                <span>{digitalPrimaryExpertiseAnalytics.totalEvidences} Bukti/Portfolio</span>
+              </div>
+            </div>
+
+            <div className="p-5 space-y-5 bg-white">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-5 border border-slate-200 rounded-xl p-4 min-w-0">
+                  <h4 className="text-sm font-bold text-[#0B1F3B]">
+                    Taburan Kepakaran Utama (K01–K08)
+                  </h4>
+                  <p className="text-xs text-slate-500 mb-3">
+                    Bilangan pegawai &amp; rekod mengikut 8 kategori kepakaran utama Digital &amp; AI
+                  </p>
+                  <div className="h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={digitalPrimaryExpertiseAnalytics.categoryRows}
+                        layout="vertical"
+                        margin={{ top: 4, right: 16, left: 10, bottom: 4 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                        <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <YAxis
+                          type="category"
+                          dataKey="code"
+                          width={42}
+                          tick={{ fontSize: 11, fontWeight: 600 }}
+                        />
+                        <Tooltip
+                          labelFormatter={(code) => {
+                            const found = digitalPrimaryExpertiseAnalytics.categoryRows.find(
+                              (r) => r.code === code
+                            );
+                            return found ? `${found.code} – ${found.name}` : String(code);
+                          }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        <Bar dataKey="staffCount" name="Bil. Pegawai" fill="#1D4ED8" radius={[0, 4, 4, 0]} />
+                        <Bar dataKey="entryCount" name="Bil. Rekod" fill="#0284C7" radius={[0, 4, 4, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7 border border-blue-200 rounded-xl overflow-hidden bg-blue-50">
+                  <div className="px-4 py-2.5 bg-blue-600 text-white text-xs font-bold uppercase tracking-wide">
+                    Analisis Liputan &amp; Jurang Kategori Kepakaran Utama (K01–K08)
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-blue-100/80 border-b border-blue-200 text-blue-950">
+                        <tr>
+                          <th className="py-2 px-3 font-semibold">Kategori Kepakaran Utama</th>
+                          <th className="py-2 px-3 font-semibold text-right">Pegawai</th>
+                          <th className="py-2 px-3 font-semibold text-right">Rekod</th>
+                          <th className="py-2 px-3 font-semibold text-right">Domain</th>
+                          <th className="py-2 px-3 font-semibold">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-blue-200 bg-blue-50">
+                        {digitalPrimaryExpertiseAnalytics.categoryRows.map((row) => (
+                          <tr key={row.code} className="hover:bg-blue-100/70">
+                            <td className="py-2 px-3">
+                              <div className="font-semibold text-[#0B1F3B]">
+                                {row.code} – {row.name}
+                              </div>
+                              {row.topSubs.length > 0 && (
+                                <div className="text-[11px] text-slate-600 mt-0.5">
+                                  Subkepakaran: {row.topSubs.join(', ')}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono-tabular font-bold text-[#0B1F3B]">
+                              {row.staffCount}{' '}
+                              <span className="text-[11px] font-normal text-slate-600">
+                                ({row.pct}%)
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono-tabular text-slate-700">
+                              {row.entryCount}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono-tabular text-slate-700">
+                              {row.domainCoveredCount}/{row.totalDomains}
+                            </td>
+                            <td className="py-2 px-3">
+                              <span
+                                className={`font-semibold ${
+                                  row.staffCount === 0
+                                    ? 'text-red-700'
+                                    : row.staffCount === 1
+                                    ? 'text-amber-700'
+                                    : 'text-emerald-700'
+                                }`}
+                              >
+                                {row.statusText}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              {activeDepts.length > 0 && (
+                <div className="border border-slate-200 rounded-xl p-4 space-y-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-[#0B1F3B]">
+                      Heatmap Kepakaran Utama Digital &amp; AI Mengikut Jabatan (K01–K08)
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Bilangan pegawai yang mendaftarkan Kepakaran Utama mengikut kategori K01–K08 di setiap jabatan
+                    </p>
+                  </div>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-blue-700 text-white">
+                        <tr>
+                          <th className="py-2 px-3 font-semibold">Jabatan</th>
+                          {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => (
+                            <th
+                              key={cat.code}
+                              title={cat.name}
+                              className="py-2 px-3 font-semibold text-center"
+                            >
+                              {cat.code}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-blue-100 bg-blue-50/40">
+                        {activeDepts.map((dept) => {
+                          const deptStaff = scopedProfiles.filter((p) => p.departmentId === dept.id);
+                          return (
+                            <tr key={dept.id}>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B] whitespace-nowrap">
+                                {dept.name}
+                              </td>
+                              {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => {
+                                const count = deptStaff.filter((p) =>
+                                  (digitalExpMap.get(p.staffId) || []).some(
+                                    (de) => de.categoryCode === cat.code
+                                  )
+                                ).length;
+                                const cellBg =
+                                  count === 0
+                                    ? 'bg-slate-50 text-slate-400'
+                                    : count === 1
+                                    ? 'bg-amber-100 text-amber-900 font-semibold'
+                                    : count === 2
+                                    ? 'bg-sky-100 text-sky-900 font-bold'
+                                    : 'bg-emerald-700 text-white font-bold';
+                                return (
+                                  <td
+                                    key={cat.code}
+                                    className={`py-2 px-3 text-center font-mono-tabular ${cellBg}`}
+                                  >
+                                    {count}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1148,12 +1515,16 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3 text-xs font-mono-tabular bg-white/10 px-3 py-1.5 rounded-lg">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-mono-tabular bg-white/10 px-3 py-1.5 rounded-lg">
             <span>Fasilitator: {roleExpCounts.facilitator}</span>
             <span>·</span>
             <span>Penceramah: {roleExpCounts.speaker}</span>
             <span>·</span>
             <span>Coach: {roleExpCounts.coach}</span>
+            <span>·</span>
+            <span>Mengajar: {roleExpCounts.teachingRecords}</span>
+            <span>·</span>
+            <span>Pencapaian: {roleExpCounts.achievementRecords}</span>
           </div>
         </div>
 
@@ -1408,7 +1779,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
                     <th className="py-2.5 px-3 font-semibold text-right">Pakar Kedua</th>
                     <th className="py-2.5 px-3 font-semibold text-right">Jumlah Kapasiti</th>
                     <th className="py-2.5 px-3 font-semibold text-right">
-                      % (drpd {filledExpertiseCount} diisi)
+                      % (drpd {filledProfileExpertiseCount} diisi)
                     </th>
                     <th className="py-2.5 px-3 font-semibold">Status Analisis</th>
                   </tr>

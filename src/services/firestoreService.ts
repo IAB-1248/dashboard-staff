@@ -2986,6 +2986,46 @@ export function subscribeScopedCompetencies(
   );
 }
 
+export async function getAllDigitalExpertiseForScope(
+  user: UserAccount
+): Promise<DigitalExpertiseRecord[]> {
+  const col = collection(db, 'digital_expertise');
+  let q;
+  if (user.isAdmin) q = query(col);
+  else if (user.role === 'L1' && user.centerId) q = query(col, where('centerId', '==', user.centerId));
+  else if (user.role === 'L2' && user.departmentId) q = query(col, where('departmentId', '==', user.departmentId));
+  else if (user.role === 'L3' || user.role === 'L4') q = query(col, where('status', '==', 'active'));
+  else q = query(col, where('uid', '==', user.uid));
+
+  try {
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as DigitalExpertiseRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'digital_expertise');
+  }
+}
+
+export function subscribeScopedDigitalExpertise(
+  user: UserAccount,
+  onData: (records: DigitalExpertiseRecord[]) => void
+) {
+  const col = collection(db, 'digital_expertise');
+  let q;
+  if (user.isAdmin) q = query(col);
+  else if (user.role === 'L1' && user.centerId) q = query(col, where('centerId', '==', user.centerId));
+  else if (user.role === 'L2' && user.departmentId) q = query(col, where('departmentId', '==', user.departmentId));
+  else if (user.role === 'L3' || user.role === 'L4') q = query(col, where('status', '==', 'active'));
+  else q = query(col, where('uid', '==', user.uid));
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as DigitalExpertiseRecord));
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'digital_expertise')
+  );
+}
+
 export function subscribeScopedIabCompetencies(
   user: UserAccount,
   onData: (records: IabCompetencyRecord[]) => void
@@ -3527,6 +3567,44 @@ export async function getAllPublicationsForScope(user: UserAccount): Promise<Pub
       .filter((p) => p.status === 'active');
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'publications');
+  }
+}
+
+export async function getAllTeachingExperiencesForScope(
+  user: UserAccount
+): Promise<TeachingExperienceRecord[]> {
+  const col = collection(db, 'teaching_experiences');
+  let q;
+  if (user.isAdmin) q = query(col);
+  else if (user.role === 'L1' && user.centerId) q = query(col, where('centerId', '==', user.centerId));
+  else if (user.role === 'L2' && user.departmentId) q = query(col, where('departmentId', '==', user.departmentId));
+  else if (user.role === 'L3' || user.role === 'L4') q = query(col, where('status', '==', 'active'));
+  else q = query(col, where('uid', '==', user.uid));
+
+  try {
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as TeachingExperienceRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'teaching_experiences');
+  }
+}
+
+export async function getAllAchievementsForScope(
+  user: UserAccount
+): Promise<StaffAchievementsRecord[]> {
+  const col = collection(db, 'staff_achievements');
+  let q;
+  if (user.isAdmin) q = query(col);
+  else if (user.role === 'L1' && user.centerId) q = query(col, where('centerId', '==', user.centerId));
+  else if (user.role === 'L2' && user.departmentId) q = query(col, where('departmentId', '==', user.departmentId));
+  else if (user.role === 'L3' || user.role === 'L4') q = query(col, where('status', '==', 'active'));
+  else q = query(col, where('uid', '==', user.uid));
+
+  try {
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as StaffAchievementsRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'staff_achievements');
   }
 }
 
