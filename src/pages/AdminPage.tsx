@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Cloud,
+  Cpu,
   Database,
   Download,
   ExternalLink,
@@ -61,9 +62,11 @@ import {
   getSystemSettings,
   makeRecordId,
   purgeLegacyUatRecords,
+  reviewSubkepakaranProposal,
   saveDepartment,
   saveOrganization,
   saveSystemSettings,
+  subscribeAllSubkepakaranProposalsAdmin,
   subscribeAuditLogs,
   subscribeInvitations,
   subscribeUsers,
@@ -77,6 +80,7 @@ import type {
   OrganizationCenter,
   ProfilePhoto,
   StaffProfile,
+  SubkepakaranProposal,
   SystemSetting,
   UserAccount,
   UserInvitation,
@@ -105,7 +109,8 @@ type AdminSection =
   | 'audit'
   | 'export'
   | 'backup'
-  | 'monitoring';
+  | 'monitoring'
+  | 'subkepakaran';
 
 const ADMIN_MENU: Array<{
   id: AdminSection;
@@ -125,6 +130,7 @@ const ADMIN_MENU: Array<{
   { id: 'export', label: '11. Eksport Data Rasmi', icon: FileSpreadsheet },
   { id: 'backup', label: '12. Sandaran & Pemulihan', icon: Database },
   { id: 'monitoring', label: '13. Pemantauan Kelengkapan', icon: ShieldCheck },
+  { id: 'subkepakaran', label: '14. Cadangan Subkepakaran AI', icon: Cpu },
 ];
 
 const DEV_CALLBACK_URL =
@@ -162,6 +168,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [photosAdmin, setPhotosAdmin] = useState<ProfilePhoto[]>([]);
   const [driveStatus, setDriveStatus] = useState<DriveStatusResponse | null>(null);
   const [loadingDrive, setLoadingDrive] = useState(false);
+  const [subkepakaranProposals, setSubkepakaranProposals] = useState<SubkepakaranProposal[]>([]);
+  const [proposalFilter, setProposalFilter] = useState<'ALL' | 'pending' | 'approved' | 'rejected'>('ALL');
+  const [reviewNotesDraft, setReviewNotesDraft] = useState<Record<string, string>>({});
+  const [reviewingProposalId, setReviewingProposalId] = useState<string | null>(null);
 
   // Confirm Dialog state
   const [confirmState, setConfirmState] = useState<{
@@ -248,6 +258,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     const unsubUsers = subscribeUsers(setUsers);
     const unsubInv = subscribeInvitations(setInvitations);
     const unsubAudit = subscribeAuditLogs(setAuditLogs);
+    const unsubSubProps = subscribeAllSubkepakaranProposalsAdmin(setSubkepakaranProposals);
 
     getSystemSettings()
       .then((s) => {
@@ -263,6 +274,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       unsubUsers();
       unsubInv();
       unsubAudit();
+      unsubSubProps();
     };
   }, [userAccount?.isAdmin]);
 
@@ -2296,6 +2308,145 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
             </div>
           )}
+
+          {/* 14. CADANGAN SUBKEPAKARAN BAHARU AI (ADMIN REVIEW) */}
+          {section === 'subkepakaran' && (() => {
+            const filteredProps = subkepakaranProposals.filter((p) =>
+              proposalFilter === 'ALL' ? true : p.status === proposalFilter
+            );
+            const pendingCount = subkepakaranProposals.filter((p) => p.status === 'pending').length;
+
+            return (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-bold text-[#0B1F3B]">
+                      Semakan Cadangan Subkepakaran Baharu ({subkepakaranProposals.length})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Cadangan daripada pegawai melalui pilihan "Lain-lain – Cadangan Subkepakaran Baharu" tidak dimasukkan secara automatik ke katalog induk sehingga disemak oleh Pentadbir ({pendingCount} menunggu semakan).
+                    </p>
+                  </div>
+                  <select
+                    value={proposalFilter}
+                    onChange={(e) => setProposalFilter(e.target.value as typeof proposalFilter)}
+                    className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="ALL">Semua Status</option>
+                    <option value="pending">Menunggu Semakan ({pendingCount})</option>
+                    <option value="approved">Diluluskan</option>
+                    <option value="rejected">Ditolak</option>
+                  </select>
+                </div>
+
+                {filteredProps.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-8 text-center">
+                    Tiada cadangan subkepakaran baharu dalam kategori ini.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {filteredProps.map((prop) => (
+                      <div key={prop.id} className="py-4 space-y-2.5 text-xs">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <p className="font-bold text-sm text-[#0B1F3B]">{prop.proposedName}</p>
+                            <p className="text-slate-600">
+                              <span className="font-mono-tabular font-semibold">{prop.categoryCode}</span> ({prop.categoryName}) &middot;{' '}
+                              <span className="font-mono-tabular font-semibold">{prop.domainCode}</span> ({prop.domainName})
+                            </p>
+                            <p className="text-slate-500">
+                              Dicadangkan oleh: <span className="font-semibold text-slate-700">{prop.staffName}</span> ({prop.staffId})
+                            </p>
+                          </div>
+                          <span
+                            className={`font-bold uppercase tracking-wide ${
+                              prop.status === 'approved'
+                                ? 'text-emerald-700'
+                                : prop.status === 'rejected'
+                                ? 'text-red-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {prop.status === 'approved'
+                              ? 'Diluluskan'
+                              : prop.status === 'rejected'
+                              ? 'Ditolak'
+                              : 'Menunggu Semakan'}
+                          </span>
+                        </div>
+
+                        {prop.status === 'pending' ? (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <input
+                              type="text"
+                              value={reviewNotesDraft[prop.id] || ''}
+                              onChange={(e) =>
+                                setReviewNotesDraft((prev) => ({
+                                  ...prev,
+                                  [prop.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Catatan semakan Admin (pilihan)..."
+                              className="flex-1 min-w-[200px] px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                            />
+                            <button
+                              type="button"
+                              disabled={reviewingProposalId === prop.id}
+                              onClick={async () => {
+                                setReviewingProposalId(prop.id);
+                                try {
+                                  await reviewSubkepakaranProposal({
+                                    proposalId: prop.id,
+                                    status: 'approved',
+                                    reviewNotes: reviewNotesDraft[prop.id] || '',
+                                  });
+                                  showToast('success', `Cadangan "${prop.proposedName}" diluluskan.`);
+                                } catch (err: any) {
+                                  showToast('error', err?.message || 'Gagal mengemas kini status cadangan.');
+                                } finally {
+                                  setReviewingProposalId(null);
+                                }
+                              }}
+                              className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg disabled:opacity-50"
+                            >
+                              Luluskan
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reviewingProposalId === prop.id}
+                              onClick={async () => {
+                                setReviewingProposalId(prop.id);
+                                try {
+                                  await reviewSubkepakaranProposal({
+                                    proposalId: prop.id,
+                                    status: 'rejected',
+                                    reviewNotes: reviewNotesDraft[prop.id] || '',
+                                  });
+                                  showToast('success', `Cadangan "${prop.proposedName}" ditolak.`);
+                                } catch (err: any) {
+                                  showToast('error', err?.message || 'Gagal mengemas kini status cadangan.');
+                                } finally {
+                                  setReviewingProposalId(null);
+                                }
+                              }}
+                              className="px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 rounded-lg disabled:opacity-50"
+                            >
+                              Tolak
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-slate-500">
+                            Disemak oleh: {prop.reviewedBy || '-'}
+                            {prop.reviewNotes ? ` · Catatan: ${prop.reviewNotes}` : ''}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 

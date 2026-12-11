@@ -478,6 +478,53 @@
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "staffId", "uid", "iabTeachingList", "schoolTeachingList", "externalTeachingList", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "DigitalExpertiseRecord": {
+      "title": "DigitalExpertiseRecord",
+      "description": "Rekod Kepakaran Utama Digital dan AI pegawai berdasarkan taksonomi K01-K08, perincian kepakaran dan bukti/portfolio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "staffId": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "centerId": { "type": "string", "maxLength": 64 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "entries": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "staffId", "uid", "entries", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "SubkepakaranProposal": {
+      "title": "SubkepakaranProposal",
+      "description": "Cadangan subkepakaran baharu yang dihantar oleh pegawai untuk semakan dan kelulusan Pentadbir sebelum dimasukkan ke katalog.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "staffId": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 160 },
+        "centerId": { "type": "string", "maxLength": 64 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "categoryCode": { "type": "string", "maxLength": 16 },
+        "categoryName": { "type": "string", "maxLength": 160 },
+        "domainCode": { "type": "string", "maxLength": 24 },
+        "domainName": { "type": "string", "maxLength": 160 },
+        "proposedName": { "type": "string", "maxLength": 240 },
+        "mainRecordId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewNotes": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "staffId", "uid", "staffName", "categoryCode", "categoryName", "domainCode", "domainName", "proposedName", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
     }
   },
   "firestore": {
@@ -516,6 +563,14 @@
     "/competencies/{compId}": {
       "schema": { "$ref": "#/entities/CompetencyRecord" },
       "description": "Rekod kompetensi digital dan AI pegawai."
+    },
+    "/digital_expertise/{expId}": {
+      "schema": { "$ref": "#/entities/DigitalExpertiseRecord" },
+      "description": "Rekod Kepakaran Utama Digital dan AI pegawai beserta bukti/portfolio."
+    },
+    "/subkepakaran_proposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/SubkepakaranProposal" },
+      "description": "Koleksi berasingan cadangan subkepakaran baharu menunggu semakan Pentadbir."
     },
     "/iab_competencies/{compId}": {
       "schema": { "$ref": "#/entities/IabCompetencyRecord" },

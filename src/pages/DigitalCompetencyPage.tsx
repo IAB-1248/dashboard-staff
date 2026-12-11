@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DigitalExpertiseSection } from '../components/DigitalExpertiseSection';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import {
@@ -36,6 +37,7 @@ import {
 import {
   getStaffProfileBundle,
   getSystemSettings,
+  listSubkepakaranProposalsForStaff,
   makeRecordId,
   saveCertificateMetadata,
   saveStaffCompetencies,
@@ -46,12 +48,14 @@ import type {
   CompetencyItem,
   CompetencySkillType,
   Department,
+  DigitalExpertiseEntry,
   ExpertiseRecord,
   ProfilePhoto,
   Publication,
   Qualification,
   StaffPrivatePII,
   StaffProfile,
+  SubkepakaranProposal,
   SystemSetting,
   UserAccount,
 } from '../types/iab';
@@ -140,6 +144,8 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
   const [bundlePhoto, setBundlePhoto] = useState<ProfilePhoto | null>(null);
 
   const [competencyItems, setCompetencyItems] = useState<CompetencyItem[]>([]);
+  const [digitalExpertiseEntries, setDigitalExpertiseEntries] = useState<DigitalExpertiseEntry[]>([]);
+  const [subkepakaranProposals, setSubkepakaranProposals] = useState<SubkepakaranProposal[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
 
   // Modal state
@@ -249,7 +255,10 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
       setBundlePubs(bundle.publications);
       setBundlePhoto(bundle.photo);
       setCompetencyItems(bundle.competencies?.items || []);
+      setDigitalExpertiseEntries(bundle.digitalExpertise?.entries || []);
       setCertificates(bundle.certificates);
+      const propList = await listSubkepakaranProposalsForStaff(staffIdToLoad).catch(() => []);
+      setSubkepakaranProposals(propList);
     } catch (err: any) {
       showToast('error', err?.message || 'Gagal memuatkan rekod kompetensi digital & AI.');
     } finally {
@@ -612,7 +621,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
           <div>
             <h1 className="text-xl font-extrabold text-[#0B1F3B]">Kompetensi Digital dan AI</h1>
             <p className="text-xs text-slate-500 mt-1">
-              Senarai kemahiran aplikasi dan kemahiran pengetahuan digital/AI yang dikuasai bersama tahap penguasaan, tahun pengalaman, tempoh sah laku dan status sijil kursus.
+              Senarai kepakaran utama digital &amp; AI, kemahiran aplikasi dan kemahiran pengetahuan yang dikuasai bersama perincian, portfolio bukti serta sijil kursus.
             </p>
           </div>
         </div>
@@ -658,7 +667,23 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
         </div>
       ) : (
         <div className="space-y-6">
-          {/* SECTION 1: KEMAHIRAN APLIKASI */}
+          {/* SECTION 1: KEPAKARAN UTAMA DIGITAL DAN AI */}
+          <DigitalExpertiseSection
+            selectedStaffId={selectedStaffId}
+            activeProfile={activeProfile}
+            userAccount={userAccount}
+            isOwnRecord={isOwnRecord}
+            canEdit={canEdit}
+            driveStatus={driveStatus}
+            entries={digitalExpertiseEntries}
+            proposals={subkepakaranProposals}
+            onEntriesUpdated={setDigitalExpertiseEntries}
+            onProposalCreated={(prop) => setSubkepakaranProposals((prev) => [prop, ...prev])}
+            onCertificateCreated={(cert) => setCertificates((prev) => [cert, ...prev])}
+            onOpenPreview={(preview) => setCompCertPreview(preview)}
+          />
+
+          {/* SECTION 2: KEMAHIRAN APLIKASI */}
           <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
             <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">

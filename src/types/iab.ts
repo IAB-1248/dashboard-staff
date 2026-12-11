@@ -603,6 +603,68 @@ export interface StaffAchievementsRecord {
   updatedBy: string;
 }
 
+export interface DigitalEvidenceItem {
+  id: string;
+  evidenceTypeCode: string;
+  evidenceTypeLabel: string;
+  url: string;
+  driveFileId: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  certificateId: string;
+}
+
+export interface DigitalExpertiseEntry {
+  id: string;
+  categoryCode: string;
+  categoryName: string;
+  domainCode: string;
+  domainName: string;
+  subExpertise: string;
+  isCustomSubExpertise: boolean;
+  customProposalId: string;
+  details: string;
+  evidences: DigitalEvidenceItem[];
+}
+
+export interface DigitalExpertiseRecord {
+  id: string;
+  staffId: string;
+  uid: string;
+  centerId: string;
+  departmentId: string;
+  entries: DigitalExpertiseEntry[];
+  status: 'active' | 'draft';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  createdBy: string;
+  updatedBy: string;
+}
+
+export interface SubkepakaranProposal {
+  id: string;
+  staffId: string;
+  uid: string;
+  staffName: string;
+  centerId: string;
+  departmentId: string;
+  categoryCode: string;
+  categoryName: string;
+  domainCode: string;
+  domainName: string;
+  proposedName: string;
+  mainRecordId: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewNotes: string;
+  reviewedBy: string;
+  reviewedAt: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  createdBy: string;
+  updatedBy: string;
+}
+
 export type AppRoute =
   | 'welcome'
   | 'login'

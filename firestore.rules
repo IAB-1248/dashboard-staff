@@ -946,6 +946,104 @@ service cloud.firestore {
       && isValidString(data.updatedBy, 1, 128);
     }
 
+    function isValidDigitalEvidenceItem(ev) {
+      return ev is map
+        && ev.keys().hasAll([
+          'id', 'evidenceTypeCode', 'evidenceTypeLabel', 'url',
+          'driveFileId', 'fileName', 'mimeType', 'fileSize', 'certificateId'
+        ])
+        && ev.keys().hasOnly([
+          'id', 'evidenceTypeCode', 'evidenceTypeLabel', 'url',
+          'driveFileId', 'fileName', 'mimeType', 'fileSize', 'certificateId'
+        ])
+        && isValidString(ev.id, 1, 64)
+        && ev.evidenceTypeCode in ['B01', 'B02', 'B03', 'B04', 'B05', 'B06', 'B07', 'B08', 'B09', 'B10', 'B11']
+        && isValidString(ev.evidenceTypeLabel, 1, 160)
+        && isValidString(ev.url, 0, 500)
+        && isValidString(ev.driveFileId, 0, 200)
+        && isValidString(ev.fileName, 0, 255)
+        && isValidString(ev.mimeType, 0, 120)
+        && isValidNumberRange(ev.fileSize, 0, 52428800, 0.0, 52428800.0)
+        && isValidString(ev.certificateId, 0, 64)
+        && (ev.url.size() > 0 || ev.driveFileId.size() > 0);
+    }
+
+    function isValidDigitalExpertiseEntry(entry) {
+      return entry is map
+        && entry.keys().hasAll([
+          'id', 'categoryCode', 'categoryName', 'domainCode', 'domainName',
+          'subExpertise', 'isCustomSubExpertise', 'customProposalId', 'details', 'evidences'
+        ])
+        && entry.keys().hasOnly([
+          'id', 'categoryCode', 'categoryName', 'domainCode', 'domainName',
+          'subExpertise', 'isCustomSubExpertise', 'customProposalId', 'details', 'evidences'
+        ])
+        && isValidString(entry.id, 1, 64)
+        && isValidString(entry.categoryCode, 2, 16)
+        && isValidString(entry.categoryName, 1, 160)
+        && isValidString(entry.domainCode, 4, 24)
+        && isValidString(entry.domainName, 1, 160)
+        && isValidString(entry.subExpertise, 1, 240)
+        && entry.isCustomSubExpertise is bool
+        && isValidString(entry.customProposalId, 0, 64)
+        && isValidString(entry.details, 1, 3000)
+        && entry.evidences is list && entry.evidences.size() <= 20
+        && (entry.evidences.size() == 0 || isValidDigitalEvidenceItem(entry.evidences[0]));
+    }
+
+    function isValidDigitalExpertise(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.staffId)
+      && data.id == data.staffId
+      && isValidString(data.uid, 0, 128)
+      && isValidString(data.centerId, 0, 64)
+      && isValidString(data.departmentId, 0, 64)
+      && data.entries is list && data.entries.size() <= 50
+      && (data.entries.size() == 0 || isValidDigitalExpertiseEntry(data.entries[0]))
+      && data.status in ['active', 'draft']
+      && isValidString(data.createdBy, 1, 128)
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidSubkepakaranProposal(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'staffName', 'centerId', 'departmentId',
+        'categoryCode', 'categoryName', 'domainCode', 'domainName',
+        'proposedName', 'mainRecordId', 'status', 'reviewNotes', 'reviewedBy', 'reviewedAt',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'staffName', 'centerId', 'departmentId',
+        'categoryCode', 'categoryName', 'domainCode', 'domainName',
+        'proposedName', 'mainRecordId', 'status', 'reviewNotes', 'reviewedBy', 'reviewedAt',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.staffId)
+      && isValidString(data.uid, 0, 128)
+      && isValidString(data.staffName, 1, 160)
+      && isValidString(data.centerId, 0, 64)
+      && isValidString(data.departmentId, 0, 64)
+      && isValidString(data.categoryCode, 2, 16)
+      && isValidString(data.categoryName, 1, 160)
+      && isValidString(data.domainCode, 4, 24)
+      && isValidString(data.domainName, 1, 160)
+      && isValidString(data.proposedName, 1, 240)
+      && isValidString(data.mainRecordId, 0, 64)
+      && data.status in ['pending', 'approved', 'rejected']
+      && isValidString(data.reviewNotes, 0, 500)
+      && isValidString(data.reviewedBy, 0, 128)
+      && isValidString(data.reviewedAt, 0, 64)
+      && isValidString(data.createdBy, 1, 128)
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
     // =========================================================
     // COLLECTION MATCH BLOCKS
     // =========================================================
@@ -1194,6 +1292,55 @@ service cloud.firestore {
       allow update: if isVerified() && isValidId(compId) && isValidCompetency(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
         && canUpdateOwnedStaffRecord();
       allow delete: if isAdmin() && isValidId(compId);
+    }
+
+    // 8a. digital_expertise
+    match /digital_expertise/{expId} {
+      allow get: if isValidId(expId) && (
+        (resource == null && canReadMissingDirectoryDocForStaff(expId))
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || canReadMissingDirectoryDocForStaff(expId)))
+      );
+      allow list: if isAdmin()
+        || (isActiveUser() && (
+          resource.data.uid == request.auth.uid
+          || (userHasAnyStaffId() && resource.data.staffId == userDoc().staffId)
+          || userCenterIdMatches(resource.data.centerId)
+          || userDepartmentIdMatches(resource.data.departmentId)
+          || (isL3OrL4() && resource.data.status == 'active')
+        ));
+      allow create: if isVerified() && isValidId(expId) && isValidDigitalExpertise(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == expId
+        && canCreateOwnedStaffRecord(expId, incoming());
+      allow update: if isVerified() && isValidId(expId) && isValidDigitalExpertise(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
+        && canUpdateOwnedStaffRecord();
+      allow delete: if isAdmin() && isValidId(expId);
+    }
+
+    // 8a-ii. subkepakaran_proposals (Admin review queue)
+    match /subkepakaran_proposals/{proposalId} {
+      allow get: if isValidId(proposalId) && (
+        isAdmin()
+        || (isActiveUser() && (
+          resource == null
+          || resource.data.uid == request.auth.uid
+          || (userHasAnyStaffId() && resource.data.staffId == userDoc().staffId)
+        ))
+      );
+      allow list: if isAdmin()
+        || (isActiveUser() && (
+          resource.data.uid == request.auth.uid
+          || (userHasAnyStaffId() && resource.data.staffId == userDoc().staffId)
+        ));
+      allow create: if isVerified() && isValidId(proposalId) && isValidSubkepakaranProposal(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == proposalId
+        && incoming().status == 'pending'
+        && incoming().reviewedBy == ''
+        && incoming().reviewedAt == ''
+        && incoming().reviewNotes == ''
+        && canCreateOwnedStaffRecord(incoming().staffId, incoming());
+      allow update: if isAdmin() && isValidId(proposalId) && isValidSubkepakaranProposal(incoming()) && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && (existing().status == 'pending' || incoming().status == existing().status);
+      allow delete: if isAdmin() && isValidId(proposalId);
     }
 
     // 8b. iab_competencies

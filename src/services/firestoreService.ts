@@ -26,6 +26,7 @@ import {
   DEFAULT_INSTITUTION_CATEGORIES,
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
   DEFAULT_PUBLICATION_YEARS,
+  DIGITAL_EVIDENCE_TYPES,
   IAB_CERT_DEFINITIONS,
   IAB_MODULE_CONTRIBUTIONS,
   computeProfileCompletion,
@@ -44,6 +45,9 @@ import type {
   CompetencyRecord,
   ConsultationRecord,
   Department,
+  DigitalEvidenceItem,
+  DigitalExpertiseEntry,
+  DigitalExpertiseRecord,
   DriveSetting,
   ExpertiseRecord,
   GeneratedProfile,
@@ -63,6 +67,7 @@ import type {
   StaffFunctionsRecord,
   StaffPrivatePII,
   StaffProfile,
+  SubkepakaranProposal,
   SystemSetting,
   TeachingExperienceRecord,
   TeachingExternalEntry,
@@ -616,6 +621,7 @@ async function syncStaffScopePlacement(
   const singletonCollections = [
     'expertise',
     'competencies',
+    'digital_expertise',
     'iab_competencies',
     'staff_functions',
     'staff_achievements',
@@ -763,6 +769,7 @@ async function migrateStaffProfileId(params: {
   const singletonCollections = [
     'expertise',
     'competencies',
+    'digital_expertise',
     'iab_competencies',
     'staff_functions',
     'staff_achievements',
@@ -1218,6 +1225,7 @@ export async function getStaffProfileBundle(
   qualifications: Qualification[];
   expertise: ExpertiseRecord | null;
   competencies: CompetencyRecord | null;
+  digitalExpertise: DigitalExpertiseRecord | null;
   iabCompetencies: IabCompetencyRecord | null;
   staffFunctions: StaffFunctionsRecord | null;
   staffAchievements: StaffAchievementsRecord | null;
@@ -1257,6 +1265,7 @@ export async function getStaffProfileBundle(
       qualSnap,
       expSnap,
       compSnap,
+      digExpSnap,
       iabCompSnap,
       fnSnap,
       achSnap,
@@ -1268,6 +1277,7 @@ export async function getStaffProfileBundle(
       qualQuery ? getDocs(qualQuery) : Promise.resolve(null),
       getDoc(doc(db, 'expertise', staffId)).catch(() => null),
       getDoc(doc(db, 'competencies', staffId)).catch(() => null),
+      getDoc(doc(db, 'digital_expertise', staffId)).catch(() => null),
       getDoc(doc(db, 'iab_competencies', staffId)).catch(() => null),
       getDoc(doc(db, 'staff_functions', staffId)).catch(() => null),
       getDoc(doc(db, 'staff_achievements', staffId)).catch(() => null),
@@ -1287,6 +1297,8 @@ export async function getStaffProfileBundle(
         : [],
       expertise: expSnap && expSnap.exists() ? (expSnap.data() as ExpertiseRecord) : null,
       competencies: compSnap && compSnap.exists() ? (compSnap.data() as CompetencyRecord) : null,
+      digitalExpertise:
+        digExpSnap && digExpSnap.exists() ? (digExpSnap.data() as DigitalExpertiseRecord) : null,
       iabCompetencies:
         iabCompSnap && iabCompSnap.exists() ? (iabCompSnap.data() as IabCompetencyRecord) : null,
       staffFunctions:
@@ -1979,6 +1991,7 @@ export async function saveBasicStaffProfile(params: {
     const singletonCollections = [
       'expertise',
       'competencies',
+      'digital_expertise',
       'iab_competencies',
       'staff_functions',
       'staff_achievements',
@@ -2143,6 +2156,244 @@ export async function saveStaffCompetencies(params: {
     return safeItems;
   } catch (err) {
     handleFirestoreError(err, compOp, compPath);
+  }
+}
+
+export function sanitizeDigitalEvidenceItems(evidences: DigitalEvidenceItem[]): DigitalEvidenceItem[] {
+  const validCodes = new Set(DIGITAL_EVIDENCE_TYPES.map((t) => t.code));
+  const codeToLabel = new Map(DIGITAL_EVIDENCE_TYPES.map((t) => [t.code, t.label]));
+  return (evidences || [])
+    .slice(0, 20)
+    .map((ev) => {
+      const code = validCodes.has(ev.evidenceTypeCode) ? ev.evidenceTypeCode : 'B11';
+      const label = String(ev.evidenceTypeLabel || codeToLabel.get(code) || 'B11 – Lain-lain dokumen sokongan')
+        .trim()
+        .slice(0, 160);
+      return {
+        id: String(ev.id || '').trim().slice(0, 64) || makeRecordId('DIGEV'),
+        evidenceTypeCode: code,
+        evidenceTypeLabel: label,
+        url: String(ev.url || '').trim().slice(0, 500),
+        driveFileId: String(ev.driveFileId || '').trim().slice(0, 200),
+        fileName: String(ev.fileName || '').trim().slice(0, 255),
+        mimeType: String(ev.mimeType || '').trim().slice(0, 120),
+        fileSize: Math.max(0, Math.min(52428800, Math.round(Number(ev.fileSize) || 0))),
+        certificateId: String(ev.certificateId || '').trim().slice(0, 64),
+      };
+    })
+    .filter((ev) => ev.url.length > 0 || ev.driveFileId.length > 0);
+}
+
+export function sanitizeDigitalExpertiseEntries(
+  entries: DigitalExpertiseEntry[]
+): DigitalExpertiseEntry[] {
+  return (entries || [])
+    .slice(0, 50)
+    .map((entry) => ({
+      id: String(entry.id || '').trim().slice(0, 64) || makeRecordId('DIGEXP'),
+      categoryCode: String(entry.categoryCode || '').trim().slice(0, 16),
+      categoryName: String(entry.categoryName || '').trim().slice(0, 160),
+      domainCode: String(entry.domainCode || '').trim().slice(0, 24),
+      domainName: String(entry.domainName || '').trim().slice(0, 160),
+      subExpertise: String(entry.subExpertise || '').trim().slice(0, 240),
+      isCustomSubExpertise: Boolean(entry.isCustomSubExpertise),
+      customProposalId: String(entry.customProposalId || '').trim().slice(0, 64),
+      details: String(entry.details || '').trim().slice(0, 3000),
+      evidences: sanitizeDigitalEvidenceItems(entry.evidences || []),
+    }))
+    .filter(
+      (entry) =>
+        entry.categoryCode.length >= 2 &&
+        entry.categoryName.length > 0 &&
+        entry.domainCode.length >= 4 &&
+        entry.domainName.length > 0 &&
+        entry.subExpertise.length > 0 &&
+        entry.details.length > 0
+    );
+}
+
+export async function saveDigitalExpertise(params: {
+  staffId: string;
+  uid: string;
+  centerId: string;
+  departmentId: string;
+  entries: DigitalExpertiseEntry[];
+}): Promise<DigitalExpertiseEntry[]> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula sebelum menyimpan kepakaran.');
+  }
+  const staffId = params.staffId;
+  const path = `digital_expertise/${staffId}`;
+  const safeEntries = sanitizeDigitalExpertiseEntries(params.entries);
+  const safeCenterId = String(params.centerId || '').slice(0, 64);
+  const safeDepartmentId = String(params.departmentId || '').slice(0, 64);
+
+  let op: OperationType = OperationType.WRITE;
+  try {
+    const ref = doc(db, 'digital_expertise', staffId);
+    const existing = await getDocFromServer(ref).catch(() => getDoc(ref));
+    const mutableFields = {
+      centerId: safeCenterId,
+      departmentId: safeDepartmentId,
+      entries: safeEntries,
+      status: 'active' as const,
+      updatedAt: serverTimestamp(),
+      updatedBy: actorUid,
+    };
+
+    if (existing.exists()) {
+      op = OperationType.UPDATE;
+      const existingData = existing.data() as Record<string, unknown>;
+      const isOwnerSaving = Boolean(params.uid) && params.uid === actorUid;
+      const isClaimingUid =
+        Boolean(params.uid) &&
+        (existingData.uid === '' || (isOwnerSaving && existingData.uid !== actorUid));
+      await updateDoc(
+        ref,
+        isClaimingUid ? { uid: String(params.uid).slice(0, 128), ...mutableFields } : mutableFields
+      );
+    } else {
+      op = OperationType.CREATE;
+      await setDoc(ref, {
+        id: staffId,
+        staffId,
+        uid: String(params.uid || actorUid).slice(0, 128),
+        ...mutableFields,
+        createdAt: serverTimestamp(),
+        createdBy: actorUid,
+      });
+    }
+
+    await logAudit({
+      actionType: 'UPDATE_DIGITAL_EXPERTISE',
+      targetType: 'digital_expertise',
+      targetId: staffId,
+      staffId,
+      outcome: 'success',
+      details: `Mengemas kini ${safeEntries.length} rekod Kepakaran Utama Digital dan AI.`,
+    });
+
+    return safeEntries;
+  } catch (err) {
+    handleFirestoreError(err, op, path);
+  }
+}
+
+export async function createSubkepakaranProposal(params: {
+  id?: string;
+  staffId: string;
+  uid: string;
+  staffName: string;
+  centerId: string;
+  departmentId: string;
+  categoryCode: string;
+  categoryName: string;
+  domainCode: string;
+  domainName: string;
+  proposedName: string;
+  mainRecordId: string;
+}): Promise<SubkepakaranProposal> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula sebelum menghantar cadangan.');
+  }
+  const proposalId = params.id?.trim() || makeRecordId('SUBPROP');
+  const path = `subkepakaran_proposals/${proposalId}`;
+  const payload: Omit<SubkepakaranProposal, 'createdAt' | 'updatedAt'> = {
+    id: proposalId,
+    staffId: params.staffId,
+    uid: String(params.uid || actorUid).slice(0, 128),
+    staffName: String(params.staffName || params.staffId || 'Pegawai IAB').trim().slice(0, 160),
+    centerId: String(params.centerId || '').slice(0, 64),
+    departmentId: String(params.departmentId || '').slice(0, 64),
+    categoryCode: String(params.categoryCode || '').trim().slice(0, 16),
+    categoryName: String(params.categoryName || '').trim().slice(0, 160),
+    domainCode: String(params.domainCode || '').trim().slice(0, 24),
+    domainName: String(params.domainName || '').trim().slice(0, 160),
+    proposedName: String(params.proposedName || '').trim().slice(0, 240),
+    mainRecordId: String(params.mainRecordId || '').trim().slice(0, 64),
+    status: 'pending',
+    reviewNotes: '',
+    reviewedBy: '',
+    reviewedAt: '',
+    createdBy: actorUid,
+    updatedBy: actorUid,
+  };
+
+  try {
+    await setDoc(doc(db, 'subkepakaran_proposals', proposalId), {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await logAudit({
+      actionType: 'CREATE_SUBKEPAKARAN_PROPOSAL',
+      targetType: 'subkepakaran_proposals',
+      targetId: proposalId,
+      staffId: params.staffId,
+      outcome: 'success',
+      details: `Cadangan subkepakaran baharu "${payload.proposedName}" (${payload.domainCode}) dihantar untuk semakan Admin.`,
+    });
+    return payload;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function listSubkepakaranProposalsForStaff(
+  staffId: string
+): Promise<SubkepakaranProposal[]> {
+  if (!staffId) return [];
+  const path = 'subkepakaran_proposals';
+  try {
+    const snap = await getDocs(query(collection(db, path), where('staffId', '==', staffId)));
+    return snap.docs.map((d) => d.data() as SubkepakaranProposal);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export function subscribeAllSubkepakaranProposalsAdmin(
+  onData: (proposals: SubkepakaranProposal[]) => void
+) {
+  const path = 'subkepakaran_proposals';
+  return onSnapshot(
+    query(collection(db, path), orderBy('createdAt', 'desc'), limit(200)),
+    (snap) => onData(snap.docs.map((d) => d.data() as SubkepakaranProposal)),
+    (err) => handleFirestoreError(err, OperationType.LIST, path)
+  );
+}
+
+export async function reviewSubkepakaranProposal(params: {
+  proposalId: string;
+  status: 'approved' | 'rejected';
+  reviewNotes: string;
+}): Promise<void> {
+  const actor = auth.currentUser;
+  if (!actor) {
+    throw new Error('Sesi pengesahan telah tamat.');
+  }
+  const path = `subkepakaran_proposals/${params.proposalId}`;
+  try {
+    await updateDoc(doc(db, 'subkepakaran_proposals', params.proposalId), {
+      status: params.status,
+      reviewNotes: String(params.reviewNotes || '').trim().slice(0, 500),
+      reviewedBy: actor.email || actor.uid,
+      reviewedAt: new Date().toISOString().slice(0, 32),
+      updatedAt: serverTimestamp(),
+      updatedBy: actor.uid,
+    });
+    await logAudit({
+      actionType: 'REVIEW_SUBKEPAKARAN_PROPOSAL',
+      targetType: 'subkepakaran_proposals',
+      targetId: params.proposalId,
+      staffId: '',
+      outcome: 'success',
+      details: `Semakan cadangan subkepakaran (${params.proposalId}): ${params.status}`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }
 
@@ -4073,6 +4324,7 @@ export async function adminDeleteUserAccountAndData(
       'staff_profiles',
       'expertise',
       'competencies',
+      'digital_expertise',
       'iab_competencies',
       'staff_functions',
       'staff_achievements',
@@ -4084,6 +4336,9 @@ export async function adminDeleteUserAccountAndData(
       if (colName === 'profile_photos') {
         collectDriveId(data.originalDriveFileId);
         collectDriveId(data.displayDriveFileId);
+      } else if (colName === 'digital_expertise') {
+        const de = data as Partial<DigitalExpertiseRecord>;
+        de.entries?.forEach((entry) => entry.evidences?.forEach((ev) => collectDriveId(ev.driveFileId)));
       } else if (colName === 'staff_achievements') {
         const ach = data as Partial<StaffAchievementsRecord>;
         ach.apcAwards?.forEach((a) => collectDriveId(a.certificateDriveFileId));
@@ -4157,6 +4412,7 @@ export async function adminDeleteUserAccountAndData(
       'publications',
       'certificates',
       'generated_profiles',
+      'subkepakaran_proposals',
     ] as const;
 
     for (const colName of multiDocCollections) {
