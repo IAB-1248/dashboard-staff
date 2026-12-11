@@ -105,6 +105,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   // Popup modal states
   const [trainingModalOpen, setTrainingModalOpen] = useState(false);
   const [editingTrainingId, setEditingTrainingId] = useState<string | null>(null);
+  const [trModuleMode, setTrModuleMode] = useState<'select' | 'other'>('select');
   const [trModule, setTrModule] = useState('');
   const [trRole, setTrRole] = useState(TRAINING_ROLES[0]);
   const [trYear, setTrYear] = useState('');
@@ -239,7 +240,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
 
   const handleSaveTraining = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trModule.trim() || !trYear.trim()) return;
+    if (!trModule.trim() || !trYear.trim()) {
+      showToast('error', 'Sila lengkapkan Nama Modul / Kursus dan Tahun.');
+      return;
+    }
     const nextItem: TrainingRecord = {
       id: editingTrainingId || makeRecordId('TRN'),
       moduleName: trModule.trim(),
@@ -460,7 +464,8 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                       type="button"
                       onClick={() => {
                         setEditingTrainingId(null);
-                        setTrModule(moduleOptions[0] || 'Modul AI');
+                        setTrModuleMode('select');
+                        setTrModule('');
                         setTrRole(TRAINING_ROLES[0]);
                         setTrYear(defaultYear);
                         setTrainingModalOpen(true);
@@ -504,6 +509,8 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                                     type="button"
                                     onClick={() => {
                                       setEditingTrainingId(item.id);
+                                      const inList = moduleOptions.includes(item.moduleName);
+                                      setTrModuleMode(inList ? 'select' : 'other');
                                       setTrModule(item.moduleName);
                                       setTrRole(item.role);
                                       setTrYear(item.year);
@@ -1155,23 +1162,76 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
             </div>
             <div className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-2">
                   Nama Modul / Kursus *
                 </label>
-                <input
-                  type="text"
-                  required
-                  list="iab-training-module-suggestions"
-                  value={trModule}
-                  onChange={(e) => setTrModule(e.target.value)}
-                  placeholder="cth: Modul AI / Modul Pentaksiran / Modul Kecergasan"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-                <datalist id="iab-training-module-suggestions">
-                  {moduleOptions.map((m) => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
+                <div className="grid grid-cols-2 gap-2.5 mb-2.5">
+                  <label
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                      trModuleMode === 'select'
+                        ? 'bg-[#0B1F3B]/5 border-[#0B1F3B] text-[#0B1F3B]'
+                        : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="trModuleMode"
+                      value="select"
+                      checked={trModuleMode === 'select'}
+                      onChange={() => {
+                        setTrModuleMode('select');
+                        setTrModule((prev) => (moduleOptions.includes(prev) ? prev : ''));
+                      }}
+                      className="accent-[#0B1F3B]"
+                    />
+                    <span>Pilih Nama Modul</span>
+                  </label>
+                  <label
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                      trModuleMode === 'other'
+                        ? 'bg-[#0B1F3B]/5 border-[#0B1F3B] text-[#0B1F3B]'
+                        : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="trModuleMode"
+                      value="other"
+                      checked={trModuleMode === 'other'}
+                      onChange={() => {
+                        setTrModuleMode('other');
+                        setTrModule((prev) => (moduleOptions.includes(prev) ? '' : prev));
+                      }}
+                      className="accent-[#0B1F3B]"
+                    />
+                    <span>Lain-lain</span>
+                  </label>
+                </div>
+
+                {trModuleMode === 'select' ? (
+                  <select
+                    required
+                    value={trModule}
+                    onChange={(e) => setTrModule(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                  >
+                    <option value="">-- Pilih Nama Modul --</option>
+                    {moduleOptions.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    required
+                    value={trModule}
+                    onChange={(e) => setTrModule(e.target.value)}
+                    placeholder="Masukkan nama modul atau latihan..."
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

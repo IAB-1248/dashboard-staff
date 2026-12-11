@@ -108,6 +108,9 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
   const [modules, setModules] = useState<IabModuleContribution[]>(() => record?.modules || []);
   const [saving, setSaving] = useState(false);
 
+  // Bahagian A edit popup modal state
+  const [partAModalOpen, setPartAModalOpen] = useState(false);
+
   // Pending file uploads & file preview state for Bahagian A
   const [pendingFiles, setPendingFiles] = useState<Partial<Record<IabCertKey, File>>>({});
   const [uploadingCerts, setUploadingCerts] = useState(false);
@@ -333,6 +336,20 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
   );
   const canSavePartA = missingProofCerts.length === 0;
 
+  const openPartAModal = () => {
+    if (!canEdit) return;
+    setCerts(buildDefaultCerts(record?.certifications, currentYear));
+    setPendingFiles({});
+    setPartAModalOpen(true);
+  };
+
+  const closePartAModal = () => {
+    if (saving || uploadingCerts) return;
+    setCerts(buildDefaultCerts(record?.certifications, currentYear));
+    setPendingFiles({});
+    setPartAModalOpen(false);
+  };
+
   const handleSavePartA = async () => {
     if (missingProofCerts.length > 0) {
       showToast(
@@ -347,7 +364,14 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
       .map((c) => c.key);
 
     if (keysToUpload.length === 0) {
-      await persistRecord(certs, modules, 'Rekod Bahagian A (Pensijilan IAB) berjaya disimpan.');
+      const ok = await persistRecord(
+        certs,
+        modules,
+        'Rekod Bahagian A (Pensijilan IAB) berjaya disimpan.'
+      );
+      if (ok) {
+        setPartAModalOpen(false);
+      }
       return;
     }
 
@@ -412,6 +436,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
       if (ok) {
         setCerts(nextCerts);
         setPendingFiles({});
+        setPartAModalOpen(false);
       } else {
         for (const fileId of uploadedDriveIds) {
           await deleteDriveFileApi(fileId, true).catch(() => {});
@@ -531,34 +556,14 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
           {canEdit && (
             <button
               type="button"
-              onClick={handleSavePartA}
-              disabled={saving || uploadingCerts || !canSavePartA}
-              title={
-                !canSavePartA
-                  ? 'Sila muat naik fail bukti sijil bagi semua pensijilan berstatus Ada sebelum menyimpan.'
-                  : undefined
-              }
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+              onClick={openPartAModal}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap"
             >
-              <Save className="w-3.5 h-3.5" />
-              {uploadingCerts
-                ? 'Memuat naik fail...'
-                : saving
-                ? 'Menyimpan...'
-                : 'Simpan Bahagian A'}
+              <Edit3 className="w-3.5 h-3.5" />
+              Kemaskini Bahagian A
             </button>
           )}
         </div>
-
-        {canEdit && !canSavePartA && (
-          <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
-            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <span>
-              Sila muat naik fail bukti sijil (PDF/JPG/PNG) untuk{' '}
-              <strong>{missingProofCerts.map((c) => c.label).join(', ')}</strong> sebelum dibenarkan menyimpan Bahagian A.
-            </span>
-          </div>
-        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {certGroups.map((grp) => {
@@ -577,9 +582,8 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                       passYear: currentYear,
                     };
                     const prereqOk = isPrerequisiteMet(def.key, certs);
-                    const pendingFile = pendingFiles[def.key];
-                    const hasAnyFile = Boolean(pendingFile || item.driveFileId);
-                    const displayFileName = pendingFile?.name || item.fileName || '';
+                    const hasAnyFile = Boolean(item.driveFileId);
+                    const displayFileName = item.fileName || '';
                     return (
                       <div key={def.key} className="p-4 space-y-2.5">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -608,27 +612,21 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                             <div>
                               <label className="sr-only">Status {def.label}</label>
                               <select
-                                disabled={!canEdit || (!prereqOk && item.status !== 'Ada')}
+                                disabled
                                 value={item.status}
-                                onChange={(e) =>
-                                  handleCertStatusChange(def.key, e.target.value as IabCertStatus)
-                                }
-                                className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B] disabled:bg-slate-100 disabled:text-slate-400"
+                                className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-slate-100 text-[#0B1F3B] disabled:text-slate-600"
                               >
                                 <option value="Tiada">Tiada</option>
-                                <option value="Ada" disabled={!prereqOk}>
-                                  Ada
-                                </option>
+                                <option value="Ada">Ada</option>
                               </select>
                             </div>
 
                             <div className="w-28">
                               <label className="sr-only">Tahun Lulus {def.label}</label>
                               <select
-                                disabled={!canEdit || item.status !== 'Ada'}
+                                disabled
                                 value={item.passYear || currentYear}
-                                onChange={(e) => handleCertYearChange(def.key, e.target.value)}
-                                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white tabular-nums disabled:bg-slate-100 disabled:text-slate-400"
+                                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-slate-100 tabular-nums disabled:text-slate-600"
                               >
                                 {item.passYear && !yearOptions.includes(item.passYear) && (
                                   <option value={item.passYear}>{item.passYear}</option>
@@ -660,62 +658,25 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                               {hasAnyFile ? (
                                 <span className="text-slate-700 font-medium truncate">
                                   {displayFileName || 'Fail sijil dimuat naik'}
-                                  {pendingFile && (
-                                    <span className="ml-1.5 text-[11px] font-semibold text-amber-700">
-                                      (Belum disimpan)
-                                    </span>
-                                  )}
                                 </span>
                               ) : (
                                 <span className="text-amber-800 font-medium">
-                                  Wajib muat naik bukti sijil (PDF/JPG/PNG)
+                                  Belum ada fail bukti sijil dimuat naik
                                 </span>
                               )}
                             </div>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              {hasAnyFile && (
-                                <button
-                                  type="button"
-                                  onClick={() => handlePreviewCertFile(item)}
-                                  disabled={loadingPreviewKey === def.key}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-md disabled:opacity-50"
-                                >
-                                  <Eye className="w-3 h-3" />
-                                  {loadingPreviewKey === def.key ? 'Membuka...' : 'Pratonton'}
-                                </button>
-                              )}
-
-                              {canEdit && item.status === 'Ada' && (
-                                <label className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-md cursor-pointer">
-                                  <Upload className="w-3 h-3" />
-                                  <span>{hasAnyFile ? 'Tukar Fail' : 'Muat Naik Fail'}</span>
-                                  <input
-                                    type="file"
-                                    accept=".pdf,image/jpeg,image/jpg,image/png"
-                                    disabled={saving || uploadingCerts}
-                                    onChange={(e) => {
-                                      const f = e.target.files?.[0] || null;
-                                      handleSelectCertFile(def.key, f);
-                                      e.target.value = '';
-                                    }}
-                                    className="hidden"
-                                  />
-                                </label>
-                              )}
-
-                              {canEdit && hasAnyFile && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleClearCertFile(def.key)}
-                                  disabled={saving || uploadingCerts}
-                                  title="Buang fail sijil"
-                                  className="p-1 text-red-600 hover:bg-red-50 rounded"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
+                            {hasAnyFile && (
+                              <button
+                                type="button"
+                                onClick={() => handlePreviewCertFile(item)}
+                                disabled={loadingPreviewKey === def.key}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-md disabled:opacity-50 shrink-0"
+                              >
+                                <Eye className="w-3 h-3" />
+                                {loadingPreviewKey === def.key ? 'Membuka...' : 'Pratonton'}
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1014,9 +975,253 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
         </div>
       )}
 
+      {/* Kemaskini Bahagian A Popup Modal */}
+      {partAModalOpen && canEdit && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={closePartAModal}
+        >
+          <div
+            className="max-w-5xl w-full max-h-[90vh] bg-white rounded-xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-[#0B1F3B] text-white flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold flex items-center gap-2">
+                  <Award className="w-4 h-4 text-[#F5D076]" />
+                  Kemaskini BAHAGIAN A: Pensijilan Profesional IAB &amp; Prasyarat
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  Pilih status pensijilan, tahun lulus, dan muat naik fail bukti sijil (PDF/JPG/PNG) sebelum menyimpan.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={saving || uploadingCerts}
+                onClick={closePartAModal}
+                className="p-1 text-slate-300 hover:text-white rounded disabled:opacity-50"
+                aria-label="Tutup borang kemaskini Bahagian A"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
+              {!canSavePartA && (
+                <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    Sila muat naik fail bukti sijil (PDF/JPG/PNG) untuk{' '}
+                    <strong>{missingProofCerts.map((c) => c.label).join(', ')}</strong> sebelum dibenarkan menyimpan Bahagian A.
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {certGroups.map((grp) => {
+                  const defs = IAB_CERT_DEFINITIONS.filter((d) => d.group === grp.group);
+                  return (
+                    <div key={grp.group} className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/40">
+                      <div className="px-4 py-2.5 bg-slate-100/80 border-b border-slate-200 flex items-center justify-between">
+                        <h4 className="text-xs font-bold text-[#0B1F3B] uppercase tracking-wide">{grp.title}</h4>
+                      </div>
+                      <div className="divide-y divide-slate-200 bg-white">
+                        {defs.map((def, idx) => {
+                          const item = certs.find((c) => c.key === def.key) || {
+                            key: def.key,
+                            label: def.label,
+                            status: 'Tiada' as const,
+                            passYear: currentYear,
+                          };
+                          const prereqOk = isPrerequisiteMet(def.key, certs);
+                          const pendingFile = pendingFiles[def.key];
+                          const hasAnyFile = Boolean(pendingFile || item.driveFileId);
+                          const displayFileName = pendingFile?.name || item.fileName || '';
+                          return (
+                            <div key={def.key} className="p-4 space-y-2.5">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-xs font-bold text-slate-400 tabular-nums">{idx + 1}.</span>
+                                    <span className="text-sm font-semibold text-[#0B1F3B]">{def.label}</span>
+                                    {item.status === 'Ada' && (
+                                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                    )}
+                                    {!prereqOk && (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                                        <Lock className="w-3 h-3" />
+                                        Perlu prasyarat
+                                      </span>
+                                    )}
+                                  </div>
+                                  {def.prerequisiteLabel && (
+                                    <p className="text-[11px] text-slate-500 mt-0.5 italic">
+                                      ({def.prerequisiteLabel})
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <div>
+                                    <label className="sr-only">Status {def.label}</label>
+                                    <select
+                                      disabled={saving || uploadingCerts || (!prereqOk && item.status !== 'Ada')}
+                                      value={item.status}
+                                      onChange={(e) =>
+                                        handleCertStatusChange(def.key, e.target.value as IabCertStatus)
+                                      }
+                                      className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-[#0B1F3B] disabled:bg-slate-100 disabled:text-slate-400"
+                                    >
+                                      <option value="Tiada">Tiada</option>
+                                      <option value="Ada" disabled={!prereqOk}>
+                                        Ada
+                                      </option>
+                                    </select>
+                                  </div>
+
+                                  <div className="w-28">
+                                    <label className="sr-only">Tahun Lulus {def.label}</label>
+                                    <select
+                                      disabled={saving || uploadingCerts || item.status !== 'Ada'}
+                                      value={item.passYear || currentYear}
+                                      onChange={(e) => handleCertYearChange(def.key, e.target.value)}
+                                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white tabular-nums disabled:bg-slate-100 disabled:text-slate-400"
+                                    >
+                                      {item.passYear && !yearOptions.includes(item.passYear) && (
+                                        <option value={item.passYear}>{item.passYear}</option>
+                                      )}
+                                      {yearOptions.map((y) => (
+                                        <option key={y} value={y}>
+                                          {y}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {(item.status === 'Ada' || hasAnyFile) && (
+                                <div
+                                  className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs ${
+                                    hasAnyFile
+                                      ? 'bg-slate-50 border-slate-200'
+                                      : 'bg-amber-50/70 border-amber-300'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <FileText
+                                      className={`w-3.5 h-3.5 shrink-0 ${
+                                        hasAnyFile ? 'text-[#0B1F3B]' : 'text-amber-600'
+                                      }`}
+                                    />
+                                    {hasAnyFile ? (
+                                      <span className="text-slate-700 font-medium truncate">
+                                        {displayFileName || 'Fail sijil dimuat naik'}
+                                        {pendingFile && (
+                                          <span className="ml-1.5 text-[11px] font-semibold text-amber-700">
+                                            (Belum disimpan)
+                                          </span>
+                                        )}
+                                      </span>
+                                    ) : (
+                                      <span className="text-amber-800 font-medium">
+                                        Wajib muat naik bukti sijil (PDF/JPG/PNG)
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {hasAnyFile && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePreviewCertFile(item)}
+                                        disabled={loadingPreviewKey === def.key}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-md disabled:opacity-50"
+                                      >
+                                        <Eye className="w-3 h-3" />
+                                        {loadingPreviewKey === def.key ? 'Membuka...' : 'Pratonton'}
+                                      </button>
+                                    )}
+
+                                    {item.status === 'Ada' && (
+                                      <label className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-md cursor-pointer">
+                                        <Upload className="w-3 h-3" />
+                                        <span>{hasAnyFile ? 'Tukar Fail' : 'Muat Naik Fail'}</span>
+                                        <input
+                                          type="file"
+                                          accept=".pdf,image/jpeg,image/jpg,image/png"
+                                          disabled={saving || uploadingCerts}
+                                          onChange={(e) => {
+                                            const f = e.target.files?.[0] || null;
+                                            handleSelectCertFile(def.key, f);
+                                            e.target.value = '';
+                                          }}
+                                          className="hidden"
+                                        />
+                                      </label>
+                                    )}
+
+                                    {hasAnyFile && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleClearCertFile(def.key)}
+                                        disabled={saving || uploadingCerts}
+                                        title="Buang fail sijil"
+                                        className="p-1 text-red-600 hover:bg-red-50 rounded"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={saving || uploadingCerts}
+                onClick={closePartAModal}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleSavePartA}
+                disabled={saving || uploadingCerts || !canSavePartA}
+                title={
+                  !canSavePartA
+                    ? 'Sila muat naik fail bukti sijil bagi semua pensijilan berstatus Ada sebelum menyimpan.'
+                    : undefined
+                }
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {uploadingCerts
+                  ? 'Memuat naik fail...'
+                  : saving
+                  ? 'Menyimpan...'
+                  : 'Simpan Bahagian A'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {previewDoc && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-4"
           role="dialog"
           aria-modal="true"
         >

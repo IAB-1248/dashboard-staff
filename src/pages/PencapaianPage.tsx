@@ -290,7 +290,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     file: File,
     category: Certificate['category']
   ): Promise<{ fileId: string; folderId: string; fileName: string; mimeType: string; size: number }> => {
-    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+    if (!ALLOWED_MIME_TYPES.includes(file.type) && !file.name.toLowerCase().endsWith('.pdf')) {
       throw new Error('Format fail tidak disokong. Sila muat naik PDF, JPG atau PNG sahaja.');
     }
     if (file.size > 15 * 1024 * 1024) {
@@ -392,6 +392,10 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     }
     if (!apcYear.trim()) {
       setApcFormError('Sila pilih tahun penerimaan APC.');
+      return;
+    }
+    if (!apcFile && !apcExistingDriveId) {
+      setApcFormError('Sila muat naik fail sijil APC terlebih dahulu.');
       return;
     }
 
@@ -511,6 +515,10 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     e.preventDefault();
     if (!invName.trim()) {
       setInvFormError('Sila masukkan nama inovasi atau projek.');
+      return;
+    }
+    if (!invFile && !invExistingDriveId) {
+      setInvFormError('Sila muat naik fail bukti inovasi (Laporan / Gambar / Sijil) terlebih dahulu.');
       return;
     }
 
@@ -635,6 +643,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     e.preventDefault();
     if (!othTitle.trim()) {
       setOthFormError('Sila masukkan nama atau tajuk pencapaian.');
+      return;
+    }
+    if (!othUrl.trim() && !othFile && !othExistingDriveId) {
+      setOthFormError(
+        'Sila masukkan Pautan URL atau muat naik dokumen bukti pencapaian (salah satu wajib diisi, atau kedua-duanya sekali).'
+      );
       return;
     }
 
@@ -1354,7 +1368,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Muat Naik Sijil APC <span className="font-normal text-slate-500">(Pilihan / Tidak Wajib)</span>
+                  Muat Naik Sijil APC *
                 </label>
                 {apcExistingDriveId && !apcFile && (
                   <div className="mb-2 flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
@@ -1373,7 +1387,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 <label className="flex items-center justify-center gap-2 px-3 py-2.5 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50">
                   <Upload className="w-4 h-4 text-slate-500" />
                   <span className="text-slate-600">
-                    {apcFile ? apcFile.name : 'Muat Naik Sijil APC (Pilihan · PDF / JPG / PNG, maks 15MB)'}
+                    {apcFile ? apcFile.name : 'Muat Naik Sijil APC (Wajib · PDF / JPG / PNG, maks 15MB)'}
                   </span>
                   <input
                     type="file"
@@ -1517,7 +1531,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Pengiktirafan (Anugerah / Pertandingan / Pameran jika ada)
+                    Pengiktirafan (Anugerah / Pingat / Kedudukan atau Penyertaan)
                   </label>
                   <input
                     type="text"
@@ -1541,7 +1555,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Muat Naik Bukti (Laporan / Gambar / Sijil jika ada)
+                    Muat Naik Bukti (Laporan / Gambar / Sijil) *
                   </label>
                   {invExistingDriveId && !invFile && (
                     <div className="mb-2 flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
@@ -1560,7 +1574,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   <label className="flex items-center justify-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50">
                     <Upload className="w-4 h-4 text-slate-500" />
                     <span className="text-slate-600">
-                      {invFile ? invFile.name : 'Pilih fail bukti (PDF / JPG / PNG)'}
+                      {invFile ? invFile.name : 'Pilih fail bukti (Wajib · PDF / JPG / PNG, maks 15MB)'}
                     </span>
                     <input
                       type="file"
@@ -1735,13 +1749,16 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-slate-700 mb-1">
-                    9. Bukti Pencapaian (Pautan URL & Muat Naik Dokumen)
+                    9. Bukti Pencapaian (Pautan URL &amp; Muat Naik Dokumen) *
                   </label>
+                  <p className="text-[11px] text-slate-500 mb-2">
+                    Wajib isi salah satu: Pautan URL atau Muat Naik Dokumen (disyorkan isi kedua-duanya sekali jika ada).
+                  </p>
                   <input
                     type="text"
                     value={othUrl}
                     onChange={(e) => setOthUrl(e.target.value)}
-                    placeholder="Pautan URL (jika ada)"
+                    placeholder="Pautan URL (cth: https://...)"
                     className="mb-2 w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                   {othExistingDriveId && !othFile && (
@@ -1815,7 +1832,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
       {/* Certificate / Evidence Preview Modal */}
       {previewModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-4"
           role="dialog"
           aria-modal="true"
         >
