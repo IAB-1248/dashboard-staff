@@ -216,6 +216,16 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     });
   };
 
+  const todayFormatted = useMemo(
+    () =>
+      new Date().toLocaleDateString('ms-MY', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      }),
+    []
+  );
+
   const p = resolvedProfile;
   const pii = bundle?.pii;
   const sortedQuals = sortQualificationsHighestFirst(bundle?.qualifications || []);
@@ -224,8 +234,6 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   const publicationPubs = sortedPubs.filter((pub) => pub.type !== 'Penyelidikan');
 
   const compItems = bundle?.competencies?.items || [];
-  const appSkills = compItems.filter((c) => c.skillType === 'aplikasi');
-  const knowSkills = compItems.filter((c) => c.skillType !== 'aplikasi');
   const digitalExpertiseEntries = bundle?.digitalExpertise?.entries || [];
 
   const iabCerts = bundle?.iabCompetencies?.certifications || [];
@@ -256,22 +264,59 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   const consultations = fn?.consultations || [];
   const npqelSupervisions = fn?.npqelSupervisions || [];
   const programEvaluations = fn?.programEvaluations || [];
+  const fungsi5Items = [
+    ...npqelSupervisions.map((n) => ({
+      id: `npqel-${n.id}`,
+      type: 'Penyeliaan NPQEL',
+      item: `${n.participantName} (Kelas ${n.participantClass})`,
+      detail: 'Penyelia',
+      year: n.year,
+    })),
+    ...programEvaluations.map((ev) => ({
+      id: `eval-${ev.id}`,
+      type: 'Penilaian Program',
+      item: ev.programName,
+      detail: `${ev.role} · Skor ${ev.score}% (${getProgramEvaluationRating(ev.score)})`,
+      year: ev.year,
+    })),
+  ];
   const thinkTankEntries = fn?.thinkTankEntries || [];
 
   const ach = bundle?.staffAchievements;
   const apcAwards = ach?.apcAwards || [];
   const innovations = ach?.innovations || [];
   const otherAchievements = ach?.otherAchievements || [];
-
-  const totalAchievementsCount =
-    apcAwards.length + innovations.length + otherAchievements.length;
+  const achievementRows = [
+    ...apcAwards.map((a) => ({
+      id: `apc-${a.id}`,
+      category: 'Anugerah APC',
+      title: a.awardName,
+      detail: '-',
+      year: a.year,
+    })),
+    ...innovations.map((inv) => ({
+      id: `inv-${inv.id}`,
+      category: `Inovasi (${inv.innovationType})`,
+      title: inv.projectName,
+      detail: `${inv.role} · Peringkat ${inv.level}${inv.recognition ? ` · ${inv.recognition}` : ''}`,
+      year: inv.year,
+    })),
+    ...otherAchievements.map((o) => ({
+      id: `oth-${o.id}`,
+      category: o.achievementType,
+      title: o.title,
+      detail: `${o.role}${o.organization ? ` · ${o.organization}` : ''} (Peringkat ${o.level})${
+        o.impact ? ` · Impak: ${o.impact}` : ''
+      }`,
+      year: o.dateOrYear,
+    })),
+  ];
 
   const externalContributions = bundle?.externalContributions || [];
 
   const profileInfoItems = p
     ? [
         { label: 'Nama Penuh', value: p.fullName },
-        { label: 'ID Staf', value: p.staffId, mono: true },
         { label: 'Emel Rasmi', value: p.officialEmail },
         { label: 'Nombor Telefon', value: pii?.phone, mono: true },
         { label: 'Jantina', value: pii?.gender },
@@ -290,15 +335,6 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
               ? `${pii.yearsOfService ?? 0} tahun`
               : '',
           mono: true,
-        },
-        {
-          label: 'Pensyarah / Tenaga Pengajar IAB',
-          value:
-            typeof p.isLecturer === 'boolean'
-              ? p.isLecturer
-                ? 'Ya (Pensyarah / Tenaga Pengajar IAB)'
-                : 'Tidak (Bukan Pensyarah)'
-              : '',
         },
         { label: 'Pusat', value: p.centerName },
         { label: 'Jabatan', value: p.departmentName },
@@ -357,7 +393,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
         </div>
       </div>
 
-      {/* Live Document View */}
+      {/* Live Document View (Selaras dengan Preview CV PDF) */}
       {loading ? (
         <div className="h-96 bg-white border border-slate-200 rounded-xl animate-pulse" />
       ) : !p ? (
@@ -370,7 +406,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
         </div>
       ) : (
         <div className="bg-white border border-slate-200 rounded-xl max-w-4xl mx-auto overflow-hidden shadow-sm">
-          {/* Official Executive Header */}
+          {/* Official Executive Header (Tanpa ID Staf) */}
           <div className="bg-[#0B1F3B] text-white px-8 py-6 border-b-2 border-[#C69738] flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-[11px] font-bold tracking-widest text-[#F5D076] uppercase">
@@ -381,8 +417,8 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
               </h3>
             </div>
             <div className="text-right">
-              <p className="text-[11px] text-slate-300 uppercase tracking-wider">ID Staf Rasmi</p>
-              <p className="text-xs font-mono-tabular font-bold text-white mt-0.5">{p.staffId}</p>
+              <p className="text-[11px] text-slate-300 uppercase tracking-wider">Tarikh</p>
+              <p className="text-xs font-semibold text-white mt-0.5">{todayFormatted}</p>
             </div>
           </div>
 
@@ -391,7 +427,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 pb-6 border-b border-slate-200">
               <div className="space-y-2 min-w-0">
                 <h4 className="text-2xl font-extrabold text-[#0B1F3B] tracking-tight">
-                  {!isIgnoredCvValue(p.fullName) ? p.fullName : p.staffId}
+                  {!isIgnoredCvValue(p.fullName) ? p.fullName : 'Pegawai IAB'}
                 </h4>
                 {mastheadSubtitleParts.length > 0 && (
                   <p className="text-sm text-slate-800 font-semibold">
@@ -414,97 +450,46 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
               />
             </div>
 
-            {/* Executive Highlight Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pb-6 border-b border-slate-200">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Kelulusan Tertinggi
-                </p>
-                <p className="text-sm font-bold text-[#0B1F3B] mt-1">
-                  {sortedQuals[0]?.level ||
-                    (!isIgnoredCvValue(p.highestQualification) ? p.highestQualification : '-')}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Tempoh Perkhidmatan
-                </p>
-                <p className="text-sm font-bold text-[#0B1F3B] font-mono-tabular mt-1">
-                  {pii?.yearsOfService ?? 0} Tahun
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Kepakaran Utama
-                </p>
-                <p className="text-sm font-bold text-[#0B1F3B] mt-1">
-                  {digitalExpertiseEntries.length > 0
-                    ? `${digitalExpertiseEntries.length} Bidang`
-                    : !isIgnoredCvValue(p.primaryExpertise)
-                    ? p.primaryExpertise
-                    : '-'}
-                </p>
-                {digitalExpertiseEntries.length > 0 && (
-                  <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
-                    {digitalExpertiseEntries
-                      .slice(0, 2)
-                      .map((de) => de.subExpertise)
-                      .join(', ')}
-                    {digitalExpertiseEntries.length > 2
-                      ? ` +${digitalExpertiseEntries.length - 2}`
-                      : ''}
-                  </p>
-                )}
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Pensijilan IAB
-                </p>
-                <p className="text-sm font-bold text-[#0B1F3B] font-mono-tabular mt-1">
-                  {iabCertsAda.length} Pensijilan · {iabModules.length} Modul
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Rekod Pencapaian
-                </p>
-                <p className="text-sm font-bold text-[#0B1F3B] font-mono-tabular mt-1">
-                  {totalAchievementsCount} Rekod
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Kompetensi Digital & AI
-                </p>
-                <p className="text-sm font-bold text-[#0B1F3B] font-mono-tabular mt-1">
-                  {appSkills.length + knowSkills.length} Kemahiran
-                </p>
-                <p className="text-[11px] text-slate-500 font-mono-tabular mt-0.5">
-                  {externalContributions.length} Sumbangan Luar
-                </p>
-              </div>
-            </div>
-
             <div className="space-y-8">
               {/* 1. PROFIL PEGAWAI */}
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   1. Profil Pegawai (Maklumat Peribadi, Perkhidmatan &amp; Organisasi)
                 </h5>
-                {profileInfoItems.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2 text-slate-700">
-                    {profileInfoItems.map((item) => (
-                      <div key={item.label}>
-                        <span className="font-semibold text-slate-500">{item.label}:</span>{' '}
-                        <span className={item.mono ? 'font-mono-tabular' : undefined}>
-                          {item.value}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-slate-500">Tiada maklumat profil pegawai direkodkan.</p>
-                )}
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                        <th className="py-2.5 px-3 w-64">Perkara</th>
+                        <th className="py-2.5 px-3">Maklumat Direkodkan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {profileInfoItems.length > 0 ? (
+                        profileInfoItems.map((item) => (
+                          <tr key={item.label}>
+                            <td className="py-2 px-3 font-semibold text-slate-600 bg-slate-50/50">
+                              {item.label}
+                            </td>
+                            <td
+                              className={`py-2 px-3 text-slate-800 ${
+                                item.mono ? 'font-mono-tabular' : ''
+                              }`}
+                            >
+                              {item.value}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={2} className="py-4 px-3 text-center text-slate-500">
+                            Tiada maklumat profil pegawai direkodkan.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </section>
 
               {/* 2. KELULUSAN AKADEMIK */}
@@ -520,7 +505,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                         <th className="py-2.5 px-3">Tahap</th>
                         <th className="py-2.5 px-3">Institusi</th>
                         <th className="py-2.5 px-3">Bidang Pengajian</th>
-                        <th className="py-2.5 px-3 w-24">Tahun</th>
+                        <th className="py-2.5 px-3 w-24 text-center">Tahun</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
@@ -531,7 +516,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                             <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{q.level}</td>
                             <td className="py-2 px-3 text-slate-700">{q.institution}</td>
                             <td className="py-2 px-3 text-slate-700">{q.fieldOfStudy}</td>
-                            <td className="py-2 px-3 font-mono-tabular text-slate-700">
+                            <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
                               {q.graduationYear}
                             </td>
                           </tr>
@@ -560,8 +545,8 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                 ) : (
                   <div className="space-y-4">
                     {iabTeaching.length > 0 && (
-                      <div>
-                        <p className="font-bold text-[#0B1F3B] mb-1.5">
+                      <div className="space-y-1.5">
+                        <p className="font-bold text-[#0B1F3B]">
                           A. Pengalaman Mengajar di IAB
                         </p>
                         <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -571,7 +556,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                                 <th className="py-2 px-3 w-10">Bil.</th>
                                 <th className="py-2 px-3">Bidang / Modul</th>
                                 <th className="py-2 px-3">Jenis Pengajaran</th>
-                                <th className="py-2 px-3 w-32">Tempoh</th>
+                                <th className="py-2 px-3 w-32 text-center">Tempoh</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
@@ -580,7 +565,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                                   <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
                                   <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{t.moduleOrField}</td>
                                   <td className="py-2 px-3 text-slate-700">{t.teachingType}</td>
-                                  <td className="py-2 px-3 font-mono-tabular text-slate-700">{t.years} tahun</td>
+                                  <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                    {t.years} tahun
+                                  </td>
                                 </tr>
                               ))}
                             </tbody>
@@ -590,8 +577,8 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     )}
 
                     {schoolTeaching.length > 0 && (
-                      <div>
-                        <p className="font-bold text-[#0B1F3B] mb-1.5">
+                      <div className="space-y-1.5">
+                        <p className="font-bold text-[#0B1F3B]">
                           B. Pengalaman Mengajar di Sekolah
                         </p>
                         <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -600,7 +587,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
                                 <th className="py-2 px-3 w-10">Bil.</th>
                                 <th className="py-2 px-3">Mata Pelajaran</th>
-                                <th className="py-2 px-3 w-32">Tempoh</th>
+                                <th className="py-2 px-3 w-32 text-center">Tempoh</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
@@ -608,7 +595,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                                 <tr key={s.id}>
                                   <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
                                   <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{s.subject}</td>
-                                  <td className="py-2 px-3 font-mono-tabular text-slate-700">{s.years} tahun</td>
+                                  <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                    {s.years} tahun
+                                  </td>
                                 </tr>
                               ))}
                             </tbody>
@@ -618,8 +607,8 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     )}
 
                     {extTeaching.length > 0 && (
-                      <div>
-                        <p className="font-bold text-[#0B1F3B] mb-1.5">
+                      <div className="space-y-1.5">
+                        <p className="font-bold text-[#0B1F3B]">
                           C. Pengalaman Mengajar Selain Di IAB &amp; Sekolah
                         </p>
                         <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -630,7 +619,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                                 <th className="py-2 px-3">Institusi / Organisasi</th>
                                 <th className="py-2 px-3">Bidang / Modul</th>
                                 <th className="py-2 px-3">Jenis Pengajaran</th>
-                                <th className="py-2 px-3 w-28">Tempoh</th>
+                                <th className="py-2 px-3 w-28 text-center">Tempoh</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
@@ -640,7 +629,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                                   <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{e.institution}</td>
                                   <td className="py-2 px-3 text-slate-700">{e.moduleOrField}</td>
                                   <td className="py-2 px-3 text-slate-700">{e.teachingType}</td>
-                                  <td className="py-2 px-3 font-mono-tabular text-slate-700">{e.years} tahun</td>
+                                  <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                    {e.years} tahun
+                                  </td>
                                 </tr>
                               ))}
                             </tbody>
@@ -652,270 +643,357 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                 )}
               </section>
 
-              {/* 4. PENGLIBATAN 6 FUNGSI TERAS IAB */}
-              <section className="space-y-4">
+              {/* 4. PENGLIBATAN 6 FUNGSI TERAS IAB (TABLE BERASINGAN) */}
+              <section className="space-y-5">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   4. Penglibatan Dalam 6 Fungsi Teras IAB
                 </h5>
 
-                <div className="grid grid-cols-1 gap-4">
-                  {/* Fungsi 1: Nama Program, Peranan, Tahun sahaja */}
-                  <div className="p-4 border border-slate-200 rounded-lg space-y-2.5">
-                    <p className="font-bold text-[#0B1F3B]">
-                      Fungsi 1: Latihan dan Pembangunan ({fungsi1Items.length})
-                    </p>
-                    {fungsi1Items.length === 0 ? (
-                      <p className="text-slate-500">Tiada rekod latihan atau pengurusan program.</p>
-                    ) : (
-                      <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                              <th className="py-2 px-3 w-10">Bil.</th>
-                              <th className="py-2 px-3">Nama Program</th>
-                              <th className="py-2 px-3">Peranan</th>
-                              <th className="py-2 px-3 w-24">Tahun</th>
+                {/* Fungsi 1 */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">
+                    Fungsi 1: Latihan dan Pembangunan
+                  </p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Nama Program</th>
+                          <th className="py-2 px-3">Peranan</th>
+                          <th className="py-2 px-3 w-24 text-center">Tahun</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {fungsi1Items.length > 0 ? (
+                          fungsi1Items.map((item, idx) => (
+                            <tr key={item.id}>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{item.name}</td>
+                              <td className="py-2 px-3 text-slate-700">{item.role}</td>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                {item.year}
+                              </td>
                             </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200">
-                            {fungsi1Items.map((item, idx) => (
-                              <tr key={item.id}>
-                                <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
-                                <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{item.name}</td>
-                                <td className="py-2 px-3 text-slate-700">{item.role}</td>
-                                <td className="py-2 px-3 font-mono-tabular text-slate-700">{item.year}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={4} className="py-3 px-3 text-center text-slate-500">
+                              Tiada rekod latihan atau pengurusan program.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
+                </div>
 
-                  {/* Fungsi 2: Tajuk / Program Konsultasi, Peranan, Tahun sahaja */}
-                  <div className="p-4 border border-slate-200 rounded-lg space-y-2.5">
-                    <p className="font-bold text-[#0B1F3B]">
-                      Fungsi 2: Khidmat Pembangunan Organisasi (Konsultasi) ({consultations.length})
-                    </p>
-                    {consultations.length === 0 ? (
-                      <p className="text-slate-500">Tiada rekod konsultasi.</p>
-                    ) : (
-                      <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                              <th className="py-2 px-3 w-10">Bil.</th>
-                              <th className="py-2 px-3">Tajuk / Program Konsultasi</th>
-                              <th className="py-2 px-3">Peranan</th>
-                              <th className="py-2 px-3 w-24">Tahun</th>
+                {/* Fungsi 2 */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">
+                    Fungsi 2: Khidmat Pembangunan Organisasi (Konsultasi)
+                  </p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Tajuk / Program Konsultasi</th>
+                          <th className="py-2 px-3">Peranan</th>
+                          <th className="py-2 px-3 w-24 text-center">Tahun</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {consultations.length > 0 ? (
+                          consultations.map((c, idx) => (
+                            <tr key={c.id}>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{c.title}</td>
+                              <td className="py-2 px-3 text-slate-700">{c.role}</td>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                {c.year}
+                              </td>
                             </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200">
-                            {consultations.map((c, idx) => (
-                              <tr key={c.id}>
-                                <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
-                                <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{c.title}</td>
-                                <td className="py-2 px-3 text-slate-700">{c.role}</td>
-                                <td className="py-2 px-3 font-mono-tabular text-slate-700">{c.year}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={4} className="py-3 px-3 text-center text-slate-500">
+                              Tiada rekod konsultasi.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
+                </div>
 
-                  {/* Fungsi 3 & 4 */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="p-4 border border-slate-200 rounded-lg space-y-2">
-                      <p className="font-bold text-[#0B1F3B]">
-                        Fungsi 3: Penyelidikan ({researchPubs.length})
-                      </p>
-                      {researchPubs.length === 0 ? (
-                        <p className="text-slate-500">Tiada rekod penyelidikan.</p>
-                      ) : (
-                        <ul className="space-y-1 text-slate-700">
-                          {researchPubs.map((r, i) => (
-                            <li key={r.id}>
-                              {i + 1}. {r.title} (
-                              <span className="font-mono-tabular">{r.year}</span>)
-                              {r.achievement ? ` · ${r.achievement}` : ''}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-
-                    <div className="p-4 border border-slate-200 rounded-lg space-y-2">
-                      <p className="font-bold text-[#0B1F3B]">
-                        Fungsi 4: Penerbitan ({publicationPubs.length})
-                      </p>
-                      {publicationPubs.length === 0 ? (
-                        <p className="text-slate-500">Tiada rekod penerbitan.</p>
-                      ) : (
-                        <ul className="space-y-1 text-slate-700">
-                          {publicationPubs.map((pub, i) => (
-                            <li key={pub.id}>
-                              {i + 1}. [{pub.type}] {pub.title} (
-                              <span className="font-mono-tabular">{pub.year}</span>)
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
+                {/* Fungsi 3 */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">Fungsi 3: Penyelidikan</p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Tajuk Penyelidikan</th>
+                          <th className="py-2 px-3">Peranan / Pencapaian</th>
+                          <th className="py-2 px-3 w-24 text-center">Tahun</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {researchPubs.length > 0 ? (
+                          researchPubs.map((r, idx) => (
+                            <tr key={r.id}>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{r.title}</td>
+                              <td className="py-2 px-3 text-slate-700">
+                                {r.achievement || r.publisherOrVenue || 'Penyelidik'}
+                              </td>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                {r.year}
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={4} className="py-3 px-3 text-center text-slate-500">
+                              Tiada rekod penyelidikan.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
+                </div>
 
-                  {/* Fungsi 5: Tanpa nama pusat */}
-                  <div className="p-4 border border-slate-200 rounded-lg space-y-2">
-                    <p className="font-bold text-[#0B1F3B]">
-                      Fungsi 5: Pentaksiran ({npqelSupervisions.length} Penyeliaan NPQEL ·{' '}
-                      {programEvaluations.length} Penilaian Program)
-                    </p>
-                    {npqelSupervisions.length === 0 && programEvaluations.length === 0 ? (
-                      <p className="text-slate-500">Tiada rekod pentaksiran.</p>
-                    ) : (
-                      <ul className="space-y-1 text-slate-700">
-                        {npqelSupervisions.map((n, i) => (
-                          <li key={n.id}>
-                            {i + 1}. [Penyeliaan NPQEL] {n.participantName} (Kelas{' '}
-                            {n.participantClass},{' '}
-                            <span className="font-mono-tabular">{n.year}</span>)
-                          </li>
-                        ))}
-                        {programEvaluations.map((ev, i) => (
-                          <li key={ev.id}>
-                            {i + 1}. [Penilaian Program] {ev.programName} — {ev.role} · Skor{' '}
-                            <span className="font-mono-tabular">{ev.score}%</span> (
-                            {getProgramEvaluationRating(ev.score)},{' '}
-                            <span className="font-mono-tabular">{ev.year}</span>)
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                {/* Fungsi 4 */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">Fungsi 4: Penerbitan</p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Kategori</th>
+                          <th className="py-2 px-3">Tajuk Penerbitan</th>
+                          <th className="py-2 px-3">Penerbit / Butiran</th>
+                          <th className="py-2 px-3 w-24 text-center">Tahun</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {publicationPubs.length > 0 ? (
+                          publicationPubs.map((pub, idx) => (
+                            <tr key={pub.id}>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                              <td className="py-2 px-3 text-slate-700">{pub.type}</td>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{pub.title}</td>
+                              <td className="py-2 px-3 text-slate-700">
+                                {pub.publisherOrVenue || pub.achievement || '-'}
+                              </td>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                {pub.year}
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="py-3 px-3 text-center text-slate-500">
+                              Tiada rekod penerbitan.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
+                </div>
 
-                  {/* Fungsi 6 */}
-                  <div className="p-4 border border-slate-200 rounded-lg space-y-2">
-                    <p className="font-bold text-[#0B1F3B]">
-                      Fungsi 6: Pasukan Pemikir ({thinkTankEntries.length})
-                    </p>
-                    {thinkTankEntries.length === 0 ? (
-                      <p className="text-slate-500">Tiada rekod keahlian pasukan pemikir.</p>
-                    ) : (
-                      <ul className="space-y-1 text-slate-700">
-                        {thinkTankEntries.map((tk, i) => (
-                          <li key={tk.id}>
-                            {i + 1}. {tk.committeeName} [{tk.level}] — {tk.role} ·{' '}
-                            {tk.focusArea} (<span className="font-mono-tabular">{tk.year}</span>,{' '}
-                            {tk.activeStatus})
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                {/* Fungsi 5 (Tanpa nama pusat) */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">Fungsi 5: Pentaksiran</p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Jenis Pentaksiran</th>
+                          <th className="py-2 px-3">Program / Calon</th>
+                          <th className="py-2 px-3">Peranan &amp; Skor</th>
+                          <th className="py-2 px-3 w-24 text-center">Tahun</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {fungsi5Items.length > 0 ? (
+                          fungsi5Items.map((item, idx) => (
+                            <tr key={item.id}>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                              <td className="py-2 px-3 text-slate-700">{item.type}</td>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{item.item}</td>
+                              <td className="py-2 px-3 text-slate-700">{item.detail}</td>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                {item.year}
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="py-3 px-3 text-center text-slate-500">
+                              Tiada rekod pentaksiran.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Fungsi 6 */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">Fungsi 6: Pasukan Pemikir</p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Nama Jawatankuasa</th>
+                          <th className="py-2 px-3">Peringkat</th>
+                          <th className="py-2 px-3">Peranan &amp; Bidang Fokus</th>
+                          <th className="py-2 px-3 w-20 text-center">Tahun</th>
+                          <th className="py-2 px-3 w-24 text-center">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {thinkTankEntries.length > 0 ? (
+                          thinkTankEntries.map((tk, idx) => (
+                            <tr key={tk.id}>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B]">
+                                {tk.committeeName}
+                              </td>
+                              <td className="py-2 px-3 text-slate-700">{tk.level}</td>
+                              <td className="py-2 px-3 text-slate-700">
+                                {tk.role} · {tk.focusArea}
+                              </td>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                {tk.year}
+                              </td>
+                              <td className="py-2 px-3 text-slate-700 text-center">
+                                {tk.activeStatus}
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={6} className="py-3 px-3 text-center text-slate-500">
+                              Tiada rekod keahlian pasukan pemikir.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               </section>
 
               {/* 5. KOMPETENSI IAB & KOMPETENSI DIGITAL DAN AI */}
-              <section className="space-y-4">
+              <section className="space-y-5">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   5. Kompetensi IAB &amp; Kompetensi Digital dan AI
                 </h5>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-4 border border-slate-200 rounded-lg space-y-2">
-                    <p className="font-bold text-[#0B1F3B]">Kompetensi IAB</p>
-                    {iabCertsAda.length === 0 && iabModules.length === 0 ? (
-                      <p className="text-slate-500">Tiada rekod Kompetensi IAB.</p>
-                    ) : (
-                      <div className="space-y-2 text-slate-700">
-                        {iabCertsAda.length > 0 && (
-                          <ul className="space-y-1">
-                            {iabCertsAda.map((c) => (
-                              <li key={c.key}>
-                                • {getIabCertDisplayLabel(c.key, c.label)} (Tahun Lulus:{' '}
-                                <span className="font-mono-tabular">{c.passYear || '-'}</span>)
-                              </li>
-                            ))}
-                          </ul>
+                {/* 5A */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">5A. Kompetensi IAB — Pensijilan</p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Pensijilan</th>
+                          <th className="py-2 px-3 w-32 text-center">Tahun Lulus</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {iabCertsAda.length > 0 ? (
+                          iabCertsAda.map((c, idx) => (
+                            <tr key={c.key}>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B]">
+                                {getIabCertDisplayLabel(c.key, c.label)}
+                              </td>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                {c.passYear || '-'}
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={3} className="py-3 px-3 text-center text-slate-500">
+                              Tiada rekod pensijilan IAB.
+                            </td>
+                          </tr>
                         )}
-                        {iabModules.length > 0 && (
-                          <div className="pt-1 border-t border-slate-200">
-                            <p className="font-semibold text-slate-600 mb-1">Modul / CPD:</p>
-                            <ul className="space-y-1">
-                              {iabModules.map((m) => (
-                                <li key={m.id}>
-                                  • {m.moduleName} — {m.contribution} (
-                                  <span className="font-mono-tabular">{m.year}</span>,{' '}
-                                  {m.activeStatus})
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="p-4 border border-slate-200 rounded-lg space-y-2">
-                    <p className="font-bold text-[#0B1F3B]">Kompetensi Digital &amp; AI</p>
-                    {compItems.length === 0 ? (
-                      <p className="text-slate-500">
-                        Tiada rekod kemahiran aplikasi atau pengetahuan digital &amp; AI.
-                      </p>
-                    ) : (
-                      <div className="space-y-2 text-slate-700">
-                        {appSkills.length > 0 && (
-                          <div>
-                            <p className="font-semibold text-slate-600">Kemahiran Aplikasi:</p>
-                            <ul className="space-y-1 mt-0.5">
-                              {appSkills.map((c) => (
-                                <li key={c.categoryId}>
-                                  • {c.categoryName} — {c.level} ({c.years} thn)
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                        {knowSkills.length > 0 && (
-                          <div className="pt-1 border-t border-slate-200">
-                            <p className="font-semibold text-slate-600">Kemahiran Pengetahuan:</p>
-                            <ul className="space-y-1 mt-0.5">
-                              {knowSkills.map((c) => (
-                                <li key={c.categoryId}>
-                                  • {c.categoryName} — {c.level} ({c.years} thn)
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
 
-                {/* Kepakaran Utama Digital dan AI: Kategori Kepakaran, Domain, Subkepakaran sahaja */}
-                <div className="p-4 border border-slate-200 rounded-lg space-y-2.5">
-                  <p className="font-bold text-[#0B1F3B]">
-                    Kepakaran Utama Digital dan AI ({digitalExpertiseEntries.length})
-                  </p>
-                  {digitalExpertiseEntries.length === 0 ? (
-                    <p className="text-slate-500">
-                      Tiada rekod Kepakaran Utama Digital dan AI didaftarkan.
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                            <th className="py-2 px-3 w-10">Bil.</th>
-                            <th className="py-2 px-3">Kategori Kepakaran</th>
-                            <th className="py-2 px-3">Domain</th>
-                            <th className="py-2 px-3">Subkepakaran</th>
+                {/* 5B */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">5B. Kompetensi IAB — Modul / CPD</p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Nama Modul / CPD</th>
+                          <th className="py-2 px-3">Sumbangan</th>
+                          <th className="py-2 px-3 w-20 text-center">Tahun</th>
+                          <th className="py-2 px-3 w-24 text-center">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {iabModules.length > 0 ? (
+                          iabModules.map((m, idx) => (
+                            <tr key={m.id}>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{m.moduleName}</td>
+                              <td className="py-2 px-3 text-slate-700">{m.contribution}</td>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                {m.year}
+                              </td>
+                              <td className="py-2 px-3 text-slate-700 text-center">{m.activeStatus}</td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="py-3 px-3 text-center text-slate-500">
+                              Tiada sumbangan modul/CPD direkodkan.
+                            </td>
                           </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200">
-                          {digitalExpertiseEntries.map((de, idx) => (
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* 5C */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">
+                    5C. Kepakaran Utama Digital dan AI
+                  </p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Kategori Kepakaran</th>
+                          <th className="py-2 px-3">Domain</th>
+                          <th className="py-2 px-3">Subkepakaran</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {digitalExpertiseEntries.length > 0 ? (
+                          digitalExpertiseEntries.map((de, idx) => (
                             <tr key={de.id}>
                               <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
                               <td className="py-2 px-3 text-slate-700">
@@ -928,82 +1006,110 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                                 {de.subExpertise}
                               </td>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={4} className="py-3 px-3 text-center text-slate-500">
+                              Tiada rekod Kepakaran Utama Digital dan AI.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* 5D */}
+                <div className="space-y-1.5">
+                  <p className="font-bold text-[#0B1F3B]">
+                    5D. Kompetensi Digital dan AI (Kemahiran)
+                  </p>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3">Kemahiran</th>
+                          <th className="py-2 px-3">Kategori</th>
+                          <th className="py-2 px-3 text-center">Tahap</th>
+                          <th className="py-2 px-3 w-28 text-center">Pengalaman</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {compItems.length > 0 ? (
+                          compItems.map((c, idx) => (
+                            <tr key={c.categoryId}>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                              <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{c.categoryName}</td>
+                              <td className="py-2 px-3 text-slate-700">
+                                {c.skillType === 'aplikasi'
+                                  ? 'Kemahiran Aplikasi'
+                                  : 'Kemahiran Pengetahuan'}
+                              </td>
+                              <td className="py-2 px-3 text-slate-700 text-center">{c.level}</td>
+                              <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                                {c.years} tahun
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="py-3 px-3 text-center text-slate-500">
+                              Tiada kemahiran digital/AI direkodkan.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </section>
 
-              {/* 6. PENCAPAIAN & PENGIKTIRAFAN */}
-              <section className="space-y-4">
+              {/* 6. REKOD PENCAPAIAN & PENGIKTIRAFAN */}
+              <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   6. Rekod Pencapaian &amp; Pengiktirafan
                 </h5>
-                {totalAchievementsCount === 0 ? (
-                  <p className="text-slate-500">Tiada rekod pencapaian didaftarkan.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {apcAwards.length > 0 && (
-                      <div className="p-4 border border-slate-200 rounded-lg">
-                        <p className="font-bold text-[#0B1F3B] mb-1">
-                          A. Anugerah Perkhidmatan Cemerlang (APC)
-                        </p>
-                        <ul className="space-y-1 text-slate-700">
-                          {apcAwards.map((a, idx) => (
-                            <li key={a.id}>
-                              {idx + 1}. {a.awardName} — Tahun{' '}
-                              <span className="font-mono-tabular">{a.year}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {innovations.length > 0 && (
-                      <div className="p-4 border border-slate-200 rounded-lg">
-                        <p className="font-bold text-[#0B1F3B] mb-1">
-                          B. Inovasi, Kreativiti &amp; Penambahbaikan
-                        </p>
-                        <ul className="space-y-1 text-slate-700">
-                          {innovations.map((inv, idx) => (
-                            <li key={inv.id}>
-                              {idx + 1}. {inv.projectName} ({inv.innovationType}) — {inv.role} ·
-                              Peringkat {inv.level} (
-                              <span className="font-mono-tabular">{inv.year}</span>)
-                              {inv.recognition ? ` · Pengiktirafan: ${inv.recognition}` : ''}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {otherAchievements.length > 0 && (
-                      <div className="p-4 border border-slate-200 rounded-lg">
-                        <p className="font-bold text-[#0B1F3B] mb-1">
-                          C. Lain-lain Pencapaian / Pengiktirafan
-                        </p>
-                        <ul className="space-y-1 text-slate-700">
-                          {otherAchievements.map((o, idx) => (
-                            <li key={o.id}>
-                              {idx + 1}. {o.title} [{o.achievementType}] — {o.role} ·{' '}
-                              {o.organization || '-'} (Peringkat {o.level},{' '}
-                              <span className="font-mono-tabular">{o.dateOrYear}</span>)
-                              {o.impact ? ` · Impak: ${o.impact}` : ''}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                        <th className="py-2.5 px-3 w-10">Bil.</th>
+                        <th className="py-2.5 px-3">Kategori Pencapaian</th>
+                        <th className="py-2.5 px-3">Nama / Tajuk</th>
+                        <th className="py-2.5 px-3">Peranan &amp; Butiran</th>
+                        <th className="py-2.5 px-3 w-28 text-center">Tahun / Tarikh</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {achievementRows.length > 0 ? (
+                        achievementRows.map((row, idx) => (
+                          <tr key={row.id}>
+                            <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                            <td className="py-2 px-3 text-slate-700">{row.category}</td>
+                            <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{row.title}</td>
+                            <td className="py-2 px-3 text-slate-700">{row.detail}</td>
+                            <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                              {row.year}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-4 px-3 text-center text-slate-500">
+                            Tiada rekod pencapaian didaftarkan.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </section>
 
-              {/* 7. SUMBANGAN LUAR (Nama Aktiviti / Program, Peranan Pegawai, Tahun sahaja) */}
+              {/* 7. SUMBANGAN LUAR */}
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
-                  7. Sumbangan Luar ({externalContributions.length})
+                  7. Sumbangan Luar
                 </h5>
                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
                   <table className="w-full text-left border-collapse">
@@ -1012,7 +1118,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                         <th className="py-2.5 px-3 w-10">Bil.</th>
                         <th className="py-2.5 px-3">Nama Aktiviti / Program</th>
                         <th className="py-2.5 px-3">Peranan Pegawai</th>
-                        <th className="py-2.5 px-3 w-24">Tahun</th>
+                        <th className="py-2.5 px-3 w-24 text-center">Tahun</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
@@ -1020,9 +1126,13 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                         externalContributions.map((ec, idx) => (
                           <tr key={ec.id}>
                             <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
-                            <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{ec.activityName}</td>
+                            <td className="py-2 px-3 font-semibold text-[#0B1F3B]">
+                              {ec.activityName}
+                            </td>
                             <td className="py-2 px-3 text-slate-700">{ec.role}</td>
-                            <td className="py-2 px-3 font-mono-tabular text-slate-700">{ec.year}</td>
+                            <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                              {ec.year}
+                            </td>
                           </tr>
                         ))
                       ) : (
@@ -1034,6 +1144,25 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                       )}
                     </tbody>
                   </table>
+                </div>
+              </section>
+
+              {/* PENGESAHAN & RUANGAN TANDATANGAN */}
+              <section className="pt-6 border-t border-slate-200 space-y-4">
+                <p className="text-xs text-slate-800 font-medium">
+                  Saya sahkan maklumat dinyatakan adalah betul, benar dan tepat.
+                </p>
+                <div className="pt-12">
+                  <div className="w-72 border-b border-slate-500" />
+                  <div className="mt-2 space-y-0.5">
+                    {!isIgnoredCvValue(p.fullName) && (
+                      <p className="font-bold text-[#0B1F3B] text-xs">{p.fullName}</p>
+                    )}
+                    {!isIgnoredCvValue(p.position) && (
+                      <p className="text-slate-700 text-xs">{p.position}</p>
+                    )}
+                    <p className="text-slate-600 text-xs">{todayFormatted}</p>
+                  </div>
                 </div>
               </section>
             </div>

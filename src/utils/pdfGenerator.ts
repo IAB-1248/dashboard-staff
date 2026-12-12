@@ -90,43 +90,48 @@ export function generateProfessionalProfilePdf(
   const publishingPubs = sortedPublications.filter((p) => p.type !== 'Penyelidikan');
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const nowStr = new Date().toLocaleString('ms-MY', {
+  const nowDate = new Date();
+  const todayFormatted = nowDate.toLocaleDateString('ms-MY', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+  const nowStr = nowDate.toLocaleString('ms-MY', {
     dateStyle: 'long',
     timeStyle: 'short',
   });
-  const dataVersion = `v-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`;
+  const dataVersion = `v-${nowDate.toISOString().slice(0, 19).replace(/[:T]/g, '-')}`;
 
-  // Official IAB Navy Header Banner
+  // Official IAB Navy Header Banner (tanpa ID Staf)
   doc.setFillColor(11, 31, 59); // #0B1F3B
-  doc.rect(0, 0, 210, 34, 'F');
+  doc.rect(0, 0, 210, 32, 'F');
   doc.setFillColor(198, 151, 56); // #C69738 gold stripe
-  doc.rect(0, 34, 210, 1.5, 'F');
+  doc.rect(0, 32, 210, 1.5, 'F');
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
-  doc.text('INSTITUT AMINUDDIN BAKI (IAB)', 14, 13);
+  doc.text('INSTITUT AMINUDDIN BAKI (IAB)', 14, 12);
   doc.setFontSize(9.5);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(226, 232, 240);
-  doc.text('KEMENTERIAN PENDIDIKAN', 14, 19);
+  doc.text('KEMENTERIAN PENDIDIKAN', 14, 18);
   doc.setTextColor(245, 208, 118);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
+  doc.setFontSize(10.5);
   doc.text(
     templateType === 'ringkas' ? 'CURRICULUM VITAE (CV) - RINGKAS' : 'CURRICULUM VITAE (CV)',
     14,
-    27
+    26
   );
 
   doc.setTextColor(203, 213, 225);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  doc.text(`ID Staf: ${profile.staffId}`, 196, 13, { align: 'right' });
-  doc.text(`Dijana: ${nowStr}`, 196, 19, { align: 'right' });
-  doc.text(`Versi: ${dataVersion}`, 196, 25, { align: 'right' });
+  doc.text(`Tarikh: ${todayFormatted}`, 196, 14, { align: 'right' });
+  doc.text(`Dijana: ${nowStr}`, 196, 20, { align: 'right' });
 
-  let cursorY = 44;
+  let cursorY = 42;
 
   // Identity + Optional Photo
   if (photoDataUrl) {
@@ -144,14 +149,17 @@ export function generateProfessionalProfilePdf(
     !isIgnoredCvValue(profile.grade) ? `Hakiki: ${profile.grade}` : '',
     !isIgnoredCvValue(profile.kupGrade) ? `KUP: ${profile.kupGrade}` : '',
   ].filter(Boolean);
-  const gradeText = gradeParts.join(' / ');
+  const gradeText = gradeParts.join(' · ');
 
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(15);
-  doc.text(!isIgnoredCvValue(profile.fullName) ? profile.fullName : profile.staffId, 14, cursorY + 6, {
-    maxWidth: 142,
-  });
+  doc.text(
+    !isIgnoredCvValue(profile.fullName) ? profile.fullName : 'Pegawai IAB',
+    14,
+    cursorY + 6,
+    { maxWidth: 142 }
+  );
 
   let lineY = cursorY + 14;
   doc.setFont('helvetica', 'normal');
@@ -160,42 +168,46 @@ export function generateProfessionalProfilePdf(
 
   const posLine = [
     !isIgnoredCvValue(profile.position) ? profile.position : '',
-    gradeText ? `(${gradeText})` : '',
+    gradeText,
   ]
     .filter(Boolean)
-    .join(' ');
+    .join(' · ');
   if (posLine) {
     doc.text(posLine, 14, lineY, { maxWidth: 142 });
     lineY += 6;
   }
 
-  if (!isIgnoredCvValue(profile.departmentName)) {
-    doc.text(profile.departmentName, 14, lineY, { maxWidth: 142 });
+  const orgLine = [
+    !isIgnoredCvValue(profile.departmentName) ? profile.departmentName : '',
+    !isIgnoredCvValue(profile.centerName) ? profile.centerName : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  if (orgLine) {
+    doc.text(orgLine, 14, lineY, { maxWidth: 142 });
     lineY += 6;
   }
 
-  if (!isIgnoredCvValue(profile.centerName)) {
-    doc.text(profile.centerName, 14, lineY, { maxWidth: 142 });
-    lineY += 6;
-  }
-
-  if (!isIgnoredCvValue(profile.officialEmail)) {
+  const contactLine = [
+    !isIgnoredCvValue(profile.officialEmail) ? `Emel Rasmi: ${profile.officialEmail}` : '',
+    !isIgnoredCvValue(pii?.phone) ? `Tel: ${pii?.phone}` : '',
+    !isIgnoredCvValue(profile.scheme) ? `Skim: ${profile.scheme}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  if (contactLine) {
     doc.setFontSize(9);
     doc.setTextColor(100, 116, 139);
-    doc.text(`Emel Rasmi: ${profile.officialEmail}`, 14, lineY);
+    doc.text(contactLine, 14, lineY, { maxWidth: 142 });
     lineY += 6;
   }
 
-  cursorY = Math.max(cursorY + 40, lineY + 4);
+  cursorY = Math.max(cursorY + 38, lineY + 4);
 
   const compItems = competencies?.items || [];
+  const appSkills = compItems.filter((i) => i.skillType === 'aplikasi');
+  const knowSkills = compItems.filter((i) => i.skillType !== 'aplikasi');
   const digitalExpertiseEntries = digitalExpertise?.entries || [];
-  const appSummary = compItems
-    .filter((i) => i.skillType === 'aplikasi')
-    .map((i) => `${i.categoryName} (${i.level}, ${i.years} thn)`);
-  const knowSummary = compItems
-    .filter((i) => i.skillType !== 'aplikasi')
-    .map((i) => `${i.categoryName} (${i.level}, ${i.years} thn)`);
 
   const iabCertsAda = (iabCompetencies?.certifications || []).filter((c) => c.status === 'Ada');
   const iabModulesList = iabCompetencies?.modules || [];
@@ -209,68 +221,69 @@ export function generateProfessionalProfilePdf(
   const innovations = staffAchievements?.innovations || [];
   const otherAch = staffAchievements?.otherAchievements || [];
 
-  const getLastY = () =>
-    ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || cursorY) + 6;
+  const syncCursorFromTable = () => {
+    cursorY =
+      ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ||
+        cursorY) + 7;
+  };
+
+  const ensureSpace = (minSpace = 30) => {
+    if (cursorY + minSpace > 276) {
+      doc.addPage();
+      cursorY = 18;
+    }
+  };
+
+  const drawSectionTitle = (title: string, minFollowingSpace = 28) => {
+    ensureSpace(minFollowingSpace);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(11, 31, 59);
+    doc.text(title.toUpperCase(), 14, cursorY);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.35);
+    doc.line(14, cursorY + 1.8, 196, cursorY + 1.8);
+    cursorY += 5.5;
+  };
+
+  const drawSubTableTitle = (title: string, minFollowingSpace = 24) => {
+    ensureSpace(minFollowingSpace);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.2);
+    doc.setTextColor(11, 31, 59);
+    doc.text(title, 14, cursorY);
+    cursorY += 3;
+  };
+
+  const drawEmptyNote = (message: string) => {
+    ensureSpace(12);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(message, 14, cursorY + 1);
+    cursorY += 7;
+  };
+
+  const baseTableStyles = {
+    theme: 'grid' as const,
+    margin: { left: 14, right: 14, top: 16, bottom: 18 },
+    styles: { overflow: 'linebreak' as const, cellPadding: 2.4, fontSize: 8.4 },
+    headStyles: {
+      fillColor: [241, 245, 249] as [number, number, number],
+      textColor: [51, 65, 85] as [number, number, number],
+      fontSize: 8.2,
+      fontStyle: 'bold' as const,
+      lineColor: [203, 213, 225] as [number, number, number],
+      lineWidth: 0.25,
+    },
+    bodyStyles: {
+      textColor: [30, 41, 59] as [number, number, number],
+      lineColor: [226, 232, 240] as [number, number, number],
+      lineWidth: 0.2,
+    },
+  };
 
   if (templateType === 'ringkas') {
-    const digitalRingkas =
-      compItems.length > 0
-        ? [
-            appSummary.length ? `Aplikasi: ${appSummary.join(', ')}` : '',
-            knowSummary.length ? `Pengetahuan: ${knowSummary.join(', ')}` : '',
-          ]
-            .filter(Boolean)
-            .join('\n')
-        : profile.digitalCompetencies?.length
-        ? profile.digitalCompetencies.join(', ')
-        : 'Tiada rekod';
-
-    const iabRingkas =
-      iabCertsAda.length > 0 || iabModulesList.length > 0
-        ? [
-            iabCertsAda.length
-              ? `Pensijilan: ${iabCertsAda
-                  .map((c) => `${getIabCertDisplayLabel(c.key, c.label)}${c.passYear ? ` (${c.passYear})` : ''}`)
-                  .join(', ')}`
-              : '',
-            iabModulesList.length
-              ? `Modul IAB: ${iabModulesList
-                  .map((m) => `${m.moduleName} (${m.contribution}, ${m.year})`)
-                  .join(', ')}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('\n')
-        : 'Tiada rekod';
-
-    const teachingRingkas =
-      iabTeaching.length + schoolTeaching.length + extTeaching.length > 0
-        ? [
-            iabTeaching.length
-              ? `Di IAB: ${iabTeaching.map((t) => `${t.moduleOrField} (${t.teachingType}, ${t.years} thn)`).join('; ')}`
-              : '',
-            schoolTeaching.length
-              ? `Di Sekolah: ${schoolTeaching.map((s) => `${s.subject} (${s.years} thn)`).join('; ')}`
-              : '',
-            extTeaching.length
-              ? `Luar: ${extTeaching.map((e) => `${e.institution} - ${e.moduleOrField} (${e.years} thn)`).join('; ')}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('\n')
-        : expertise?.professionalExp || expertise?.teachingExp || 'Tiada rekod pengalaman mengajar.';
-
-    const achRingkas =
-      apcAwards.length + innovations.length + otherAch.length > 0
-        ? [
-            apcAwards.length ? `APC: ${apcAwards.map((a) => `${a.awardName} (${a.year})`).join(', ')}` : '',
-            innovations.length ? `Inovasi: ${innovations.length} rekod` : '',
-            otherAch.length ? `Pengiktirafan Lain: ${otherAch.length} rekod` : '',
-          ]
-            .filter(Boolean)
-            .join(' | ')
-        : 'Tiada rekod pencapaian.';
-
     const ringkasRows: [string, string][] = [];
     const jawatanVal = [
       !isIgnoredCvValue(profile.position) ? profile.position : '',
@@ -297,30 +310,23 @@ export function generateProfessionalProfilePdf(
     if (!isIgnoredCvValue(profile.primaryExpertise)) {
       ringkasRows.push(['Kepakaran Utama', profile.primaryExpertise]);
     }
-    ringkasRows.push(['Pengalaman Mengajar', teachingRingkas]);
-    ringkasRows.push(['Kompetensi Digital & AI', digitalRingkas]);
-    ringkasRows.push(['Kompetensi IAB', iabRingkas]);
-    ringkasRows.push(['Ringkasan Pencapaian', achRingkas]);
 
+    drawSectionTitle('Ringkasan Curriculum Vitae (CV)', 40);
     autoTable(doc, {
+      ...baseTableStyles,
       startY: cursorY,
-      theme: 'grid',
-      styles: { overflow: 'linebreak', cellPadding: 2.5, fontSize: 8.5 },
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      bodyStyles: { textColor: [30, 41, 59] },
       columnStyles: {
-        0: { fontStyle: 'bold', cellWidth: 50, fillColor: [248, 250, 252] },
-        1: { cellWidth: 132 },
+        0: { fontStyle: 'bold', cellWidth: 55, fillColor: [248, 250, 252] },
+        1: { cellWidth: 127 },
       },
-      head: [['Ringkasan Curriculum Vitae (CV)', 'Butiran Rekod Rasmi']],
-      body: ringkasRows,
+      head: [['Perkara', 'Butiran Rekod Rasmi']],
+      body: ringkasRows.length > 0 ? ringkasRows : [['Maklumat Profil', 'Tiada maklumat direkodkan']],
     });
+    syncCursorFromTable();
   } else {
     // =========================================================
-    // CURRICULUM VITAE (CV) LENGKAP
+    // 1. PROFIL PEGAWAI (MAKLUMAT PERIBADI, PERKHIDMATAN & ORGANISASI)
     // =========================================================
-
-    // 1. Semua Maklumat Profil Pegawai (kecuali TIADA, tiada pengisian, TIDAK BERKENAAN)
     const yearsVal =
       pii && (Boolean(pii.appointmentDate) || (pii.yearsOfService ?? 0) > 0)
         ? `${pii.yearsOfService ?? 0} tahun`
@@ -328,7 +334,6 @@ export function generateProfessionalProfilePdf(
 
     const rawProfileRows: Array<[string, unknown]> = [
       ['Nama Penuh', profile.fullName],
-      ['ID Staf', profile.staffId],
       ['Emel Rasmi', profile.officialEmail],
       ['Nombor Telefon', pii?.phone],
       ['Jantina', pii?.gender],
@@ -341,14 +346,6 @@ export function generateProfessionalProfilePdf(
       ['Tarikh Lantikan', pii?.appointmentDate],
       ['Status Perkhidmatan', pii?.serviceStatus],
       ['Pengalaman Perkhidmatan', yearsVal],
-      [
-        'Pensyarah / Tenaga Pengajar IAB',
-        typeof profile.isLecturer === 'boolean'
-          ? profile.isLecturer
-            ? 'Ya (Pensyarah / Tenaga Pengajar IAB)'
-            : 'Tidak (Bukan Pensyarah)'
-          : '',
-      ],
       ['Pusat', profile.centerName],
       ['Jabatan', profile.departmentName],
       ['Unit', profile.unit],
@@ -361,30 +358,29 @@ export function generateProfessionalProfilePdf(
       .filter(([, val]) => !isIgnoredCvValue(val))
       .map(([label, val]) => [label, String(val).trim()]);
 
+    drawSectionTitle('1. Profil Pegawai (Maklumat Peribadi, Perkhidmatan & Organisasi)', 36);
     autoTable(doc, {
+      ...baseTableStyles,
       startY: cursorY,
-      theme: 'grid',
-      styles: { overflow: 'linebreak', cellPadding: 2.5, fontSize: 8.5 },
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      bodyStyles: { textColor: [30, 41, 59] },
       columnStyles: {
-        0: { fontStyle: 'bold', cellWidth: 60, fillColor: [248, 250, 252] },
-        1: { cellWidth: 122 },
+        0: { fontStyle: 'bold', cellWidth: 62, fillColor: [248, 250, 252] },
+        1: { cellWidth: 120 },
       },
-      head: [['1. Profil Pegawai (Maklumat Peribadi, Perkhidmatan & Organisasi)', 'Maklumat Direkodkan']],
+      head: [['Perkara', 'Maklumat Direkodkan']],
       body:
         filteredProfileRows.length > 0
           ? filteredProfileRows
           : [['Maklumat Profil', 'Tiada maklumat direkodkan']],
     });
+    syncCursorFromTable();
 
-    // 2. Kelulusan Akademik
+    // =========================================================
+    // 2. KELULUSAN AKADEMIK
+    // =========================================================
+    drawSectionTitle('2. Kelulusan Akademik', 32);
     autoTable(doc, {
-      startY: getLastY(),
-      theme: 'grid',
-      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      bodyStyles: { textColor: [30, 41, 59] },
+      ...baseTableStyles,
+      startY: cursorY,
       columnStyles: {
         0: { cellWidth: 12, halign: 'center' },
         1: { cellWidth: 32 },
@@ -392,7 +388,7 @@ export function generateProfessionalProfilePdf(
         3: { cellWidth: 60 },
         4: { cellWidth: 20, halign: 'center' },
       },
-      head: [['2. Kelulusan Akademik', 'Tahap', 'Institusi', 'Bidang Pengajian', 'Tahun']],
+      head: [['Bil.', 'Tahap', 'Institusi', 'Bidang Pengajian', 'Tahun']],
       body:
         sortedQualifications.length > 0
           ? sortedQualifications.map((q, idx) => [
@@ -404,270 +400,475 @@ export function generateProfessionalProfilePdf(
             ])
           : [['-', '-', 'Tiada kelayakan akademik direkodkan', '-', '-']],
     });
+    syncCursorFromTable();
 
-    // 3. Pengalaman Mengajar (Di IAB, Di Sekolah, Luar)
-    const teachingRows: string[][] = [
-      ...iabTeaching.map((t, i) => [
-        `${i + 1}.`,
-        'Di IAB',
-        t.moduleOrField,
-        t.teachingType,
-        `${t.years} tahun`,
-      ]),
-      ...schoolTeaching.map((s, i) => [
-        `${i + 1}.`,
-        'Di Sekolah',
-        s.subject,
-        'Mata Pelajaran Sekolah',
-        `${s.years} tahun`,
-      ]),
-      ...extTeaching.map((e, i) => [
-        `${i + 1}.`,
-        `Luar (${e.institution})`,
-        e.moduleOrField,
-        e.teachingType,
-        `${e.years} tahun`,
-      ]),
-    ];
+    // =========================================================
+    // 3. PENGALAMAN MENGAJAR
+    // =========================================================
+    drawSectionTitle('3. Pengalaman Mengajar', 32);
+    if (iabTeaching.length === 0 && schoolTeaching.length === 0 && extTeaching.length === 0) {
+      drawEmptyNote('Tiada rekod pengalaman mengajar didaftarkan.');
+    } else {
+      if (iabTeaching.length > 0) {
+        drawSubTableTitle('A. Pengalaman Mengajar di IAB');
+        autoTable(doc, {
+          ...baseTableStyles,
+          startY: cursorY,
+          columnStyles: {
+            0: { cellWidth: 12, halign: 'center' },
+            1: { cellWidth: 78 },
+            2: { cellWidth: 64 },
+            3: { cellWidth: 28, halign: 'center' },
+          },
+          head: [['Bil.', 'Bidang / Modul', 'Jenis Pengajaran', 'Tempoh']],
+          body: iabTeaching.map((t, i) => [
+            `${i + 1}.`,
+            t.moduleOrField,
+            t.teachingType,
+            `${t.years} tahun`,
+          ]),
+        });
+        syncCursorFromTable();
+      }
 
-    autoTable(doc, {
-      startY: getLastY(),
-      theme: 'grid',
-      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      bodyStyles: { textColor: [30, 41, 59] },
-      columnStyles: {
-        0: { cellWidth: 12, halign: 'center' },
-        1: { cellWidth: 32 },
-        2: { cellWidth: 70 },
-        3: { cellWidth: 46 },
-        4: { cellWidth: 22, halign: 'center' },
-      },
-      head: [['3. Pengalaman Mengajar', 'Kategori', 'Bidang / Modul / Subjek', 'Jenis Pengajaran', 'Tempoh']],
-      body:
-        teachingRows.length > 0
-          ? teachingRows
-          : [['-', '-', 'Tiada rekod pengalaman mengajar didaftarkan', '-', '-']],
-    });
+      if (schoolTeaching.length > 0) {
+        drawSubTableTitle('B. Pengalaman Mengajar di Sekolah');
+        autoTable(doc, {
+          ...baseTableStyles,
+          startY: cursorY,
+          columnStyles: {
+            0: { cellWidth: 12, halign: 'center' },
+            1: { cellWidth: 136 },
+            2: { cellWidth: 34, halign: 'center' },
+          },
+          head: [['Bil.', 'Mata Pelajaran', 'Tempoh']],
+          body: schoolTeaching.map((s, i) => [`${i + 1}.`, s.subject, `${s.years} tahun`]),
+        });
+        syncCursorFromTable();
+      }
 
-    // 4. Fungsi Teras IAB (Fungsi 1 - 6)
+      if (extTeaching.length > 0) {
+        drawSubTableTitle('C. Pengalaman Mengajar Selain Di IAB & Sekolah');
+        autoTable(doc, {
+          ...baseTableStyles,
+          startY: cursorY,
+          columnStyles: {
+            0: { cellWidth: 12, halign: 'center' },
+            1: { cellWidth: 54 },
+            2: { cellWidth: 52 },
+            3: { cellWidth: 40 },
+            4: { cellWidth: 24, halign: 'center' },
+          },
+          head: [['Bil.', 'Institusi / Organisasi', 'Bidang / Modul', 'Jenis Pengajaran', 'Tempoh']],
+          body: extTeaching.map((e, i) => [
+            `${i + 1}.`,
+            e.institution,
+            e.moduleOrField,
+            e.teachingType,
+            `${e.years} tahun`,
+          ]),
+        });
+        syncCursorFromTable();
+      }
+    }
+
+    // =========================================================
+    // 4. PENGLIBATAN DALAM 6 FUNGSI TERAS IAB (TABLE BERASINGAN)
+    // =========================================================
     const f1Trainings = staffFunctions?.trainings || [];
     const f1Programs = staffFunctions?.programManagements || [];
+    const fungsi1Items = [
+      ...f1Trainings.map((t) => ({ name: t.moduleName, role: t.role, year: t.year })),
+      ...f1Programs.map((p) => ({ name: p.programName, role: p.role, year: p.year })),
+    ];
     const f2Consults = staffFunctions?.consultations || [];
     const f5Npqel = staffFunctions?.npqelSupervisions || [];
     const f5Evals = staffFunctions?.programEvaluations || [];
+    const f5Combined = [
+      ...f5Npqel.map((n) => ({
+        type: 'Penyeliaan NPQEL',
+        item: `${n.participantName} (Kelas ${n.participantClass})`,
+        detail: 'Penyelia',
+        year: n.year,
+      })),
+      ...f5Evals.map((e) => ({
+        type: 'Penilaian Program',
+        item: e.programName,
+        detail: `${e.role} · Skor ${e.score}% (${getProgramEvaluationRating(e.score)})`,
+        year: e.year,
+      })),
+    ];
     const f6Think = staffFunctions?.thinkTankEntries || [];
 
-    const functionSummaryRows: string[][] = [
-      ...f1Trainings.map((t) => ['Fungsi 1: Latihan dan Pembangunan', t.moduleName, t.role, t.year]),
-      ...f1Programs.map((p) => ['Fungsi 1: Latihan dan Pembangunan', p.programName, p.role, p.year]),
-      ...f2Consults.map((c) => [
-        'Fungsi 2: Khidmat Pembangunan Organisasi (Konsultasi)',
-        c.title,
-        c.role,
-        c.year,
-      ]),
-      ...researchPubs.map((r) => [
-        'Fungsi 3: Penyelidikan',
-        r.title,
-        r.achievement || r.publisherOrVenue || 'Penyelidik',
-        r.year,
-      ]),
-      ...publishingPubs.map((p) => [
-        `Fungsi 4: ${p.type}`,
-        p.title,
-        p.publisherOrVenue || p.achievement || '-',
-        p.year,
-      ]),
-      ...f5Npqel.map((n) => [
-        'Fungsi 5: Pentaksiran (Penyeliaan NPQEL)',
-        `${n.participantName} (${n.participantClass})`,
-        'Penyelia',
-        n.year,
-      ]),
-      ...f5Evals.map((e) => [
-        'Fungsi 5: Pentaksiran (Penilaian Program)',
-        e.programName,
-        `${e.role} · Skor ${e.score}% (${getProgramEvaluationRating(e.score)})`,
-        e.year,
-      ]),
-      ...f6Think.map((tk) => [
-        'Fungsi 6: Pasukan Pemikir',
-        `${tk.committeeName} [${tk.level}]`,
-        `${tk.role} (${tk.activeStatus})`,
-        tk.year,
-      ]),
-    ];
+    drawSectionTitle('4. Penglibatan Dalam 6 Fungsi Teras IAB', 34);
 
+    // Fungsi 1
+    drawSubTableTitle('Fungsi 1: Latihan dan Pembangunan');
     autoTable(doc, {
-      startY: getLastY(),
-      theme: 'grid',
-      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.4 },
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      bodyStyles: { textColor: [30, 41, 59] },
+      ...baseTableStyles,
+      startY: cursorY,
       columnStyles: {
-        0: { cellWidth: 50 },
-        1: { cellWidth: 74 },
-        2: { cellWidth: 38 },
-        3: { cellWidth: 20, halign: 'center' },
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 100 },
+        2: { cellWidth: 48 },
+        3: { cellWidth: 22, halign: 'center' },
       },
-      head: [['4. Penglibatan 6 Fungsi Teras IAB', 'Program / Tajuk / Jawatankuasa', 'Peranan / Butiran', 'Tahun']],
+      head: [['Bil.', 'Nama Program', 'Peranan', 'Tahun']],
       body:
-        functionSummaryRows.length > 0
-          ? functionSummaryRows
-          : [['-', 'Tiada penglibatan fungsi teras IAB direkodkan', '-', '-']],
+        fungsi1Items.length > 0
+          ? fungsi1Items.map((item, idx) => [`${idx + 1}.`, item.name, item.role, item.year])
+          : [['-', 'Tiada rekod latihan atau pengurusan program', '-', '-']],
     });
+    syncCursorFromTable();
 
-    // 5. Kompetensi IAB & Kompetensi Digital dan AI
-    if (iabCompetencies) {
-      autoTable(doc, {
-        startY: getLastY(),
-        theme: 'grid',
-        styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
-        headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-        bodyStyles: { textColor: [30, 41, 59] },
-        columnStyles: {
-          0: { cellWidth: 147 },
-          1: { cellWidth: 35, halign: 'center' },
-        },
-        head: [['5A. Kompetensi IAB — Pensijilan', 'Tahun Lulus']],
-        body:
-          iabCertsAda.length > 0
-            ? iabCertsAda.map((c) => [getIabCertDisplayLabel(c.key, c.label), c.passYear || '-'])
-            : [['Tiada rekod pensijilan IAB', '-']],
-      });
-
-      autoTable(doc, {
-        startY: getLastY(),
-        theme: 'grid',
-        styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
-        headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-        bodyStyles: { textColor: [30, 41, 59] },
-        columnStyles: {
-          0: { cellWidth: 92 },
-          1: { cellWidth: 20, halign: 'center' },
-          2: { cellWidth: 50 },
-          3: { cellWidth: 20, halign: 'center' },
-        },
-        head: [['5B. Kompetensi IAB — Modul / CPD', 'Tahun', 'Sumbangan', 'Status']],
-        body:
-          iabModulesList.length > 0
-            ? iabModulesList.map((m) => [m.moduleName, m.year, m.contribution, m.activeStatus])
-            : [['Tiada sumbangan modul/CPD direkodkan', '-', '-', '-']],
-      });
-    }
-
+    // Fungsi 2
+    drawSubTableTitle('Fungsi 2: Khidmat Pembangunan Organisasi (Konsultasi)');
     autoTable(doc, {
-      startY: getLastY(),
-      theme: 'grid',
-      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.4 },
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      bodyStyles: { textColor: [30, 41, 59] },
+      ...baseTableStyles,
+      startY: cursorY,
       columnStyles: {
-        0: { cellWidth: 62 },
-        1: { cellWidth: 60 },
-        2: { cellWidth: 60 },
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 100 },
+        2: { cellWidth: 48 },
+        3: { cellWidth: 22, halign: 'center' },
       },
-      head: [['5C. Kepakaran Utama Digital & AI (Kategori Kepakaran)', 'Domain', 'Subkepakaran']],
+      head: [['Bil.', 'Tajuk / Program Konsultasi', 'Peranan', 'Tahun']],
+      body:
+        f2Consults.length > 0
+          ? f2Consults.map((c, idx) => [`${idx + 1}.`, c.title, c.role, c.year])
+          : [['-', 'Tiada rekod konsultasi', '-', '-']],
+    });
+    syncCursorFromTable();
+
+    // Fungsi 3
+    drawSubTableTitle('Fungsi 3: Penyelidikan');
+    autoTable(doc, {
+      ...baseTableStyles,
+      startY: cursorY,
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 94 },
+        2: { cellWidth: 54 },
+        3: { cellWidth: 22, halign: 'center' },
+      },
+      head: [['Bil.', 'Tajuk Penyelidikan', 'Peranan / Pencapaian', 'Tahun']],
+      body:
+        researchPubs.length > 0
+          ? researchPubs.map((r, idx) => [
+              `${idx + 1}.`,
+              r.title,
+              r.achievement || r.publisherOrVenue || 'Penyelidik',
+              r.year,
+            ])
+          : [['-', 'Tiada rekod penyelidikan', '-', '-']],
+    });
+    syncCursorFromTable();
+
+    // Fungsi 4
+    drawSubTableTitle('Fungsi 4: Penerbitan');
+    autoTable(doc, {
+      ...baseTableStyles,
+      startY: cursorY,
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 32 },
+        2: { cellWidth: 72 },
+        3: { cellWidth: 44 },
+        4: { cellWidth: 22, halign: 'center' },
+      },
+      head: [['Bil.', 'Kategori', 'Tajuk Penerbitan', 'Penerbit / Butiran', 'Tahun']],
+      body:
+        publishingPubs.length > 0
+          ? publishingPubs.map((p, idx) => [
+              `${idx + 1}.`,
+              p.type,
+              p.title,
+              p.publisherOrVenue || p.achievement || '-',
+              p.year,
+            ])
+          : [['-', '-', 'Tiada rekod penerbitan', '-', '-']],
+    });
+    syncCursorFromTable();
+
+    // Fungsi 5 (Tanpa nama pusat)
+    drawSubTableTitle('Fungsi 5: Pentaksiran');
+    autoTable(doc, {
+      ...baseTableStyles,
+      startY: cursorY,
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 36 },
+        2: { cellWidth: 64 },
+        3: { cellWidth: 48 },
+        4: { cellWidth: 22, halign: 'center' },
+      },
+      head: [['Bil.', 'Jenis Pentaksiran', 'Program / Calon', 'Peranan & Skor', 'Tahun']],
+      body:
+        f5Combined.length > 0
+          ? f5Combined.map((item, idx) => [
+              `${idx + 1}.`,
+              item.type,
+              item.item,
+              item.detail,
+              item.year,
+            ])
+          : [['-', '-', 'Tiada rekod pentaksiran', '-', '-']],
+    });
+    syncCursorFromTable();
+
+    // Fungsi 6
+    drawSubTableTitle('Fungsi 6: Pasukan Pemikir');
+    autoTable(doc, {
+      ...baseTableStyles,
+      startY: cursorY,
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 54 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 48 },
+        4: { cellWidth: 18, halign: 'center' },
+        5: { cellWidth: 22, halign: 'center' },
+      },
+      head: [['Bil.', 'Nama Jawatankuasa', 'Peringkat', 'Peranan & Bidang Fokus', 'Tahun', 'Status']],
+      body:
+        f6Think.length > 0
+          ? f6Think.map((tk, idx) => [
+              `${idx + 1}.`,
+              tk.committeeName,
+              tk.level,
+              `${tk.role} · ${tk.focusArea}`,
+              tk.year,
+              tk.activeStatus,
+            ])
+          : [['-', 'Tiada rekod keahlian pasukan pemikir', '-', '-', '-', '-']],
+    });
+    syncCursorFromTable();
+
+    // =========================================================
+    // 5. KOMPETENSI IAB & KOMPETENSI DIGITAL DAN AI
+    // =========================================================
+    drawSectionTitle('5. Kompetensi IAB & Kompetensi Digital dan AI', 34);
+
+    drawSubTableTitle('5A. Kompetensi IAB — Pensijilan');
+    autoTable(doc, {
+      ...baseTableStyles,
+      startY: cursorY,
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 140 },
+        2: { cellWidth: 30, halign: 'center' },
+      },
+      head: [['Bil.', 'Pensijilan', 'Tahun Lulus']],
+      body:
+        iabCertsAda.length > 0
+          ? iabCertsAda.map((c, idx) => [
+              `${idx + 1}.`,
+              getIabCertDisplayLabel(c.key, c.label),
+              c.passYear || '-',
+            ])
+          : [['-', 'Tiada rekod pensijilan IAB', '-']],
+    });
+    syncCursorFromTable();
+
+    drawSubTableTitle('5B. Kompetensi IAB — Modul / CPD');
+    autoTable(doc, {
+      ...baseTableStyles,
+      startY: cursorY,
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 86 },
+        2: { cellWidth: 44 },
+        3: { cellWidth: 18, halign: 'center' },
+        4: { cellWidth: 22, halign: 'center' },
+      },
+      head: [['Bil.', 'Nama Modul / CPD', 'Sumbangan', 'Tahun', 'Status']],
+      body:
+        iabModulesList.length > 0
+          ? iabModulesList.map((m, idx) => [
+              `${idx + 1}.`,
+              m.moduleName,
+              m.contribution,
+              m.year,
+              m.activeStatus,
+            ])
+          : [['-', 'Tiada sumbangan modul/CPD direkodkan', '-', '-', '-']],
+    });
+    syncCursorFromTable();
+
+    drawSubTableTitle('5C. Kepakaran Utama Digital dan AI');
+    autoTable(doc, {
+      ...baseTableStyles,
+      startY: cursorY,
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 58 },
+        2: { cellWidth: 56 },
+        3: { cellWidth: 56 },
+      },
+      head: [['Bil.', 'Kategori Kepakaran', 'Domain', 'Subkepakaran']],
       body:
         digitalExpertiseEntries.length > 0
-          ? digitalExpertiseEntries.map((de) => [
+          ? digitalExpertiseEntries.map((de, idx) => [
+              `${idx + 1}.`,
               `${de.categoryCode} – ${de.categoryName}`,
               `${de.domainCode} ${de.domainName}`,
               de.subExpertise,
             ])
-          : [['Tiada rekod Kepakaran Utama Digital dan AI', '-', '-']],
+          : [['-', 'Tiada rekod Kepakaran Utama Digital dan AI', '-', '-']],
     });
+    syncCursorFromTable();
 
+    drawSubTableTitle('5D. Kompetensi Digital dan AI (Kemahiran)');
     autoTable(doc, {
-      startY: getLastY(),
-      theme: 'grid',
-      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.4 },
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      bodyStyles: { textColor: [30, 41, 59] },
+      ...baseTableStyles,
+      startY: cursorY,
       columnStyles: {
-        0: { cellWidth: 74 },
-        1: { cellWidth: 52 },
-        2: { cellWidth: 30, halign: 'center' },
-        3: { cellWidth: 26, halign: 'center' },
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 68 },
+        2: { cellWidth: 46 },
+        3: { cellWidth: 30, halign: 'center' },
+        4: { cellWidth: 26, halign: 'center' },
       },
-      head: [['5D. Kompetensi Digital & AI (Kemahiran)', 'Kategori', 'Tahap', 'Pengalaman']],
+      head: [['Bil.', 'Kemahiran', 'Kategori', 'Tahap', 'Pengalaman']],
       body:
         compItems.length > 0
-          ? compItems.map((c) => [
+          ? compItems.map((c, idx) => [
+              `${idx + 1}.`,
               c.categoryName,
               c.skillType === 'aplikasi' ? 'Kemahiran Aplikasi' : 'Kemahiran Pengetahuan',
               c.level,
               `${c.years} tahun`,
             ])
-          : [['Tiada kemahiran digital/AI direkodkan', '-', '-', '-']],
+          : [['-', 'Tiada kemahiran digital/AI direkodkan', '-', '-', '-']],
     });
+    syncCursorFromTable();
 
-    // 6. Rekod Pencapaian & Pengiktirafan
+    // =========================================================
+    // 6. REKOD PENCAPAIAN & PENGIKTIRAFAN
+    // =========================================================
     const achievementRows: string[][] = [
-      ...apcAwards.map((a) => [
-        'A. Anugerah APC',
+      ...apcAwards.map((a, idx) => [
+        `${idx + 1}.`,
+        'Anugerah APC',
         a.awardName,
-        a.certificateDriveFileId ? 'Sijil Ada' : 'Tiada',
+        '-',
         a.year,
       ]),
-      ...innovations.map((inv) => [
-        `B. Inovasi (${inv.innovationType})`,
+      ...innovations.map((inv, idx) => [
+        `${apcAwards.length + idx + 1}.`,
+        `Inovasi (${inv.innovationType})`,
         inv.projectName,
-        `${inv.role} · ${inv.level}${inv.recognition ? ` · ${inv.recognition}` : ''}`,
+        `${inv.role} · Peringkat ${inv.level}${inv.recognition ? ` · ${inv.recognition}` : ''}`,
         inv.year,
       ]),
-      ...otherAch.map((o) => [
-        `C. ${o.achievementType}`,
+      ...otherAch.map((o, idx) => [
+        `${apcAwards.length + innovations.length + idx + 1}.`,
+        o.achievementType,
         o.title,
-        `${o.role} · ${o.organization || '-'} (${o.level})`,
+        `${o.role}${o.organization ? ` · ${o.organization}` : ''} (Peringkat ${o.level})${
+          o.impact ? ` · Impak: ${o.impact}` : ''
+        }`,
         o.dateOrYear,
       ]),
     ];
 
+    drawSectionTitle('6. Rekod Pencapaian & Pengiktirafan', 32);
     autoTable(doc, {
-      startY: getLastY(),
-      theme: 'grid',
-      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      bodyStyles: { textColor: [30, 41, 59] },
+      ...baseTableStyles,
+      startY: cursorY,
       columnStyles: {
-        0: { cellWidth: 40 },
-        1: { cellWidth: 52 },
-        2: { cellWidth: 70 },
-        3: { cellWidth: 20, halign: 'center' },
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 40 },
+        2: { cellWidth: 54 },
+        3: { cellWidth: 54 },
+        4: { cellWidth: 22, halign: 'center' },
       },
-      head: [['6. Rekod Pencapaian', 'Nama / Tajuk', 'Peranan & Pengiktirafan / Butiran', 'Tahun / Tarikh']],
+      head: [['Bil.', 'Kategori Pencapaian', 'Nama / Tajuk', 'Peranan & Butiran', 'Tahun / Tarikh']],
       body:
         achievementRows.length > 0
           ? achievementRows
-          : [['-', 'Tiada rekod pencapaian didaftarkan', '-', '-']],
+          : [['-', '-', 'Tiada rekod pencapaian didaftarkan', '-', '-']],
     });
+    syncCursorFromTable();
 
-    // 7. Sumbangan Luar (Nama Aktiviti / Program, Peranan Pegawai, Tahun sahaja)
+    // =========================================================
+    // 7. SUMBANGAN LUAR
+    // =========================================================
+    drawSectionTitle('7. Sumbangan Luar', 32);
     autoTable(doc, {
-      startY: getLastY(),
-      theme: 'grid',
-      styles: { overflow: 'linebreak', cellPadding: 2.4, fontSize: 8.5 },
-      headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      bodyStyles: { textColor: [30, 41, 59] },
+      ...baseTableStyles,
+      startY: cursorY,
       columnStyles: {
-        0: { cellWidth: 102 },
-        1: { cellWidth: 58 },
-        2: { cellWidth: 22, halign: 'center' },
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 98 },
+        2: { cellWidth: 50 },
+        3: { cellWidth: 22, halign: 'center' },
       },
-      head: [['7. Sumbangan Luar (Nama Aktiviti / Program)', 'Peranan Pegawai', 'Tahun']],
+      head: [['Bil.', 'Nama Aktiviti / Program', 'Peranan Pegawai', 'Tahun']],
       body:
         externalContributions.length > 0
-          ? externalContributions.map((ec) => [ec.activityName, ec.role, ec.year])
-          : [['Tiada rekod Sumbangan Luar didaftarkan', '-', '-']],
+          ? externalContributions.map((ec, idx) => [
+              `${idx + 1}.`,
+              ec.activityName,
+              ec.role,
+              ec.year,
+            ])
+          : [['-', 'Tiada rekod Sumbangan Luar didaftarkan', '-', '-']],
     });
+    syncCursorFromTable();
   }
+
+  // =========================================================
+  // PENGESAHAN & RUANGAN TANDATANGAN DI BAHAGIAN PALING BAWAH
+  // =========================================================
+  ensureSpace(48);
+  cursorY += 4;
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.line(14, cursorY, 196, cursorY);
+  cursorY += 8;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(30, 41, 59);
+  doc.text('Saya sahkan maklumat dinyatakan adalah betul, benar dan tepat.', 14, cursorY);
+  cursorY += 18;
+
+  // Signature line
+  doc.setDrawColor(100, 116, 139);
+  doc.setLineWidth(0.4);
+  doc.line(14, cursorY, 92, cursorY);
+  cursorY += 5;
+
+  const signerName = !isIgnoredCvValue(profile.fullName) ? profile.fullName : '';
+  const signerPosition = !isIgnoredCvValue(profile.position) ? profile.position : '';
+
+  if (signerName) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(11, 31, 59);
+    doc.text(signerName, 14, cursorY);
+    cursorY += 4.8;
+  }
+
+  if (signerPosition) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(51, 65, 85);
+    doc.text(signerPosition, 14, cursorY);
+    cursorY += 4.8;
+  }
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text(todayFormatted, 14, cursorY);
 
   // Footer page numbering
   const pageCount = doc.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
+    doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
     doc.text(
