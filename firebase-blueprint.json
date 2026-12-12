@@ -579,6 +579,9 @@
             "Komuniti/Masyarakat"
           ]
         },
+        "startDate": { "type": "string", "maxLength": 16 },
+        "endDate": { "type": "string", "maxLength": 16 },
+        "durationDays": { "type": "number" },
         "dateOrDuration": { "type": "string", "maxLength": 120 },
         "year": { "type": "string", "maxLength": 16 },
         "contributionForms": { "type": "array", "items": { "type": "string" } },

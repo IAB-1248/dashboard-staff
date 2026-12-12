@@ -718,6 +718,9 @@ export interface ExternalContributionRecord {
   contributionType: ExternalContributionCategory;
   role: ExternalContributionRole;
   level: ExternalContributionLevel;
+  startDate?: string;
+  endDate?: string;
+  durationDays?: number;
   dateOrDuration: string;
   year: string;
   contributionForms: ExternalContributionFormType[];

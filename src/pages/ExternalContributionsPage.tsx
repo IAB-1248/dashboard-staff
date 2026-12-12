@@ -54,6 +54,7 @@ import {
   type DriveStatusResponse,
 } from '../services/apiClient';
 import {
+  computeExternalContributionDurationDays,
   createExternalContribution,
   deleteExternalContribution,
   subscribeScopedExternalContributions,
@@ -79,7 +80,6 @@ interface ExternalContributionsPageProps {
 }
 
 const CURRENT_YEAR = String(new Date().getFullYear());
-const YEAR_OPTIONS = Array.from({ length: 26 }, (_, i) => String(new Date().getFullYear() + 1 - i));
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
 
 const CATEGORY_CHART_COLORS = [
@@ -194,8 +194,8 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
   const [formLevel, setFormLevel] = useState<ExternalContributionLevel>(
     EXTERNAL_CONTRIBUTION_LEVELS[0]
   );
-  const [formYear, setFormYear] = useState(CURRENT_YEAR);
-  const [formDateOrDuration, setFormDateOrDuration] = useState('');
+  const [formStartDate, setFormStartDate] = useState('');
+  const [formEndDate, setFormEndDate] = useState('');
   const [formContributionForms, setFormContributionForms] = useState<
     ExternalContributionFormType[]
   >(['Kepakaran']);
@@ -529,8 +529,8 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     setFormCategory(EXTERNAL_CONTRIBUTION_CATEGORIES[0].value);
     setFormRole(EXTERNAL_CONTRIBUTION_ROLES[0]);
     setFormLevel(EXTERNAL_CONTRIBUTION_LEVELS[0]);
-    setFormYear(CURRENT_YEAR);
-    setFormDateOrDuration('');
+    setFormStartDate('');
+    setFormEndDate('');
     setFormContributionForms(['Kepakaran']);
     setFormsDropdownOpen(false);
     setFormNotes('');
@@ -554,8 +554,8 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     setFormCategory(rec.contributionType);
     setFormRole(rec.role);
     setFormLevel(rec.level);
-    setFormYear(rec.year || CURRENT_YEAR);
-    setFormDateOrDuration(rec.dateOrDuration);
+    setFormStartDate(rec.startDate || '');
+    setFormEndDate(rec.endDate || '');
     setFormContributionForms(
       rec.contributionForms?.length ? [...rec.contributionForms] : ['Kepakaran']
     );
@@ -594,6 +594,11 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     setFormFile(file);
   };
 
+  const durationCalc = useMemo(
+    () => computeExternalContributionDurationDays(formStartDate, formEndDate),
+    [formStartDate, formEndDate]
+  );
+
   const handleSaveRecord = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
@@ -603,9 +608,8 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
       setFormError('Sila masukkan nama aktiviti atau program.');
       return;
     }
-    const cleanDateOrDuration = formDateOrDuration.trim();
-    if (!cleanDateOrDuration) {
-      setFormError('Sila nyatakan tarikh atau tempoh penglibatan.');
+    if (!durationCalc.valid) {
+      setFormError(durationCalc.error || 'Sila pilih Tarikh Mula dan Tarikh Tamat yang sah.');
       return;
     }
     if (formContributionForms.length === 0) {
@@ -666,8 +670,8 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
           contributionType: formCategory,
           role: formRole,
           level: formLevel,
-          dateOrDuration: cleanDateOrDuration,
-          year: formYear || CURRENT_YEAR,
+          startDate: formStartDate,
+          endDate: formEndDate,
           contributionForms: formContributionForms,
           notes: formNotes.trim(),
           evidenceUrl: safeUrl,
@@ -695,8 +699,8 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
           contributionType: formCategory,
           role: formRole,
           level: formLevel,
-          dateOrDuration: cleanDateOrDuration,
-          year: formYear || CURRENT_YEAR,
+          startDate: formStartDate,
+          endDate: formEndDate,
           contributionForms: formContributionForms,
           notes: formNotes.trim(),
           evidenceUrl: safeUrl,
@@ -1223,7 +1227,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                         <td className="px-4 py-3.5 whitespace-nowrap">
                           <p className="font-medium text-slate-800">{rec.level}</p>
                           <p className="mt-0.5 text-slate-500 font-mono-tabular">
-                            {rec.year} · {rec.dateOrDuration}
+                            {rec.dateOrDuration}
                           </p>
                         </td>
                         <td className="px-4 py-3.5 max-w-[220px]">
@@ -1812,54 +1816,94 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                 </p>
               )}
 
-              {/* Peringkat, Tahun, Tarikh/Tempoh */}
+              {/* Peringkat Penglibatan */}
+              <div>
+                <label className="block text-xs font-semibold text-[#0B1F3B] mb-1">
+                  Peringkat Penglibatan *
+                </label>
+                <select
+                  value={formLevel}
+                  onChange={(e) => setFormLevel(e.target.value as ExternalContributionLevel)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
+                >
+                  {EXTERNAL_CONTRIBUTION_LEVELS.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Tarikh Mula, Tarikh Tamat & Tempoh (Auto kira dalam hari) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#0B1F3B] mb-1">
-                    Peringkat Penglibatan *
-                  </label>
-                  <select
-                    value={formLevel}
-                    onChange={(e) => setFormLevel(e.target.value as ExternalContributionLevel)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
+                  <label
+                    htmlFor="ext-start-date"
+                    className="block text-xs font-semibold text-[#0B1F3B] mb-1"
                   >
-                    {EXTERNAL_CONTRIBUTION_LEVELS.map((lvl) => (
-                      <option key={lvl} value={lvl}>
-                        {lvl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#0B1F3B] mb-1">
-                    Tahun *
-                  </label>
-                  <select
-                    value={formYear}
-                    onChange={(e) => setFormYear(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-mono-tabular focus:outline-none focus:border-[#0B1F3B]"
-                  >
-                    {YEAR_OPTIONS.map((yr) => (
-                      <option key={yr} value={yr}>
-                        {yr}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#0B1F3B] mb-1">
-                    Tarikh / Tempoh *
+                    Tarikh Mula *
                   </label>
                   <input
-                    type="text"
-                    value={formDateOrDuration}
-                    onChange={(e) => setFormDateOrDuration(e.target.value)}
-                    maxLength={120}
+                    id="ext-start-date"
+                    type="date"
+                    value={formStartDate}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setFormStartDate(nextStart);
+                      if (!formEndDate && nextStart) {
+                        setFormEndDate(nextStart);
+                      }
+                      setFormError('');
+                    }}
                     required
-                    placeholder="Contoh: 12–14 Mac 2026"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-mono-tabular focus:outline-none focus:border-[#0B1F3B]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ext-end-date"
+                    className="block text-xs font-semibold text-[#0B1F3B] mb-1"
+                  >
+                    Tarikh Tamat *
+                  </label>
+                  <input
+                    id="ext-end-date"
+                    type="date"
+                    value={formEndDate}
+                    min={formStartDate || undefined}
+                    onChange={(e) => {
+                      setFormEndDate(e.target.value);
+                      setFormError('');
+                    }}
+                    required
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-mono-tabular focus:outline-none focus:border-[#0B1F3B]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="ext-duration-days"
+                    className="block text-xs font-semibold text-[#0B1F3B] mb-1"
+                  >
+                    Tempoh (Hari)
+                  </label>
+                  <input
+                    id="ext-duration-days"
+                    type="text"
+                    readOnly
+                    value={
+                      durationCalc.valid
+                        ? `${durationCalc.days} hari`
+                        : formStartDate && formEndDate
+                        ? 'Tarikh tidak sah'
+                        : '— hari'
+                    }
+                    className={`w-full px-3 py-2 text-xs border rounded-lg font-mono-tabular font-semibold ${
+                      !durationCalc.valid && formStartDate && formEndDate
+                        ? 'bg-red-50 border-red-200 text-red-700'
+                        : 'bg-slate-100 border-slate-200 text-[#0B1F3B]'
+                    }`}
                   />
                 </div>
               </div>
@@ -2109,9 +2153,9 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                   <p className="font-semibold text-slate-800 mt-0.5">{detailRecord.level}</p>
                 </div>
                 <div>
-                  <p className="text-slate-500 font-medium">Tarikh / Tempoh</p>
+                  <p className="text-slate-500 font-medium">Tarikh &amp; Tempoh</p>
                   <p className="font-mono-tabular text-slate-800 mt-0.5">
-                    {detailRecord.year} · {detailRecord.dateOrDuration}
+                    {detailRecord.dateOrDuration}
                   </p>
                 </div>
               </div>

@@ -2349,6 +2349,43 @@ export async function saveDigitalExpertise(params: {
           }
         }
 
+        const summarizeEntry = (e: DigitalExpertiseEntry | undefined) => {
+          if (!e) return null;
+          const evs = Array.isArray(e.evidences) ? e.evidences : [];
+          const summarizeEv = (ev: DigitalEvidenceItem | undefined) =>
+            ev
+              ? {
+                  keys: Object.keys(ev),
+                  idLen: typeof ev.id === 'string' ? ev.id.length : typeof ev.id,
+                  code: ev.evidenceTypeCode,
+                  labelLen: typeof ev.evidenceTypeLabel === 'string' ? ev.evidenceTypeLabel.length : typeof ev.evidenceTypeLabel,
+                  urlLen: typeof ev.url === 'string' ? ev.url.length : typeof ev.url,
+                  driveIdLen: typeof ev.driveFileId === 'string' ? ev.driveFileId.length : typeof ev.driveFileId,
+                  fileNameLen: typeof ev.fileName === 'string' ? ev.fileName.length : typeof ev.fileName,
+                  mimeLen: typeof ev.mimeType === 'string' ? ev.mimeType.length : typeof ev.mimeType,
+                  fileSizeType: typeof ev.fileSize,
+                  fileSizeInt: Number.isInteger(ev.fileSize),
+                  fileSizeVal: ev.fileSize,
+                  certIdLen: typeof ev.certificateId === 'string' ? ev.certificateId.length : typeof ev.certificateId,
+                }
+              : null;
+          return {
+            keys: Object.keys(e),
+            idLen: typeof e.id === 'string' ? e.id.length : typeof e.id,
+            catCodeLen: typeof e.categoryCode === 'string' ? e.categoryCode.length : typeof e.categoryCode,
+            catNameLen: typeof e.categoryName === 'string' ? e.categoryName.length : typeof e.categoryName,
+            domCodeLen: typeof e.domainCode === 'string' ? e.domainCode.length : typeof e.domainCode,
+            domNameLen: typeof e.domainName === 'string' ? e.domainName.length : typeof e.domainName,
+            subLen: typeof e.subExpertise === 'string' ? e.subExpertise.length : typeof e.subExpertise,
+            isCustomType: typeof e.isCustomSubExpertise,
+            propIdLen: typeof e.customProposalId === 'string' ? e.customProposalId.length : typeof e.customProposalId,
+            detailsLen: typeof e.details === 'string' ? e.details.length : typeof e.details,
+            evCount: evs.length,
+            ev0: summarizeEv(evs[0]),
+            evLast: evs.length > 1 ? summarizeEv(evs[evs.length - 1]) : null,
+          };
+        };
+
         const expectedKeys = [
           'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
           'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
@@ -2360,6 +2397,9 @@ export async function saveDigitalExpertise(params: {
           paramsUidMatchesActor: params.uid === actorUid,
           entriesCount: safeEntries.length,
           firstEntryEvCount: safeEntries[0]?.evidences?.length ?? 0,
+          entry0Summary: summarizeEntry(safeEntries[0]),
+          entryLastSummary:
+            safeEntries.length > 1 ? summarizeEntry(safeEntries[safeEntries.length - 1]) : null,
           userGate: uData
             ? {
                 status: uData.status,
@@ -4886,6 +4926,61 @@ function buildScopedExternalContributionsQuery(viewer: UserAccount) {
   return query(col, where('uid', '==', viewer.uid), limit(300));
 }
 
+export function computeExternalContributionDurationDays(
+  startDateStr: string,
+  endDateStr: string
+): { valid: boolean; days: number; error?: string } {
+  const s = (startDateStr || '').trim();
+  const e = (endDateStr || '').trim();
+  if (!s || !e) {
+    return { valid: false, days: 0, error: 'Sila pilih Tarikh Mula dan Tarikh Tamat.' };
+  }
+  const sMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const eMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e);
+  if (!sMatch || !eMatch) {
+    return { valid: false, days: 0, error: 'Format tarikh tidak sah.' };
+  }
+  const sy = Number(sMatch[1]);
+  const sm = Number(sMatch[2]);
+  const sd = Number(sMatch[3]);
+  const ey = Number(eMatch[1]);
+  const em = Number(eMatch[2]);
+  const ed = Number(eMatch[3]);
+  const startUtc = Date.UTC(sy, sm - 1, sd);
+  const endUtc = Date.UTC(ey, em - 1, ed);
+  if (endUtc < startUtc) {
+    return {
+      valid: false,
+      days: 0,
+      error: 'Tarikh Tamat mestilah sama atau selepas Tarikh Mula.',
+    };
+  }
+  const days = Math.round((endUtc - startUtc) / 86400000) + 1;
+  if (days < 1 || days > 36500) {
+    return { valid: false, days: 0, error: 'Tempoh penglibatan tidak sah.' };
+  }
+  return { valid: true, days };
+}
+
+function formatExternalDisplayDate(isoDate: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || '').trim());
+  if (!m) return isoDate;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+export function formatExternalContributionDateRange(
+  startDate: string,
+  endDate: string,
+  durationDays: number
+): string {
+  const s = formatExternalDisplayDate(startDate);
+  const e = formatExternalDisplayDate(endDate);
+  if (startDate === endDate) {
+    return `${s} (${durationDays} hari)`;
+  }
+  return `${s} – ${e} (${durationDays} hari)`;
+}
+
 function sanitizeExternalContributionPayload(params: {
   id: string;
   staffId: string;
@@ -4899,8 +4994,8 @@ function sanitizeExternalContributionPayload(params: {
   contributionType: ExternalContributionCategory;
   role: ExternalContributionRole;
   level: ExternalContributionLevel;
-  dateOrDuration: string;
-  year: string;
+  startDate: string;
+  endDate: string;
   contributionForms: ExternalContributionFormType[];
   notes: string;
   evidenceUrl: string;
@@ -4937,12 +5032,19 @@ function sanitizeExternalContributionPayload(params: {
     throw new Error('Nama aktiviti / program wajib diisi.');
   }
 
-  const cleanDateOrDuration = clipUtf8(params.dateOrDuration, 120);
-  if (!cleanDateOrDuration) {
-    throw new Error('Tarikh / tempoh penglibatan wajib diisi.');
+  const cleanStartDate = clipUtf8(params.startDate, 16);
+  const cleanEndDate = clipUtf8(params.endDate, 16);
+  const durationCalc = computeExternalContributionDurationDays(cleanStartDate, cleanEndDate);
+  if (!durationCalc.valid) {
+    throw new Error(durationCalc.error || 'Tarikh Mula dan Tarikh Tamat tidak sah.');
   }
+  const cleanDurationDays = durationCalc.days;
+  const cleanYear = cleanStartDate.slice(0, 4);
+  const cleanDateOrDuration = clipUtf8(
+    formatExternalContributionDateRange(cleanStartDate, cleanEndDate, cleanDurationDays),
+    120
+  );
 
-  const cleanYear = clipUtf8(params.year, 16) || String(new Date().getFullYear());
   const cleanUrl = clipUtf8(params.evidenceUrl, 2000);
   const cleanDriveId = clipUtf8(params.evidenceDriveFileId, 200);
   if (!cleanUrl && !cleanDriveId) {
@@ -4965,6 +5067,9 @@ function sanitizeExternalContributionPayload(params: {
     contributionType: cleanCategory,
     role: cleanRole,
     level: cleanLevel,
+    startDate: cleanStartDate,
+    endDate: cleanEndDate,
+    durationDays: cleanDurationDays,
     dateOrDuration: cleanDateOrDuration,
     year: cleanYear,
     contributionForms: cleanForms,
@@ -5015,8 +5120,13 @@ export async function listScopedExternalContributions(
 }
 
 export async function createExternalContribution(
-  params: Omit<ExternalContributionRecord, 'id' | 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'> & {
+  params: Omit<
+    ExternalContributionRecord,
+    'id' | 'dateOrDuration' | 'year' | 'durationDays' | 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'
+  > & {
     id?: string;
+    startDate: string;
+    endDate: string;
   }
 ): Promise<ExternalContributionRecord> {
   const actorUid = auth.currentUser?.uid;
@@ -5071,8 +5181,8 @@ export async function updateExternalContribution(
     contributionType: ExternalContributionCategory;
     role: ExternalContributionRole;
     level: ExternalContributionLevel;
-    dateOrDuration: string;
-    year: string;
+    startDate: string;
+    endDate: string;
     contributionForms: ExternalContributionFormType[];
     notes: string;
     evidenceUrl: string;
@@ -5101,8 +5211,8 @@ export async function updateExternalContribution(
     contributionType: updates.contributionType,
     role: updates.role,
     level: updates.level,
-    dateOrDuration: updates.dateOrDuration,
-    year: updates.year,
+    startDate: updates.startDate,
+    endDate: updates.endDate,
     contributionForms: updates.contributionForms,
     notes: updates.notes,
     evidenceUrl: updates.evidenceUrl,

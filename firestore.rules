@@ -1059,15 +1059,15 @@ service cloud.firestore {
           'id', 'evidenceTypeCode', 'evidenceTypeLabel', 'url',
           'driveFileId', 'fileName', 'mimeType', 'fileSize', 'certificateId'
         ])
-        && 'id' in ev && isValidString(ev.id, 1, 64)
-        && (!('evidenceTypeCode' in ev) || ev.evidenceTypeCode in ['B01', 'B02', 'B03', 'B04', 'B05', 'B06', 'B07', 'B08', 'B09', 'B10', 'B11'])
-        && (!('evidenceTypeLabel' in ev) || isValidString(ev.evidenceTypeLabel, 0, 240))
-        && (!('url' in ev) || isValidString(ev.url, 0, 2000))
-        && (!('driveFileId' in ev) || isValidString(ev.driveFileId, 0, 200))
-        && (!('fileName' in ev) || isValidString(ev.fileName, 0, 500))
-        && (!('mimeType' in ev) || isValidString(ev.mimeType, 0, 160))
-        && (!('fileSize' in ev) || ev.fileSize == null || isValidNumberRange(ev.fileSize, 0, 52428800, 0.0, 52428800.0))
-        && (!('certificateId' in ev) || isValidString(ev.certificateId, 0, 128));
+        && (!('id' in ev) || (ev.id is string && ev.id.size() <= 128))
+        && (!('evidenceTypeCode' in ev) || (ev.evidenceTypeCode is string && ev.evidenceTypeCode.size() <= 32))
+        && (!('evidenceTypeLabel' in ev) || (ev.evidenceTypeLabel is string && ev.evidenceTypeLabel.size() <= 300))
+        && (!('url' in ev) || (ev.url is string && ev.url.size() <= 2048))
+        && (!('driveFileId' in ev) || (ev.driveFileId is string && ev.driveFileId.size() <= 256))
+        && (!('fileName' in ev) || (ev.fileName is string && ev.fileName.size() <= 500))
+        && (!('mimeType' in ev) || (ev.mimeType is string && ev.mimeType.size() <= 200))
+        && (!('fileSize' in ev) || ev.fileSize == null || ((ev.fileSize is int || ev.fileSize is float) && ev.fileSize >= 0 && ev.fileSize <= 52428800))
+        && (!('certificateId' in ev) || (ev.certificateId is string && ev.certificateId.size() <= 128));
     }
 
     function isValidDigitalExpertiseEntry(entry) {
@@ -1076,15 +1076,15 @@ service cloud.firestore {
           'id', 'categoryCode', 'categoryName', 'domainCode', 'domainName',
           'subExpertise', 'isCustomSubExpertise', 'customProposalId', 'details', 'evidences'
         ])
-        && 'id' in entry && isValidString(entry.id, 1, 64)
-        && 'categoryCode' in entry && isValidString(entry.categoryCode, 1, 32)
-        && 'categoryName' in entry && isValidString(entry.categoryName, 1, 200)
-        && 'domainCode' in entry && isValidString(entry.domainCode, 1, 32)
-        && 'domainName' in entry && isValidString(entry.domainName, 1, 200)
-        && 'subExpertise' in entry && isValidString(entry.subExpertise, 1, 300)
+        && 'id' in entry && entry.id is string && entry.id.size() >= 1 && entry.id.size() <= 128
+        && 'categoryCode' in entry && entry.categoryCode is string && entry.categoryCode.size() >= 1 && entry.categoryCode.size() <= 32
+        && 'categoryName' in entry && entry.categoryName is string && entry.categoryName.size() >= 1 && entry.categoryName.size() <= 240
+        && 'domainCode' in entry && entry.domainCode is string && entry.domainCode.size() >= 1 && entry.domainCode.size() <= 32
+        && 'domainName' in entry && entry.domainName is string && entry.domainName.size() >= 1 && entry.domainName.size() <= 240
+        && 'subExpertise' in entry && entry.subExpertise is string && entry.subExpertise.size() >= 1 && entry.subExpertise.size() <= 320
         && (!('isCustomSubExpertise' in entry) || entry.isCustomSubExpertise is bool)
-        && (!('customProposalId' in entry) || isValidString(entry.customProposalId, 0, 64))
-        && 'details' in entry && isValidString(entry.details, 1, 6000)
+        && (!('customProposalId' in entry) || (entry.customProposalId is string && entry.customProposalId.size() <= 128))
+        && 'details' in entry && entry.details is string && entry.details.size() >= 1 && entry.details.size() <= 6000
         && (!('evidences' in entry) || (
           entry.evidences is list && entry.evidences.size() <= 20
           && (entry.evidences.size() == 0 || (
@@ -1207,6 +1207,9 @@ service cloud.firestore {
           'Antarabangsa',
           'Komuniti/Masyarakat'
         ]
+        && (!('startDate' in data) || isValidString(data.startDate, 8, 16))
+        && (!('endDate' in data) || isValidString(data.endDate, 8, 16))
+        && (!('durationDays' in data) || isValidNumberRange(data.durationDays, 1, 36500, 1.0, 36500.0))
         && isValidString(data.dateOrDuration, 1, 120)
         && isValidString(data.year, 4, 16)
         && data.contributionForms is list
@@ -1232,14 +1235,14 @@ service cloud.firestore {
       return data.keys().hasAll([
         'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
         'departmentId', 'departmentName', 'activityName', 'contributionType',
-        'role', 'level', 'dateOrDuration', 'year', 'contributionForms',
+        'role', 'level', 'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year', 'contributionForms',
         'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
         'evidenceMimeType', 'evidenceFileSize', 'status',
         'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
       ]) && data.keys().hasOnly([
         'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
         'departmentId', 'departmentName', 'activityName', 'contributionType',
-        'role', 'level', 'dateOrDuration', 'year', 'contributionForms',
+        'role', 'level', 'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year', 'contributionForms',
         'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
         'evidenceMimeType', 'evidenceFileSize', 'status',
         'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
@@ -1247,6 +1250,9 @@ service cloud.firestore {
       && isValidId(data.id)
       && isValidId(data.staffId)
       && isValidString(data.uid, 0, 128)
+      && isValidString(data.startDate, 8, 16)
+      && isValidString(data.endDate, 8, 16)
+      && isValidNumberRange(data.durationDays, 1, 36500, 1.0, 36500.0)
       && isValidExternalContributionCore(data)
       && isValidString(data.createdBy, 1, 128)
       && isValidString(data.updatedBy, 1, 128);
@@ -1263,7 +1269,7 @@ service cloud.firestore {
       ]) && data.keys().hasOnly([
         'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
         'departmentId', 'departmentName', 'activityName', 'contributionType',
-        'role', 'level', 'dateOrDuration', 'year', 'contributionForms',
+        'role', 'level', 'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year', 'contributionForms',
         'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
         'evidenceMimeType', 'evidenceFileSize', 'status',
         'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
