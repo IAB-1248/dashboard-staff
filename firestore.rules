@@ -1087,10 +1087,7 @@ service cloud.firestore {
         && 'details' in entry && entry.details is string && entry.details.size() >= 1 && entry.details.size() <= 6000
         && (!('evidences' in entry) || (
           entry.evidences is list && entry.evidences.size() <= 20
-          && (entry.evidences.size() == 0 || (
-            isValidDigitalEvidenceItem(entry.evidences[0])
-            && isValidDigitalEvidenceItem(entry.evidences[entry.evidences.size() - 1])
-          ))
+          && (entry.evidences.size() == 0 || isValidDigitalEvidenceItem(entry.evidences[0]))
         ));
     }
 
@@ -1126,15 +1123,64 @@ service cloud.firestore {
       && (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
       && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
       && data.entries is list && data.entries.size() <= 50
-      && (
-        !incoming().diff(existing()).affectedKeys().hasAny(['entries'])
-        || data.entries.size() == 0
-        || (
-          isValidDigitalExpertiseEntry(data.entries[0])
-          && isValidDigitalExpertiseEntry(data.entries[data.entries.size() - 1])
-        )
-      )
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['entries']) || data.entries.size() == 0 || isValidDigitalExpertiseEntry(data.entries[0]))
       && data.status in ['active', 'draft']
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidDigitalExpertiseEntryRecordCore(data) {
+      return isValidString(data.centerId, 0, 64)
+        && isValidString(data.departmentId, 0, 64)
+        && isValidString(data.categoryCode, 1, 32)
+        && isValidString(data.categoryName, 1, 240)
+        && isValidString(data.domainCode, 1, 32)
+        && isValidString(data.domainName, 1, 240)
+        && isValidString(data.subExpertise, 1, 320)
+        && (!('isCustomSubExpertise' in data) || data.isCustomSubExpertise is bool)
+        && (!('customProposalId' in data) || isValidString(data.customProposalId, 0, 128))
+        && isValidString(data.details, 1, 6000)
+        && data.evidences is list && data.evidences.size() <= 20
+        && (data.evidences.size() == 0 || isValidDigitalEvidenceItem(data.evidences[0]))
+        && data.status in ['active', 'deleted'];
+    }
+
+    function isValidDigitalExpertiseEntryRecord(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'categoryCode', 'categoryName', 'domainCode', 'domainName',
+        'subExpertise', 'isCustomSubExpertise', 'customProposalId',
+        'details', 'evidences', 'status',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'categoryCode', 'categoryName', 'domainCode', 'domainName',
+        'subExpertise', 'isCustomSubExpertise', 'customProposalId',
+        'details', 'evidences', 'status',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.staffId)
+      && isValidString(data.uid, 0, 128)
+      && isValidDigitalExpertiseEntryRecordCore(data)
+      && isValidString(data.createdBy, 1, 128)
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidDigitalExpertiseEntryRecordUpdate(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'categoryCode', 'categoryName', 'domainCode', 'domainName',
+        'subExpertise', 'isCustomSubExpertise', 'customProposalId',
+        'details', 'evidences', 'status',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'categoryCode', 'categoryName', 'domainCode', 'domainName',
+        'subExpertise', 'isCustomSubExpertise', 'customProposalId',
+        'details', 'evidences', 'status',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && isValidDigitalExpertiseEntryRecordCore(data)
       && isValidString(data.updatedBy, 1, 128);
     }
 
@@ -1619,6 +1665,55 @@ service cloud.firestore {
         && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
         && isStaffOwnerClaimOrPreserveUid(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
+    }
+
+    // 8a-i. digital_expertise_entries (normalized per-entry collection)
+    match /digital_expertise_entries/{entryId} {
+      allow get: if isValidId(entryId) && (
+        (resource == null && isAdmin())
+        || (resource != null && (canReadDirectoryOrScopedRecord(resource.data) || ('staffId' in resource.data && canReadMissingDirectoryDocForStaff(resource.data.staffId))))
+      );
+      allow list: if isAdmin()
+        || (isActiveUser() && (
+          resource.data.uid == request.auth.uid
+          || (userHasAnyStaffId() && resource.data.staffId == userDoc().staffId)
+          || userCenterIdMatches(resource.data.centerId)
+          || userDepartmentIdMatches(resource.data.departmentId)
+          || (isL3OrL4() && resource.data.status == 'active')
+        ));
+      allow create: if isVerified()
+        && isValidId(entryId)
+        && isValidDigitalExpertiseEntryRecord(incoming())
+        && hasCreatedTimestamps(incoming())
+        && incoming().id == entryId
+        && canCreateOwnedStaffRecord(incoming().staffId, incoming());
+      allow update: if isAdmin()
+        && isValidId(entryId)
+        && isValidDigitalExpertiseEntryRecordUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(entryId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidDigitalExpertiseEntryRecordUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
+      allow delete: if isVerified() && isValidId(entryId) && (
+        isAdmin()
+        || (isActiveUser() && (
+          existing().uid == request.auth.uid
+          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        ))
+      );
     }
 
     // 8a-ii. subkepakaran_proposals (Admin review queue)

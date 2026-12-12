@@ -12,6 +12,7 @@ import type {
   CompetencyRecord,
   DigitalExpertiseRecord,
   ExpertiseRecord,
+  ExternalContributionRecord,
   IabCompetencyRecord,
   Publication,
   Qualification,
@@ -33,9 +34,34 @@ export interface ProfilePdfBundle {
   staffFunctions?: StaffFunctionsRecord | null;
   staffAchievements?: StaffAchievementsRecord | null;
   teachingExperience?: TeachingExperienceRecord | null;
+  externalContributions?: ExternalContributionRecord[];
   publications: Publication[];
   certificates: Certificate[];
   photoDataUrl?: string | null;
+}
+
+const IGNORED_CV_VALUES = new Set([
+  '-',
+  '--',
+  'tiada',
+  'tiada pengisian',
+  'tiada maklumat',
+  'tidak berkenaan',
+  'belum diisi',
+  'terhad / belum diisi',
+  'jawatan belum diisi',
+  'jabatan belum diisi',
+  'pusat belum diisi',
+  'tiada nama direkodkan',
+  'null',
+  'undefined',
+]);
+
+export function isIgnoredCvValue(val: unknown): boolean {
+  if (val === null || val === undefined) return true;
+  const normalized = String(val).trim().toLowerCase();
+  if (!normalized) return true;
+  return IGNORED_CV_VALUES.has(normalized);
 }
 
 export function generateProfessionalProfilePdf(
@@ -53,8 +79,8 @@ export function generateProfessionalProfilePdf(
     staffFunctions,
     staffAchievements,
     teachingExperience,
+    externalContributions = [],
     publications,
-    certificates,
     photoDataUrl,
   } = bundle;
 
@@ -88,9 +114,7 @@ export function generateProfessionalProfilePdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.text(
-    templateType === 'ringkas'
-      ? 'PROFIL PROFESIONAL PEGAWAI (RINGKAS)'
-      : 'PROFIL PROFESIONAL PEGAWAI (LENGKAP)',
+    templateType === 'ringkas' ? 'CURRICULUM VITAE (CV) - RINGKAS' : 'CURRICULUM VITAE (CV)',
     14,
     27
   );
@@ -116,34 +140,53 @@ export function generateProfessionalProfilePdf(
     }
   }
 
-  const gradeText = [
-    profile.grade ? `Hakiki: ${profile.grade}` : '',
-    profile.kupGrade && profile.kupGrade !== 'TIDAK BERKENAAN' ? `KUP: ${profile.kupGrade}` : '',
-  ]
-    .filter(Boolean)
-    .join(' / ');
+  const gradeParts = [
+    !isIgnoredCvValue(profile.grade) ? `Hakiki: ${profile.grade}` : '',
+    !isIgnoredCvValue(profile.kupGrade) ? `KUP: ${profile.kupGrade}` : '',
+  ].filter(Boolean);
+  const gradeText = gradeParts.join(' / ');
 
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(15);
-  doc.text(profile.fullName || 'Tiada nama direkodkan', 14, cursorY + 6, { maxWidth: 142 });
+  doc.text(!isIgnoredCvValue(profile.fullName) ? profile.fullName : profile.staffId, 14, cursorY + 6, {
+    maxWidth: 142,
+  });
 
+  let lineY = cursorY + 14;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10.5);
   doc.setTextColor(51, 65, 85);
-  doc.text(
-    `${profile.position || 'Jawatan belum diisi'}${gradeText ? ` (${gradeText})` : ''}`,
-    14,
-    cursorY + 14,
-    { maxWidth: 142 }
-  );
-  doc.text(profile.departmentName || 'Jabatan belum diisi', 14, cursorY + 20, { maxWidth: 142 });
-  doc.text(profile.centerName || 'Pusat belum diisi', 14, cursorY + 26, { maxWidth: 142 });
-  doc.setFontSize(9);
-  doc.setTextColor(100, 116, 139);
-  doc.text(`Emel Rasmi: ${profile.officialEmail || '-'}`, 14, cursorY + 32);
 
-  cursorY += 42;
+  const posLine = [
+    !isIgnoredCvValue(profile.position) ? profile.position : '',
+    gradeText ? `(${gradeText})` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (posLine) {
+    doc.text(posLine, 14, lineY, { maxWidth: 142 });
+    lineY += 6;
+  }
+
+  if (!isIgnoredCvValue(profile.departmentName)) {
+    doc.text(profile.departmentName, 14, lineY, { maxWidth: 142 });
+    lineY += 6;
+  }
+
+  if (!isIgnoredCvValue(profile.centerName)) {
+    doc.text(profile.centerName, 14, lineY, { maxWidth: 142 });
+    lineY += 6;
+  }
+
+  if (!isIgnoredCvValue(profile.officialEmail)) {
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`Emel Rasmi: ${profile.officialEmail}`, 14, lineY);
+    lineY += 6;
+  }
+
+  cursorY = Math.max(cursorY + 40, lineY + 4);
 
   const compItems = competencies?.items || [];
   const digitalExpertiseEntries = digitalExpertise?.entries || [];
@@ -228,6 +271,37 @@ export function generateProfessionalProfilePdf(
             .join(' | ')
         : 'Tiada rekod pencapaian.';
 
+    const ringkasRows: [string, string][] = [];
+    const jawatanVal = [
+      !isIgnoredCvValue(profile.position) ? profile.position : '',
+      gradeText ? `(${gradeText})` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (jawatanVal) ringkasRows.push(['Jawatan & Gred', jawatanVal]);
+
+    const orgVal = [profile.centerName, profile.departmentName]
+      .filter((v) => !isIgnoredCvValue(v))
+      .join(' / ');
+    if (orgVal) ringkasRows.push(['Pusat / Jabatan', orgVal]);
+
+    if (sortedQualifications[0]) {
+      ringkasRows.push([
+        'Kelayakan Akademik Tertinggi',
+        `${sortedQualifications[0].level} — ${sortedQualifications[0].fieldOfStudy} (${sortedQualifications[0].institution}, ${sortedQualifications[0].graduationYear})`,
+      ]);
+    } else if (!isIgnoredCvValue(profile.highestQualification)) {
+      ringkasRows.push(['Kelayakan Akademik Tertinggi', profile.highestQualification]);
+    }
+
+    if (!isIgnoredCvValue(profile.primaryExpertise)) {
+      ringkasRows.push(['Kepakaran Utama', profile.primaryExpertise]);
+    }
+    ringkasRows.push(['Pengalaman Mengajar', teachingRingkas]);
+    ringkasRows.push(['Kompetensi Digital & AI', digitalRingkas]);
+    ringkasRows.push(['Kompetensi IAB', iabRingkas]);
+    ringkasRows.push(['Ringkasan Pencapaian', achRingkas]);
+
     autoTable(doc, {
       startY: cursorY,
       theme: 'grid',
@@ -238,34 +312,55 @@ export function generateProfessionalProfilePdf(
         0: { fontStyle: 'bold', cellWidth: 50, fillColor: [248, 250, 252] },
         1: { cellWidth: 132 },
       },
-      head: [['Ringkasan Profil Eksekutif', 'Butiran Rekod Rasmi']],
-      body: [
-        [
-          'Jawatan & Gred',
-          `${profile.position || '-'} (Hakiki: ${profile.grade || '-'} | KUP: ${
-            profile.kupGrade || 'TIDAK BERKENAAN'
-          })`,
-        ],
-        ['Pusat / Jabatan', `${profile.centerName || '-'} / ${profile.departmentName || '-'}`],
-        [
-          'Kelayakan Akademik Tertinggi',
-          sortedQualifications[0]
-            ? `${sortedQualifications[0].level} — ${sortedQualifications[0].fieldOfStudy} (${sortedQualifications[0].institution}, ${sortedQualifications[0].graduationYear})`
-            : profile.highestQualification || 'Belum diisi',
-        ],
-        ['Kepakaran Utama', profile.primaryExpertise || 'Belum diisi'],
-        ['Pengalaman Mengajar', teachingRingkas],
-        ['Kompetensi Digital & AI', digitalRingkas],
-        ['Kompetensi IAB', iabRingkas],
-        ['Ringkasan Pencapaian', achRingkas],
-      ],
+      head: [['Ringkasan Curriculum Vitae (CV)', 'Butiran Rekod Rasmi']],
+      body: ringkasRows,
     });
   } else {
     // =========================================================
-    // PROFIL LENGKAP (ALL PAGES)
+    // CURRICULUM VITAE (CV) LENGKAP
     // =========================================================
 
-    // 1. Profil Perkhidmatan & Organisasi
+    // 1. Semua Maklumat Profil Pegawai (kecuali TIADA, tiada pengisian, TIDAK BERKENAAN)
+    const yearsVal =
+      pii && (Boolean(pii.appointmentDate) || (pii.yearsOfService ?? 0) > 0)
+        ? `${pii.yearsOfService ?? 0} tahun`
+        : '';
+
+    const rawProfileRows: Array<[string, unknown]> = [
+      ['Nama Penuh', profile.fullName],
+      ['ID Staf', profile.staffId],
+      ['Emel Rasmi', profile.officialEmail],
+      ['Nombor Telefon', pii?.phone],
+      ['Jantina', pii?.gender],
+      ['No. Kad Pengenalan', pii?.icNumber],
+      ['Maklumat Hubungan Lain', pii?.altContact],
+      ['Jawatan', profile.position],
+      ['Gred Hakiki', profile.grade],
+      ['Gred KUP', profile.kupGrade],
+      ['Skim Perkhidmatan', profile.scheme],
+      ['Tarikh Lantikan', pii?.appointmentDate],
+      ['Status Perkhidmatan', pii?.serviceStatus],
+      ['Pengalaman Perkhidmatan', yearsVal],
+      [
+        'Pensyarah / Tenaga Pengajar IAB',
+        typeof profile.isLecturer === 'boolean'
+          ? profile.isLecturer
+            ? 'Ya (Pensyarah / Tenaga Pengajar IAB)'
+            : 'Tidak (Bukan Pensyarah)'
+          : '',
+      ],
+      ['Pusat', profile.centerName],
+      ['Jabatan', profile.departmentName],
+      ['Unit', profile.unit],
+      ['Jawatan Organisasi', profile.orgPosition],
+      ['Ketua Pusat', profile.headOfCenter],
+      ['Ketua Jabatan', profile.headOfDepartment],
+    ];
+
+    const filteredProfileRows = rawProfileRows
+      .filter(([, val]) => !isIgnoredCvValue(val))
+      .map(([label, val]) => [label, String(val).trim()]);
+
     autoTable(doc, {
       startY: cursorY,
       theme: 'grid',
@@ -273,37 +368,14 @@ export function generateProfessionalProfilePdf(
       headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
       bodyStyles: { textColor: [30, 41, 59] },
       columnStyles: {
-        0: { fontStyle: 'bold', cellWidth: 55, fillColor: [248, 250, 252] },
-        1: { cellWidth: 127 },
+        0: { fontStyle: 'bold', cellWidth: 60, fillColor: [248, 250, 252] },
+        1: { cellWidth: 122 },
       },
-      head: [['1. Profil Pegawai (Biodata, Perkhidmatan & Organisasi)', 'Maklumat Direkodkan']],
-      body: [
-        ['Nama Penuh', profile.fullName || '-'],
-        ['ID Staf / Emel Rasmi', `${profile.staffId} · ${profile.officialEmail || '-'}`],
-        ['Telefon / Hubungan', pii?.phone || 'Terhad / Belum diisi'],
-        [
-          'Jawatan / Gred / Skim',
-          `${profile.position || '-'} (Hakiki: ${profile.grade || '-'} | KUP: ${
-            profile.kupGrade || 'TIDAK BERKENAAN'
-          }) · ${profile.scheme || '-'}`,
-        ],
-        [
-          'Tarikh Lantikan & Tempoh',
-          `${pii?.appointmentDate || '-'} (${pii?.yearsOfService ?? 0} tahun · ${
-            pii?.serviceStatus || '-'
-          })`,
-        ],
-        [
-          'Pusat / Jabatan / Unit',
-          `${profile.centerName || '-'} / ${profile.departmentName || '-'} / ${profile.unit || '-'}`,
-        ],
-        [
-          'Ketua Pusat / Ketua Jabatan',
-          `${profile.headOfCenter || 'TIADA MAKLUMAT'} / ${
-            profile.headOfDepartment || 'TIADA MAKLUMAT'
-          }`,
-        ],
-      ],
+      head: [['1. Profil Pegawai (Maklumat Peribadi, Perkhidmatan & Organisasi)', 'Maklumat Direkodkan']],
+      body:
+        filteredProfileRows.length > 0
+          ? filteredProfileRows
+          : [['Maklumat Profil', 'Tiada maklumat direkodkan']],
     });
 
     // 2. Kelulusan Akademik
@@ -387,45 +459,40 @@ export function generateProfessionalProfilePdf(
     const f6Think = staffFunctions?.thinkTankEntries || [];
 
     const functionSummaryRows: string[][] = [
-      ...f1Trainings.map((t) => ['Fungsi 1 (Latihan)', t.moduleName, t.role, t.year]),
-      ...f1Programs.map((p) => [
-        'Fungsi 1 (Pengurusan Program)',
-        `${p.programName} (${p.centerName}${p.departmentName ? ` / ${p.departmentName}` : ''})`,
-        p.role,
-        p.year,
-      ]),
+      ...f1Trainings.map((t) => ['Fungsi 1: Latihan dan Pembangunan', t.moduleName, t.role, t.year]),
+      ...f1Programs.map((p) => ['Fungsi 1: Latihan dan Pembangunan', p.programName, p.role, p.year]),
       ...f2Consults.map((c) => [
-        'Fungsi 2 (Konsultasi)',
-        `${c.title} — ${c.organization}`,
-        `${c.consultationType} (${c.role})`,
+        'Fungsi 2: Khidmat Pembangunan Organisasi (Konsultasi)',
+        c.title,
+        c.role,
         c.year,
       ]),
       ...researchPubs.map((r) => [
-        'Fungsi 3 (Penyelidikan)',
+        'Fungsi 3: Penyelidikan',
         r.title,
         r.achievement || r.publisherOrVenue || 'Penyelidik',
         r.year,
       ]),
       ...publishingPubs.map((p) => [
-        `Fungsi 4 (${p.type})`,
+        `Fungsi 4: ${p.type}`,
         p.title,
         p.publisherOrVenue || p.achievement || '-',
         p.year,
       ]),
       ...f5Npqel.map((n) => [
-        'Fungsi 5 (Penyeliaan NPQEL)',
+        'Fungsi 5: Pentaksiran (Penyeliaan NPQEL)',
         `${n.participantName} (${n.participantClass})`,
         'Penyelia',
         n.year,
       ]),
       ...f5Evals.map((e) => [
-        'Fungsi 5 (Penilaian Program)',
-        `${e.programName} (${e.centerName})`,
+        'Fungsi 5: Pentaksiran (Penilaian Program)',
+        e.programName,
         `${e.role} · Skor ${e.score}% (${getProgramEvaluationRating(e.score)})`,
         e.year,
       ]),
       ...f6Think.map((tk) => [
-        'Fungsi 6 (Pasukan Pemikir)',
+        'Fungsi 6: Pasukan Pemikir',
         `${tk.committeeName} [${tk.level}]`,
         `${tk.role} (${tk.activeStatus})`,
         tk.year,
@@ -439,8 +506,8 @@ export function generateProfessionalProfilePdf(
       headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
       bodyStyles: { textColor: [30, 41, 59] },
       columnStyles: {
-        0: { cellWidth: 46 },
-        1: { cellWidth: 78 },
+        0: { cellWidth: 50 },
+        1: { cellWidth: 74 },
         2: { cellWidth: 38 },
         3: { cellWidth: 20, halign: 'center' },
       },
@@ -460,19 +527,14 @@ export function generateProfessionalProfilePdf(
         headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
         bodyStyles: { textColor: [30, 41, 59] },
         columnStyles: {
-          0: { cellWidth: 112 },
+          0: { cellWidth: 147 },
           1: { cellWidth: 35, halign: 'center' },
-          2: { cellWidth: 35, halign: 'center' },
         },
-        head: [['5A. Kompetensi IAB — Pensijilan', 'Status', 'Tahun Lulus']],
+        head: [['5A. Kompetensi IAB — Pensijilan', 'Tahun Lulus']],
         body:
-          iabCompetencies.certifications.length > 0
-            ? iabCompetencies.certifications.map((c) => [
-                getIabCertDisplayLabel(c.key, c.label),
-                c.status,
-                c.status === 'Ada' ? c.passYear || '-' : '-',
-              ])
-            : [['Tiada rekod pensijilan IAB', '-', '-']],
+          iabCertsAda.length > 0
+            ? iabCertsAda.map((c) => [getIabCertDisplayLabel(c.key, c.label), c.passYear || '-'])
+            : [['Tiada rekod pensijilan IAB', '-']],
       });
 
       autoTable(doc, {
@@ -502,35 +564,19 @@ export function generateProfessionalProfilePdf(
       headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
       bodyStyles: { textColor: [30, 41, 59] },
       columnStyles: {
-        0: { cellWidth: 40 },
-        1: { cellWidth: 38 },
-        2: { cellWidth: 34 },
-        3: { cellWidth: 42 },
-        4: { cellWidth: 28 },
+        0: { cellWidth: 62 },
+        1: { cellWidth: 60 },
+        2: { cellWidth: 60 },
       },
-      head: [
-        [
-          '5C. Kepakaran Utama Digital & AI',
-          'Domain',
-          'Subkepakaran',
-          'Perincian Kepakaran',
-          'Bukti / Portfolio',
-        ],
-      ],
+      head: [['5C. Kepakaran Utama Digital & AI (Kategori Kepakaran)', 'Domain', 'Subkepakaran']],
       body:
         digitalExpertiseEntries.length > 0
           ? digitalExpertiseEntries.map((de) => [
               `${de.categoryCode} – ${de.categoryName}`,
               `${de.domainCode} ${de.domainName}`,
               de.subExpertise,
-              de.details || '-',
-              de.evidences && de.evidences.length > 0
-                ? de.evidences
-                    .map((ev) => `${ev.evidenceTypeLabel}${ev.fileName ? ` (${ev.fileName})` : ''}`)
-                    .join('; ')
-                : 'Tiada',
             ])
-          : [['Tiada rekod Kepakaran Utama Digital dan AI', '-', '-', '-', '-']],
+          : [['Tiada rekod Kepakaran Utama Digital dan AI', '-', '-']],
     });
 
     autoTable(doc, {
@@ -540,14 +586,12 @@ export function generateProfessionalProfilePdf(
       headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
       bodyStyles: { textColor: [30, 41, 59] },
       columnStyles: {
-        0: { cellWidth: 46 },
-        1: { cellWidth: 36 },
-        2: { cellWidth: 22, halign: 'center' },
-        3: { cellWidth: 20, halign: 'center' },
-        4: { cellWidth: 29, halign: 'center' },
-        5: { cellWidth: 29, halign: 'center' },
+        0: { cellWidth: 74 },
+        1: { cellWidth: 52 },
+        2: { cellWidth: 30, halign: 'center' },
+        3: { cellWidth: 26, halign: 'center' },
       },
-      head: [['5D. Kompetensi Digital & AI (Kemahiran)', 'Kategori', 'Tahap', 'Pengalaman', 'Sijil Kursus', 'Sah Laku']],
+      head: [['5D. Kompetensi Digital & AI (Kemahiran)', 'Kategori', 'Tahap', 'Pengalaman']],
       body:
         compItems.length > 0
           ? compItems.map((c) => [
@@ -555,14 +599,8 @@ export function generateProfessionalProfilePdf(
               c.skillType === 'aplikasi' ? 'Kemahiran Aplikasi' : 'Kemahiran Pengetahuan',
               c.level,
               `${c.years} tahun`,
-              c.certificateDriveFileId ? 'Ada' : c.hasCertificate ? 'Ada (Belum Muat Naik)' : 'Tiada',
-              c.skillType === 'aplikasi'
-                ? c.hasValidityPeriod && c.certificateStartDate && c.certificateEndDate
-                  ? `${c.certificateValidityDuration || ''} (${c.certificateStartDate} - ${c.certificateEndDate})`.trim()
-                  : 'TIDAK BERKENAAN'
-                : '-',
             ])
-          : [['Tiada kemahiran digital/AI direkodkan', '-', '-', '-', '-', '-']],
+          : [['Tiada kemahiran digital/AI direkodkan', '-', '-', '-']],
     });
 
     // 6. Rekod Pencapaian & Pengiktirafan
@@ -606,7 +644,7 @@ export function generateProfessionalProfilePdf(
           : [['-', 'Tiada rekod pencapaian didaftarkan', '-', '-']],
     });
 
-    // 7. Senarai Sijil & Dokumen Terkawal
+    // 7. Sumbangan Luar (Nama Aktiviti / Program, Peranan Pegawai, Tahun sahaja)
     autoTable(doc, {
       startY: getLastY(),
       theme: 'grid',
@@ -614,15 +652,15 @@ export function generateProfessionalProfilePdf(
       headStyles: { fillColor: [11, 31, 59], textColor: 255, fontSize: 9, fontStyle: 'bold' },
       bodyStyles: { textColor: [30, 41, 59] },
       columnStyles: {
-        0: { cellWidth: 72 },
-        1: { cellWidth: 40 },
-        2: { cellWidth: 70 },
+        0: { cellWidth: 102 },
+        1: { cellWidth: 58 },
+        2: { cellWidth: 22, halign: 'center' },
       },
-      head: [['7. Nama Sijil / Dokumen', 'Kategori', 'Rujukan Storan Terkawal']],
+      head: [['7. Sumbangan Luar (Nama Aktiviti / Program)', 'Peranan Pegawai', 'Tahun']],
       body:
-        certificates.length > 0
-          ? certificates.map((c) => [c.title, c.category, `Portal IAB /api/drive/file/${c.driveFileId}`])
-          : [['Tiada sijil dimuat naik', '-', '-']],
+        externalContributions.length > 0
+          ? externalContributions.map((ec) => [ec.activityName, ec.role, ec.year])
+          : [['Tiada rekod Sumbangan Luar didaftarkan', '-', '-']],
     });
   }
 
@@ -640,7 +678,7 @@ export function generateProfessionalProfilePdf(
   }
 
   const safeName = buildSafeDriveFilePrefix(profile.fullName, profile.officialEmail, profile.staffId);
-  const fileName = `Profil_${templateType === 'ringkas' ? 'Ringkas' : 'Lengkap'}_${safeName}.pdf`;
+  const fileName = `CV_${templateType === 'ringkas' ? 'Ringkas_' : ''}${safeName}.pdf`;
   const blob = doc.output('blob');
   return { blob, fileName, dataVersion };
 }

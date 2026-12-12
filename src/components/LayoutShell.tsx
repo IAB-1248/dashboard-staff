@@ -63,7 +63,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   'center-dashboard': 'Dashboard Pusat',
   'department-dashboard': 'Dashboard Jabatan',
   'expertise-directory': 'Direktori Kepakaran',
-  'professional-pdf': 'Profil Profesional',
+  'professional-pdf': 'Curriculum Vitae (CV)',
   'capacity-analysis': 'Analisis Kapasiti Kepakaran',
   admin: 'Pentadbiran Sistem',
 };
@@ -151,7 +151,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       items: [
         {
           id: 'professional-pdf',
-          label: 'Profil Profesional',
+          label: 'Curriculum Vitae (CV)',
           icon: FileText,
           visible: true,
         },

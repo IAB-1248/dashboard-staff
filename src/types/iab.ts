@@ -642,6 +642,18 @@ export interface DigitalExpertiseRecord {
   updatedBy: string;
 }
 
+export interface DigitalExpertiseEntryRecord extends DigitalExpertiseEntry {
+  staffId: string;
+  uid: string;
+  centerId: string;
+  departmentId: string;
+  status: 'active' | 'deleted';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  createdBy: string;
+  updatedBy: string;
+}
+
 export interface SubkepakaranProposal {
   id: string;
   staffId: string;

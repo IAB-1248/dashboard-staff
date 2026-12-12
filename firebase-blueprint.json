@@ -498,6 +498,37 @@
       },
       "required": ["id", "staffId", "uid", "entries", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
     },
+    "DigitalExpertiseEntryRecord": {
+      "title": "DigitalExpertiseEntryRecord",
+      "description": "Rekod terasing Kepakaran Utama Digital dan AI bagi setiap entri pegawai beserta bukti/portfolio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "staffId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "centerId": { "type": "string", "maxLength": 64 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "categoryCode": { "type": "string", "maxLength": 32 },
+        "categoryName": { "type": "string", "maxLength": 240 },
+        "domainCode": { "type": "string", "maxLength": 32 },
+        "domainName": { "type": "string", "maxLength": 240 },
+        "subExpertise": { "type": "string", "maxLength": 320 },
+        "isCustomSubExpertise": { "type": "boolean" },
+        "customProposalId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 6000 },
+        "evidences": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "deleted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "id", "staffId", "uid", "categoryCode", "categoryName",
+        "domainCode", "domainName", "subExpertise", "details",
+        "evidences", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"
+      ]
+    },
     "SubkepakaranProposal": {
       "title": "SubkepakaranProposal",
       "description": "Cadangan subkepakaran baharu yang dihantar oleh pegawai untuk semakan dan kelulusan Pentadbir sebelum dimasukkan ke katalog.",
@@ -647,6 +678,10 @@
     "/digital_expertise/{expId}": {
       "schema": { "$ref": "#/entities/DigitalExpertiseRecord" },
       "description": "Rekod Kepakaran Utama Digital dan AI pegawai beserta bukti/portfolio."
+    },
+    "/digital_expertise_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/DigitalExpertiseEntryRecord" },
+      "description": "Koleksi berasingan bagi setiap rekod Kepakaran Utama Digital dan AI pegawai."
     },
     "/subkepakaran_proposals/{proposalId}": {
       "schema": { "$ref": "#/entities/SubkepakaranProposal" },

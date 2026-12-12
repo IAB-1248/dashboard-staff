@@ -1053,7 +1053,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                                 onClick={() => onGeneratePdfFor(p.staffId)}
                                 className="text-[#0B1F3B] font-semibold hover:underline shrink-0"
                               >
-                                Lihat Profil Profesional
+                                Lihat Curriculum Vitae (CV)
                               </button>
                             </li>
                           ))}
@@ -1299,7 +1299,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                               onClick={() => onGeneratePdfFor(p.staffId)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
                             >
-                              <Eye className="w-3 h-3" /> Lihat Profil Profesional
+                              <Eye className="w-3 h-3" /> Lihat Curriculum Vitae (CV)
                             </button>
                           </td>
                         </tr>
@@ -1508,7 +1508,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                                 }}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
                               >
-                                <Eye className="w-3 h-3" /> Lihat Profil Profesional
+                                <Eye className="w-3 h-3" /> Lihat Curriculum Vitae (CV)
                               </button>
                             </td>
                           </tr>

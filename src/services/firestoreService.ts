@@ -51,6 +51,7 @@ import type {
   Department,
   DigitalEvidenceItem,
   DigitalExpertiseEntry,
+  DigitalExpertiseEntryRecord,
   DigitalExpertiseRecord,
   DriveSetting,
   ExpertiseRecord,
@@ -678,6 +679,7 @@ async function syncStaffScopePlacement(
     'publications',
     'certificates',
     'external_contributions',
+    'digital_expertise_entries',
   ] as const;
   await Promise.allSettled(
     multiCollections.map(async (colName) => {
@@ -839,6 +841,7 @@ async function migrateStaffProfileId(params: {
     qualifications: 'QUAL',
     publications: 'PUB',
     certificates: 'CERT',
+    digital_expertise_entries: 'DIGEXP',
   } as const;
 
   await Promise.allSettled(
@@ -1227,7 +1230,12 @@ export function subscribeScopedStaffProfiles(
 }
 
 function buildScopedStaffSubQuery(
-  collectionName: 'qualifications' | 'publications' | 'certificates',
+  collectionName:
+    | 'qualifications'
+    | 'publications'
+    | 'certificates'
+    | 'digital_expertise_entries'
+    | 'external_contributions',
   staffId: string,
   viewer?: UserAccount | null
 ) {
@@ -1241,10 +1249,139 @@ function buildScopedStaffSubQuery(
   if (viewer.role === 'L2' && viewer.departmentId) {
     return query(col, where('departmentId', '==', viewer.departmentId));
   }
-  if ((viewer.role === 'L3' || viewer.role === 'L4') && collectionName !== 'certificates') {
+  if (
+    (viewer.role === 'L3' || viewer.role === 'L4') &&
+    collectionName !== 'certificates' &&
+    collectionName !== 'external_contributions'
+  ) {
     return query(col, where('status', '==', 'active'));
   }
   return null;
+}
+
+function toPlainDigitalExpertiseEntry(rec: DigitalExpertiseEntryRecord): DigitalExpertiseEntry {
+  return {
+    id: rec.id,
+    categoryCode: rec.categoryCode,
+    categoryName: rec.categoryName,
+    domainCode: rec.domainCode,
+    domainName: rec.domainName,
+    subExpertise: rec.subExpertise,
+    isCustomSubExpertise: Boolean(rec.isCustomSubExpertise),
+    customProposalId: rec.customProposalId || '',
+    details: rec.details,
+    evidences: Array.isArray(rec.evidences) ? rec.evidences : [],
+  };
+}
+
+function sortEntryRecordsChrono(records: DigitalExpertiseEntryRecord[]): DigitalExpertiseEntryRecord[] {
+  const toMs = (val: unknown): number => {
+    if (!val) return 0;
+    if (typeof (val as { toMillis?: () => number }).toMillis === 'function') {
+      return (val as { toMillis: () => number }).toMillis();
+    }
+    if (typeof (val as { seconds?: number }).seconds === 'number') {
+      return ((val as { seconds: number }).seconds || 0) * 1000;
+    }
+    return 0;
+  };
+  return [...records].sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+}
+
+export function mergeDigitalExpertiseForStaff(
+  staffId: string,
+  legacyRecord: DigitalExpertiseRecord | null,
+  entryRecords: DigitalExpertiseEntryRecord[]
+): DigitalExpertiseRecord | null {
+  const sortedRecs = sortEntryRecordsChrono(entryRecords);
+  const overrideById = new Map<string, DigitalExpertiseEntryRecord>();
+  for (const rec of sortedRecs) {
+    if (rec.id) overrideById.set(rec.id, rec);
+  }
+
+  const mergedEntries: DigitalExpertiseEntry[] = [];
+  const seenIds = new Set<string>();
+
+  for (const leg of legacyRecord?.entries || []) {
+    if (!leg?.id || seenIds.has(leg.id)) continue;
+    seenIds.add(leg.id);
+    const override = overrideById.get(leg.id);
+    if (override) {
+      if (override.status === 'active') {
+        mergedEntries.push(toPlainDigitalExpertiseEntry(override));
+      }
+    } else {
+      mergedEntries.push(leg);
+    }
+  }
+
+  for (const rec of sortedRecs) {
+    if (!rec.id || seenIds.has(rec.id)) continue;
+    seenIds.add(rec.id);
+    if (rec.status === 'active') {
+      mergedEntries.push(toPlainDigitalExpertiseEntry(rec));
+    }
+  }
+
+  if (legacyRecord) {
+    return {
+      ...legacyRecord,
+      entries: mergedEntries,
+    };
+  }
+
+  const firstActive = sortedRecs.find((r) => r.status === 'active');
+  if (!firstActive && mergedEntries.length === 0) {
+    return null;
+  }
+
+  const meta = firstActive || sortedRecs[0];
+  return {
+    id: staffId,
+    staffId,
+    uid: meta?.uid || '',
+    centerId: meta?.centerId || '',
+    departmentId: meta?.departmentId || '',
+    entries: mergedEntries,
+    status: 'active',
+    createdAt: meta?.createdAt,
+    updatedAt: meta?.updatedAt,
+    createdBy: meta?.createdBy || '',
+    updatedBy: meta?.updatedBy || '',
+  };
+}
+
+function mergeScopedDigitalExpertiseLists(
+  legacyRecords: DigitalExpertiseRecord[],
+  entryRecords: DigitalExpertiseEntryRecord[]
+): DigitalExpertiseRecord[] {
+  const legacyByStaff = new Map<string, DigitalExpertiseRecord>();
+  for (const rec of legacyRecords) {
+    if (rec?.staffId) legacyByStaff.set(rec.staffId, rec);
+  }
+  const entriesByStaff = new Map<string, DigitalExpertiseEntryRecord[]>();
+  for (const er of entryRecords) {
+    if (!er?.staffId) continue;
+    const list = entriesByStaff.get(er.staffId) || [];
+    list.push(er);
+    entriesByStaff.set(er.staffId, list);
+  }
+
+  const allStaffIds = new Set<string>([
+    ...legacyByStaff.keys(),
+    ...entriesByStaff.keys(),
+  ]);
+
+  const result: DigitalExpertiseRecord[] = [];
+  for (const sid of allStaffIds) {
+    const merged = mergeDigitalExpertiseForStaff(
+      sid,
+      legacyByStaff.get(sid) || null,
+      entriesByStaff.get(sid) || []
+    );
+    if (merged) result.push(merged);
+  }
+  return result;
 }
 
 export async function getStaffProfileBundle(
@@ -1263,6 +1400,7 @@ export async function getStaffProfileBundle(
   teachingExperience: TeachingExperienceRecord | null;
   publications: Publication[];
   certificates: Certificate[];
+  externalContributions: ExternalContributionRecord[];
   photo: ProfilePhoto | null;
 }> {
   try {
@@ -1291,32 +1429,54 @@ export async function getStaffProfileBundle(
     const certQuery = canAccessPiiAndCerts
       ? buildScopedStaffSubQuery('certificates', staffId, viewer)
       : null;
+    const digEntryQuery = buildScopedStaffSubQuery('digital_expertise_entries', staffId, viewer);
+    const extContribQuery = buildScopedStaffSubQuery('external_contributions', staffId, viewer);
 
     const [
       qualSnap,
       expSnap,
       compSnap,
       digExpSnap,
+      digEntrySnap,
       iabCompSnap,
       fnSnap,
       achSnap,
       teachExpSnap,
       pubSnap,
       certSnap,
+      extContribSnap,
       photoSnap,
     ] = await Promise.all([
       qualQuery ? getDocs(qualQuery) : Promise.resolve(null),
       getDoc(doc(db, 'expertise', staffId)).catch(() => null),
       getDoc(doc(db, 'competencies', staffId)).catch(() => null),
       getDoc(doc(db, 'digital_expertise', staffId)).catch(() => null),
+      digEntryQuery ? getDocs(digEntryQuery).catch(() => null) : Promise.resolve(null),
       getDoc(doc(db, 'iab_competencies', staffId)).catch(() => null),
       getDoc(doc(db, 'staff_functions', staffId)).catch(() => null),
       getDoc(doc(db, 'staff_achievements', staffId)).catch(() => null),
       getDoc(doc(db, 'teaching_experiences', staffId)).catch(() => null),
       pubQuery ? getDocs(pubQuery) : Promise.resolve(null),
       certQuery ? getDocs(certQuery).catch(() => null) : Promise.resolve(null),
+      extContribQuery ? getDocs(extContribQuery).catch(() => null) : Promise.resolve(null),
       getDoc(doc(db, 'profile_photos', staffId)).catch(() => null),
     ]);
+
+    const legacyDigitalExpertise =
+      digExpSnap && digExpSnap.exists() ? (digExpSnap.data() as DigitalExpertiseRecord) : null;
+    const staffDigitalEntries = digEntrySnap
+      ? digEntrySnap.docs
+          .map((d) => d.data() as DigitalExpertiseEntryRecord)
+          .filter((r) => r.staffId === staffId)
+      : [];
+
+    const staffExternalContribs = extContribSnap
+      ? sortExternalContributionsDesc(
+          extContribSnap.docs
+            .map((d) => d.data() as ExternalContributionRecord)
+            .filter((ec) => ec.staffId === staffId && ec.status === 'active')
+        )
+      : [];
 
     return {
       profile,
@@ -1328,8 +1488,11 @@ export async function getStaffProfileBundle(
         : [],
       expertise: expSnap && expSnap.exists() ? (expSnap.data() as ExpertiseRecord) : null,
       competencies: compSnap && compSnap.exists() ? (compSnap.data() as CompetencyRecord) : null,
-      digitalExpertise:
-        digExpSnap && digExpSnap.exists() ? (digExpSnap.data() as DigitalExpertiseRecord) : null,
+      digitalExpertise: mergeDigitalExpertiseForStaff(
+        staffId,
+        legacyDigitalExpertise,
+        staffDigitalEntries
+      ),
       iabCompetencies:
         iabCompSnap && iabCompSnap.exists() ? (iabCompSnap.data() as IabCompetencyRecord) : null,
       staffFunctions:
@@ -1352,6 +1515,7 @@ export async function getStaffProfileBundle(
             .map((d) => d.data() as Certificate)
             .filter((c) => c.staffId === staffId && c.status === 'active')
         : [],
+      externalContributions: staffExternalContribs,
       photo: photoSnap && photoSnap.exists() ? (photoSnap.data() as ProfilePhoto) : null,
     };
   } catch (err) {
@@ -2046,7 +2210,12 @@ export async function saveBasicStaffProfile(params: {
       })
     );
 
-    const multiCollections = ['qualifications', 'publications', 'certificates'] as const;
+    const multiCollections = [
+      'qualifications',
+      'publications',
+      'certificates',
+      'digital_expertise_entries',
+    ] as const;
     await Promise.allSettled(
       multiCollections.map(async (colName) => {
         const qSnap = await getDocs(query(collection(db, colName), where('staffId', '==', staffId)));
@@ -2432,6 +2601,180 @@ export async function saveDigitalExpertise(params: {
       }
     }
     handleFirestoreError(err, op, path);
+  }
+}
+
+export async function saveSingleDigitalExpertiseEntry(params: {
+  staffId: string;
+  uid: string;
+  centerId: string;
+  departmentId: string;
+  entry: DigitalExpertiseEntry;
+}): Promise<DigitalExpertiseEntry> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula sebelum menyimpan kepakaran.');
+  }
+  const staffId = clipUtf8(params.staffId, 128);
+  const safeEntry = sanitizeDigitalExpertiseEntries([params.entry])[0];
+  if (!safeEntry) {
+    throw new Error('Maklumat Kepakaran Utama Digital dan AI tidak lengkap atau tidak sah.');
+  }
+
+  const safeCenterId = clipUtf8(params.centerId, 64);
+  const safeDepartmentId = clipUtf8(params.departmentId, 64);
+  const safeUid = clipUtf8(params.uid || actorUid, 128) || actorUid;
+  const path = `digital_expertise_entries/${safeEntry.id}`;
+  let op: OperationType = OperationType.WRITE;
+
+  try {
+    const existingSnap = await getDocs(
+      query(collection(db, 'digital_expertise_entries'), where('staffId', '==', staffId))
+    ).catch(() => null);
+    const existingDoc = existingSnap?.docs.find((d) => d.id === safeEntry.id) || null;
+    const ref = doc(db, 'digital_expertise_entries', safeEntry.id);
+
+    if (existingDoc) {
+      op = OperationType.UPDATE;
+      const existingData = existingDoc.data() as Record<string, unknown>;
+      const existingUid = typeof existingData.uid === 'string' ? existingData.uid : '';
+      const isOwnerSaving = Boolean(params.uid) && params.uid === actorUid;
+      const isClaimingUid =
+        Boolean(params.uid) &&
+        (existingUid === '' || (isOwnerSaving && existingUid !== actorUid));
+      await updateDoc(ref, {
+        ...(isClaimingUid ? { uid: safeUid } : {}),
+        centerId: safeCenterId,
+        departmentId: safeDepartmentId,
+        categoryCode: safeEntry.categoryCode,
+        categoryName: safeEntry.categoryName,
+        domainCode: safeEntry.domainCode,
+        domainName: safeEntry.domainName,
+        subExpertise: safeEntry.subExpertise,
+        isCustomSubExpertise: Boolean(safeEntry.isCustomSubExpertise),
+        customProposalId: safeEntry.customProposalId || '',
+        details: safeEntry.details,
+        evidences: safeEntry.evidences,
+        status: 'active',
+        updatedAt: serverTimestamp(),
+        updatedBy: actorUid,
+      });
+    } else {
+      op = OperationType.CREATE;
+      await setDoc(ref, {
+        ...safeEntry,
+        staffId,
+        uid: safeUid,
+        centerId: safeCenterId,
+        departmentId: safeDepartmentId,
+        status: 'active',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: actorUid,
+        updatedBy: actorUid,
+      });
+    }
+
+    await logAudit({
+      actionType: op === OperationType.CREATE ? 'CREATE_DIGITAL_EXPERTISE' : 'UPDATE_DIGITAL_EXPERTISE',
+      targetType: 'digital_expertise_entries',
+      targetId: safeEntry.id,
+      staffId,
+      outcome: 'success',
+      details: `Menyimpan rekod Kepakaran Utama Digital dan AI (${safeEntry.domainCode}: ${safeEntry.subExpertise}).`,
+    });
+
+    return safeEntry;
+  } catch (err) {
+    handleFirestoreError(err, op, path);
+  }
+}
+
+export async function deleteSingleDigitalExpertiseEntry(params: {
+  staffId: string;
+  uid: string;
+  centerId: string;
+  departmentId: string;
+  entry: DigitalExpertiseEntry;
+}): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula sebelum memadam rekod.');
+  }
+  const staffId = clipUtf8(params.staffId, 128);
+  const entryId = clipUtf8(params.entry.id, 128);
+  const path = `digital_expertise_entries/${entryId}`;
+
+  try {
+    const [existingEntriesSnap, legacySnap] = await Promise.all([
+      getDocs(query(collection(db, 'digital_expertise_entries'), where('staffId', '==', staffId))).catch(
+        () => null
+      ),
+      getDoc(doc(db, 'digital_expertise', staffId)).catch(() => null),
+    ]);
+
+    const existsInNewCollection = Boolean(existingEntriesSnap?.docs.some((d) => d.id === entryId));
+    const legacyData =
+      legacySnap && legacySnap.exists() ? (legacySnap.data() as DigitalExpertiseRecord) : null;
+    const existsInLegacy = Boolean(legacyData?.entries?.some((e) => e.id === entryId));
+
+    if (existsInLegacy) {
+      let cleanedLegacy = false;
+      try {
+        const remainingLegacy = (legacyData?.entries || []).filter((e) => e.id !== entryId);
+        await updateDoc(doc(db, 'digital_expertise', staffId), {
+          entries: sanitizeDigitalExpertiseEntries(remainingLegacy),
+          updatedAt: serverTimestamp(),
+          updatedBy: actorUid,
+        });
+        cleanedLegacy = true;
+      } catch {
+        cleanedLegacy = false;
+      }
+
+      if (!cleanedLegacy) {
+        const safeEntry = sanitizeDigitalExpertiseEntries([params.entry])[0] || {
+          ...params.entry,
+          id: entryId,
+        };
+        const ref = doc(db, 'digital_expertise_entries', entryId);
+        if (existsInNewCollection) {
+          await updateDoc(ref, {
+            status: 'deleted',
+            updatedAt: serverTimestamp(),
+            updatedBy: actorUid,
+          });
+        } else {
+          await setDoc(ref, {
+            ...safeEntry,
+            staffId,
+            uid: clipUtf8(params.uid || actorUid, 128) || actorUid,
+            centerId: clipUtf8(params.centerId, 64),
+            departmentId: clipUtf8(params.departmentId, 64),
+            status: 'deleted',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: actorUid,
+            updatedBy: actorUid,
+          });
+        }
+      } else if (existsInNewCollection) {
+        await deleteDoc(doc(db, 'digital_expertise_entries', entryId));
+      }
+    } else if (existsInNewCollection) {
+      await deleteDoc(doc(db, 'digital_expertise_entries', entryId));
+    }
+
+    await logAudit({
+      actionType: 'DELETE_DIGITAL_EXPERTISE',
+      targetType: 'digital_expertise_entries',
+      targetId: entryId,
+      staffId,
+      outcome: 'success',
+      details: `Memadam rekod Kepakaran Utama Digital dan AI (${params.entry.subExpertise}).`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
 
@@ -3243,17 +3586,25 @@ export function subscribeScopedCompetencies(
 export async function getAllDigitalExpertiseForScope(
   user: UserAccount
 ): Promise<DigitalExpertiseRecord[]> {
-  const col = collection(db, 'digital_expertise');
-  let q;
-  if (user.isAdmin) q = query(col);
-  else if (user.role === 'L1' && user.centerId) q = query(col, where('centerId', '==', user.centerId));
-  else if (user.role === 'L2' && user.departmentId) q = query(col, where('departmentId', '==', user.departmentId));
-  else if (user.role === 'L3' || user.role === 'L4') q = query(col, where('status', '==', 'active'));
-  else q = query(col, where('uid', '==', user.uid));
+  const buildScopedQuery = (colName: 'digital_expertise' | 'digital_expertise_entries') => {
+    const col = collection(db, colName);
+    if (user.isAdmin) return query(col);
+    if (user.role === 'L1' && user.centerId) return query(col, where('centerId', '==', user.centerId));
+    if (user.role === 'L2' && user.departmentId) return query(col, where('departmentId', '==', user.departmentId));
+    if (user.role === 'L3' || user.role === 'L4') return query(col, where('status', '==', 'active'));
+    return query(col, where('uid', '==', user.uid));
+  };
 
   try {
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as DigitalExpertiseRecord);
+    const [legacySnap, entriesSnap] = await Promise.all([
+      getDocs(buildScopedQuery('digital_expertise')),
+      getDocs(buildScopedQuery('digital_expertise_entries')).catch(() => null),
+    ]);
+    const legacyRecords = legacySnap.docs.map((d) => d.data() as DigitalExpertiseRecord);
+    const entryRecords = entriesSnap
+      ? entriesSnap.docs.map((d) => d.data() as DigitalExpertiseEntryRecord)
+      : [];
+    return mergeScopedDigitalExpertiseLists(legacyRecords, entryRecords);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'digital_expertise');
   }
@@ -3263,21 +3614,45 @@ export function subscribeScopedDigitalExpertise(
   user: UserAccount,
   onData: (records: DigitalExpertiseRecord[]) => void
 ) {
-  const col = collection(db, 'digital_expertise');
-  let q;
-  if (user.isAdmin) q = query(col);
-  else if (user.role === 'L1' && user.centerId) q = query(col, where('centerId', '==', user.centerId));
-  else if (user.role === 'L2' && user.departmentId) q = query(col, where('departmentId', '==', user.departmentId));
-  else if (user.role === 'L3' || user.role === 'L4') q = query(col, where('status', '==', 'active'));
-  else q = query(col, where('uid', '==', user.uid));
+  const buildScopedQuery = (colName: 'digital_expertise' | 'digital_expertise_entries') => {
+    const col = collection(db, colName);
+    if (user.isAdmin) return query(col);
+    if (user.role === 'L1' && user.centerId) return query(col, where('centerId', '==', user.centerId));
+    if (user.role === 'L2' && user.departmentId) return query(col, where('departmentId', '==', user.departmentId));
+    if (user.role === 'L3' || user.role === 'L4') return query(col, where('status', '==', 'active'));
+    return query(col, where('uid', '==', user.uid));
+  };
 
-  return onSnapshot(
-    q,
+  let latestLegacy: DigitalExpertiseRecord[] = [];
+  let latestEntries: DigitalExpertiseEntryRecord[] = [];
+  const emit = () => {
+    onData(mergeScopedDigitalExpertiseLists(latestLegacy, latestEntries));
+  };
+
+  const unsubLegacy = onSnapshot(
+    buildScopedQuery('digital_expertise'),
     (snap) => {
-      onData(snap.docs.map((d) => d.data() as DigitalExpertiseRecord));
+      latestLegacy = snap.docs.map((d) => d.data() as DigitalExpertiseRecord);
+      emit();
     },
     (err) => handleFirestoreError(err, OperationType.LIST, 'digital_expertise')
   );
+
+  const unsubEntries = onSnapshot(
+    buildScopedQuery('digital_expertise_entries'),
+    (snap) => {
+      latestEntries = snap.docs.map((d) => d.data() as DigitalExpertiseEntryRecord);
+      emit();
+    },
+    (err) => {
+      console.warn('digital_expertise_entries listener warning:', err);
+    }
+  );
+
+  return () => {
+    unsubLegacy();
+    unsubEntries();
+  };
 }
 
 export function subscribeScopedIabCompetencies(
@@ -4695,6 +5070,9 @@ export async function adminDeleteUserAccountAndData(
         collectDriveId(data.driveFileId);
       } else if (colName === 'external_contributions') {
         collectDriveId(data.evidenceDriveFileId);
+      } else if (colName === 'digital_expertise_entries') {
+        const de = data as Partial<DigitalExpertiseEntryRecord>;
+        de.evidences?.forEach((ev) => collectDriveId(ev.driveFileId));
       }
     };
 
@@ -4762,6 +5140,7 @@ export async function adminDeleteUserAccountAndData(
       'generated_profiles',
       'subkepakaran_proposals',
       'external_contributions',
+      'digital_expertise_entries',
     ] as const;
 
     for (const colName of multiDocCollections) {

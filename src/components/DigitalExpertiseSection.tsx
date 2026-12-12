@@ -33,9 +33,10 @@ import {
 import {
   createSubkepakaranProposal,
   deleteCertificateMetadata,
+  deleteSingleDigitalExpertiseEntry,
   makeRecordId,
   saveCertificateMetadata,
-  saveDigitalExpertise,
+  saveSingleDigitalExpertiseEntry,
 } from '../services/firestoreService';
 import type {
   Certificate,
@@ -562,20 +563,20 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
         evidences: finalizedEvidences,
       };
 
-      const nextList =
-        editingIndex !== null
-          ? entries.map((it, idx) => (idx === editingIndex ? nextEntry : it))
-          : [...entries, nextEntry];
-
-      const savedEntries = await saveDigitalExpertise({
+      const savedEntry = await saveSingleDigitalExpertiseEntry({
         staffId: selectedStaffId,
         uid: targetUid,
         centerId,
         departmentId,
-        entries: nextList,
+        entry: nextEntry,
       });
 
-      onEntriesUpdated(savedEntries);
+      const nextList =
+        editingIndex !== null
+          ? entries.map((it, idx) => (idx === editingIndex ? savedEntry : it))
+          : [...entries, savedEntry];
+
+      onEntriesUpdated(nextList);
       showToast(
         'success',
         isCustomSub
@@ -817,22 +818,32 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
         confirmLabel="Padam"
         onConfirm={async () => {
           if (deletingIndex === null) return;
+          const targetEntry = entries[deletingIndex];
+          if (!targetEntry) {
+            setDeletingIndex(null);
+            return;
+          }
           const nextList = entries.filter((_, i) => i !== deletingIndex);
           const centerId = activeProfile?.centerId || userAccount.centerId || '';
           const departmentId = activeProfile?.departmentId || userAccount.departmentId || '';
           const targetUid = isOwnRecord
             ? userAccount.uid
             : activeProfile?.uid || userAccount.uid;
-          const saved = await saveDigitalExpertise({
-            staffId: selectedStaffId,
-            uid: targetUid,
-            centerId,
-            departmentId,
-            entries: nextList,
-          });
-          onEntriesUpdated(saved);
-          showToast('success', 'Rekod Kepakaran Utama Digital dan AI berjaya dipadam.');
-          setDeletingIndex(null);
+          try {
+            await deleteSingleDigitalExpertiseEntry({
+              staffId: selectedStaffId,
+              uid: targetUid,
+              centerId,
+              departmentId,
+              entry: targetEntry,
+            });
+            onEntriesUpdated(nextList);
+            showToast('success', 'Rekod Kepakaran Utama Digital dan AI berjaya dipadam.');
+          } catch (err: any) {
+            showToast('error', err?.message || 'Gagal memadam rekod Kepakaran Utama Digital dan AI.');
+          } finally {
+            setDeletingIndex(null);
+          }
         }}
         onCancel={() => setDeletingIndex(null)}
       />
