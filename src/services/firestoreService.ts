@@ -27,6 +27,10 @@ import {
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
   DEFAULT_PUBLICATION_YEARS,
   DIGITAL_EVIDENCE_TYPES,
+  EXTERNAL_CONTRIBUTION_CATEGORIES,
+  EXTERNAL_CONTRIBUTION_FORMS,
+  EXTERNAL_CONTRIBUTION_LEVELS,
+  EXTERNAL_CONTRIBUTION_ROLES,
   IAB_CERT_DEFINITIONS,
   IAB_MODULE_CONTRIBUTIONS,
   computeProfileCompletion,
@@ -50,6 +54,11 @@ import type {
   DigitalExpertiseRecord,
   DriveSetting,
   ExpertiseRecord,
+  ExternalContributionCategory,
+  ExternalContributionFormType,
+  ExternalContributionLevel,
+  ExternalContributionRecord,
+  ExternalContributionRole,
   GeneratedProfile,
   IabCertItem,
   IabCompetencyRecord,
@@ -664,7 +673,12 @@ async function syncStaffScopePlacement(
     })
   );
 
-  const multiCollections = ['qualifications', 'publications', 'certificates'] as const;
+  const multiCollections = [
+    'qualifications',
+    'publications',
+    'certificates',
+    'external_contributions',
+  ] as const;
   await Promise.allSettled(
     multiCollections.map(async (colName) => {
       const qSnap = await getDocs(query(collection(db, colName), where('staffId', '==', staffId)));
@@ -4639,6 +4653,8 @@ export async function adminDeleteUserAccountAndData(
         ach.otherAchievements?.forEach((o) => collectDriveId(o.evidenceDriveFileId));
       } else if (colName === 'certificates' || colName === 'generated_profiles') {
         collectDriveId(data.driveFileId);
+      } else if (colName === 'external_contributions') {
+        collectDriveId(data.evidenceDriveFileId);
       }
     };
 
@@ -4705,6 +4721,7 @@ export async function adminDeleteUserAccountAndData(
       'certificates',
       'generated_profiles',
       'subkepakaran_proposals',
+      'external_contributions',
     ] as const;
 
     for (const colName of multiDocCollections) {
@@ -4807,5 +4824,336 @@ export async function adminDeleteUserAccountAndData(
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `users/${targetUid}`);
+  }
+}
+
+// =========================================================
+// SUMBANGAN LUAR (EXTERNAL CONTRIBUTIONS)
+// =========================================================
+const VALID_EXT_CONTRIB_CATEGORIES = new Set<string>(
+  EXTERNAL_CONTRIBUTION_CATEGORIES.map((c) => c.value)
+);
+const VALID_EXT_CONTRIB_ROLES = new Set<string>(EXTERNAL_CONTRIBUTION_ROLES);
+const VALID_EXT_CONTRIB_LEVELS = new Set<string>(EXTERNAL_CONTRIBUTION_LEVELS);
+const VALID_EXT_CONTRIB_FORMS = new Set<string>(EXTERNAL_CONTRIBUTION_FORMS);
+
+function toMillisValue(ts: unknown): number {
+  if (!ts) return 0;
+  if (typeof ts === 'number') return ts;
+  if (typeof ts === 'string') {
+    const parsed = Date.parse(ts);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  if (typeof ts === 'object' && ts !== null && 'toMillis' in ts) {
+    try {
+      return (ts as { toMillis: () => number }).toMillis();
+    } catch {
+      return 0;
+    }
+  }
+  if (typeof ts === 'object' && ts !== null && 'seconds' in ts) {
+    return Number((ts as { seconds: number }).seconds || 0) * 1000;
+  }
+  return 0;
+}
+
+function sortExternalContributionsDesc(
+  items: ExternalContributionRecord[]
+): ExternalContributionRecord[] {
+  return [...items].sort((a, b) => {
+    const yrDiff = (parseInt(b.year || '0', 10) || 0) - (parseInt(a.year || '0', 10) || 0);
+    if (yrDiff !== 0) return yrDiff;
+    const updDiff = toMillisValue(b.updatedAt) - toMillisValue(a.updatedAt);
+    if (updDiff !== 0) return updDiff;
+    return toMillisValue(b.createdAt) - toMillisValue(a.createdAt);
+  });
+}
+
+function buildScopedExternalContributionsQuery(viewer: UserAccount) {
+  const col = collection(db, 'external_contributions');
+  if (viewer.isAdmin) {
+    return query(col, limit(500));
+  }
+  if (viewer.role === 'L1' && viewer.centerId) {
+    return query(col, where('centerId', '==', viewer.centerId), limit(500));
+  }
+  if (viewer.role === 'L2' && viewer.departmentId) {
+    return query(col, where('departmentId', '==', viewer.departmentId), limit(500));
+  }
+  if (viewer.staffId) {
+    return query(col, where('staffId', '==', viewer.staffId), limit(300));
+  }
+  return query(col, where('uid', '==', viewer.uid), limit(300));
+}
+
+function sanitizeExternalContributionPayload(params: {
+  id: string;
+  staffId: string;
+  uid: string;
+  staffName: string;
+  centerId: string;
+  centerName: string;
+  departmentId: string;
+  departmentName: string;
+  activityName: string;
+  contributionType: ExternalContributionCategory;
+  role: ExternalContributionRole;
+  level: ExternalContributionLevel;
+  dateOrDuration: string;
+  year: string;
+  contributionForms: ExternalContributionFormType[];
+  notes: string;
+  evidenceUrl: string;
+  evidenceDriveFileId: string;
+  evidenceFileName: string;
+  evidenceMimeType: string;
+  evidenceFileSize: number;
+  status?: 'active' | 'archived';
+}) {
+  const cleanCategory = VALID_EXT_CONTRIB_CATEGORIES.has(params.contributionType)
+    ? params.contributionType
+    : EXTERNAL_CONTRIBUTION_CATEGORIES[0].value;
+  const cleanRole = VALID_EXT_CONTRIB_ROLES.has(params.role)
+    ? params.role
+    : EXTERNAL_CONTRIBUTION_ROLES[0];
+  const cleanLevel = VALID_EXT_CONTRIB_LEVELS.has(params.level)
+    ? params.level
+    : EXTERNAL_CONTRIBUTION_LEVELS[0];
+
+  const cleanForms = Array.from(
+    new Set(
+      (params.contributionForms || [])
+        .map((f) => clipUtf8(f, 80))
+        .filter((f): f is ExternalContributionFormType => Boolean(f) && VALID_EXT_CONTRIB_FORMS.has(f))
+    )
+  ).slice(0, 10);
+
+  if (cleanForms.length === 0) {
+    throw new Error('Sila pilih sekurang-kurangnya satu Bentuk Sumbangan.');
+  }
+
+  const cleanActivity = clipUtf8(params.activityName, 300);
+  if (!cleanActivity) {
+    throw new Error('Nama aktiviti / program wajib diisi.');
+  }
+
+  const cleanDateOrDuration = clipUtf8(params.dateOrDuration, 120);
+  if (!cleanDateOrDuration) {
+    throw new Error('Tarikh / tempoh penglibatan wajib diisi.');
+  }
+
+  const cleanYear = clipUtf8(params.year, 16) || String(new Date().getFullYear());
+  const cleanUrl = clipUtf8(params.evidenceUrl, 2000);
+  const cleanDriveId = clipUtf8(params.evidenceDriveFileId, 200);
+  if (!cleanUrl && !cleanDriveId) {
+    throw new Error('Bukti sokongan (muat naik dokumen atau pautan URL) adalah wajib.');
+  }
+
+  const rawSize = Number(params.evidenceFileSize || 0);
+  const safeSize = Number.isFinite(rawSize) ? Math.max(0, Math.min(52428800, rawSize)) : 0;
+
+  return {
+    id: clipUtf8(params.id, 64),
+    staffId: clipUtf8(params.staffId, 64),
+    uid: clipUtf8(params.uid, 128),
+    staffName: clipUtf8(params.staffName || params.staffId || 'Pegawai IAB', 160) || 'Pegawai IAB',
+    centerId: clipUtf8(params.centerId, 64),
+    centerName: clipUtf8(params.centerName, 160),
+    departmentId: clipUtf8(params.departmentId, 64),
+    departmentName: clipUtf8(params.departmentName, 160),
+    activityName: cleanActivity,
+    contributionType: cleanCategory,
+    role: cleanRole,
+    level: cleanLevel,
+    dateOrDuration: cleanDateOrDuration,
+    year: cleanYear,
+    contributionForms: cleanForms,
+    notes: clipUtf8(params.notes, 2000),
+    evidenceUrl: cleanUrl,
+    evidenceDriveFileId: cleanDriveId,
+    evidenceFileName: clipUtf8(params.evidenceFileName, 500),
+    evidenceMimeType: clipUtf8(params.evidenceMimeType, 160),
+    evidenceFileSize: safeSize,
+    status: (params.status === 'archived' ? 'archived' : 'active') as 'active' | 'archived',
+  };
+}
+
+export function subscribeScopedExternalContributions(
+  viewer: UserAccount,
+  onData: (items: ExternalContributionRecord[]) => void,
+  onError?: (err: unknown) => void
+) {
+  const q = buildScopedExternalContributionsQuery(viewer);
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as ExternalContributionRecord)
+        .filter((item) => item.status !== 'archived');
+      onData(sortExternalContributionsDesc(items));
+    },
+    (err) => {
+      if (onError) onError(err);
+      else handleFirestoreError(err, OperationType.LIST, 'external_contributions');
+    }
+  );
+}
+
+export async function listScopedExternalContributions(
+  viewer: UserAccount
+): Promise<ExternalContributionRecord[]> {
+  try {
+    const q = buildScopedExternalContributionsQuery(viewer);
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .map((d) => d.data() as ExternalContributionRecord)
+      .filter((item) => item.status !== 'archived');
+    return sortExternalContributionsDesc(items);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'external_contributions');
+  }
+}
+
+export async function createExternalContribution(
+  params: Omit<ExternalContributionRecord, 'id' | 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'> & {
+    id?: string;
+  }
+): Promise<ExternalContributionRecord> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula.');
+  }
+  const contribId = (params.id || '').trim() || makeRecordId('EXT');
+  const path = `external_contributions/${contribId}`;
+  const clean = sanitizeExternalContributionPayload({
+    ...params,
+    id: contribId,
+    uid: params.uid || actorUid,
+  });
+
+  const payload = {
+    ...clean,
+    createdBy: actorUid,
+    updatedBy: actorUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'external_contributions', contribId), payload);
+    await logAudit({
+      actionType: 'CREATE_EXTERNAL_CONTRIBUTION',
+      targetType: 'external_contributions',
+      targetId: contribId,
+      staffId: clean.staffId,
+      outcome: 'success',
+      details: `Menambah rekod Sumbangan Luar "${clean.activityName}" (${clean.contributionType}, ${clean.level}).`,
+    });
+    return {
+      ...clean,
+      createdBy: actorUid,
+      updatedBy: actorUid,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateExternalContribution(
+  existing: ExternalContributionRecord,
+  updates: {
+    staffName?: string;
+    centerId?: string;
+    centerName?: string;
+    departmentId?: string;
+    departmentName?: string;
+    activityName: string;
+    contributionType: ExternalContributionCategory;
+    role: ExternalContributionRole;
+    level: ExternalContributionLevel;
+    dateOrDuration: string;
+    year: string;
+    contributionForms: ExternalContributionFormType[];
+    notes: string;
+    evidenceUrl: string;
+    evidenceDriveFileId: string;
+    evidenceFileName: string;
+    evidenceMimeType: string;
+    evidenceFileSize: number;
+  }
+): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula.');
+  }
+  const contribId = existing.id;
+  const path = `external_contributions/${contribId}`;
+  const clean = sanitizeExternalContributionPayload({
+    id: contribId,
+    staffId: existing.staffId,
+    uid: existing.uid || actorUid,
+    staffName: updates.staffName ?? existing.staffName,
+    centerId: updates.centerId ?? existing.centerId,
+    centerName: updates.centerName ?? existing.centerName,
+    departmentId: updates.departmentId ?? existing.departmentId,
+    departmentName: updates.departmentName ?? existing.departmentName,
+    activityName: updates.activityName,
+    contributionType: updates.contributionType,
+    role: updates.role,
+    level: updates.level,
+    dateOrDuration: updates.dateOrDuration,
+    year: updates.year,
+    contributionForms: updates.contributionForms,
+    notes: updates.notes,
+    evidenceUrl: updates.evidenceUrl,
+    evidenceDriveFileId: updates.evidenceDriveFileId,
+    evidenceFileName: updates.evidenceFileName,
+    evidenceMimeType: updates.evidenceMimeType,
+    evidenceFileSize: updates.evidenceFileSize,
+    status: existing.status || 'active',
+  });
+
+  try {
+    await updateDoc(doc(db, 'external_contributions', contribId), {
+      ...clean,
+      updatedBy: actorUid,
+      updatedAt: serverTimestamp(),
+    });
+    await logAudit({
+      actionType: 'UPDATE_EXTERNAL_CONTRIBUTION',
+      targetType: 'external_contributions',
+      targetId: contribId,
+      staffId: existing.staffId,
+      outcome: 'success',
+      details: `Mengemas kini rekod Sumbangan Luar "${clean.activityName}" (${contribId}).`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteExternalContribution(
+  record: ExternalContributionRecord
+): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula.');
+  }
+  const path = `external_contributions/${record.id}`;
+  try {
+    await deleteDoc(doc(db, 'external_contributions', record.id));
+    if (record.evidenceDriveFileId) {
+      await deleteDriveFileApi(record.evidenceDriveFileId).catch(() => {});
+    }
+    await logAudit({
+      actionType: 'DELETE_EXTERNAL_CONTRIBUTION',
+      targetType: 'external_contributions',
+      targetId: record.id,
+      staffId: record.staffId,
+      outcome: 'success',
+      details: `Memadam rekod Sumbangan Luar "${record.activityName}" (${record.id}).`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
   }
 }

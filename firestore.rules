@@ -1170,6 +1170,108 @@ service cloud.firestore {
       && isValidString(data.updatedBy, 1, 128);
     }
 
+    function isValidExternalContributionCore(data) {
+      return isValidString(data.staffName, 1, 160)
+        && isValidString(data.centerId, 0, 64)
+        && isValidString(data.centerName, 0, 160)
+        && isValidString(data.departmentId, 0, 64)
+        && isValidString(data.departmentName, 0, 160)
+        && isValidString(data.activityName, 1, 300)
+        && data.contributionType in [
+          'Penglibatan Profesional',
+          'Sumbangan Kepakaran',
+          'Inovasi dan Kreativiti',
+          'Penglibatan Organisasi',
+          'Sumbangan Sosial dan Komuniti',
+          'Kepimpinan dan Kerjasama'
+        ]
+        && data.role in [
+          'Ketua/Pengerusi',
+          'Timbalan Ketua',
+          'Penyelaras',
+          'Ahli Jawatankuasa',
+          'Urus Setia',
+          'Penceramah',
+          'Fasilitator',
+          'Jurulatih/Mentor',
+          'Pakar Rujuk',
+          'Sukarelawan',
+          'Peserta',
+          'Lain-lain'
+        ]
+        && data.level in [
+          'Zon',
+          'Daerah',
+          'Negeri',
+          'Kebangsaan',
+          'Antarabangsa',
+          'Komuniti/Masyarakat'
+        ]
+        && isValidString(data.dateOrDuration, 1, 120)
+        && isValidString(data.year, 4, 16)
+        && data.contributionForms is list
+        && data.contributionForms.size() >= 1
+        && data.contributionForms.size() <= 10
+        && data.contributionForms[0] is string
+        && data.contributionForms[0].size() >= 1
+        && data.contributionForms[0].size() <= 80
+        && data.contributionForms[data.contributionForms.size() - 1] is string
+        && data.contributionForms[data.contributionForms.size() - 1].size() >= 1
+        && data.contributionForms[data.contributionForms.size() - 1].size() <= 80
+        && isValidString(data.notes, 0, 2000)
+        && isValidString(data.evidenceUrl, 0, 2000)
+        && isValidString(data.evidenceDriveFileId, 0, 200)
+        && (data.evidenceUrl.size() > 0 || data.evidenceDriveFileId.size() > 0)
+        && isValidString(data.evidenceFileName, 0, 500)
+        && isValidString(data.evidenceMimeType, 0, 160)
+        && isValidNumberRange(data.evidenceFileSize, 0, 52428800, 0.0, 52428800.0)
+        && data.status in ['active', 'archived'];
+    }
+
+    function isValidExternalContribution(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+        'departmentId', 'departmentName', 'activityName', 'contributionType',
+        'role', 'level', 'dateOrDuration', 'year', 'contributionForms',
+        'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+        'evidenceMimeType', 'evidenceFileSize', 'status',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+        'departmentId', 'departmentName', 'activityName', 'contributionType',
+        'role', 'level', 'dateOrDuration', 'year', 'contributionForms',
+        'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+        'evidenceMimeType', 'evidenceFileSize', 'status',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.staffId)
+      && isValidString(data.uid, 0, 128)
+      && isValidExternalContributionCore(data)
+      && isValidString(data.createdBy, 1, 128)
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidExternalContributionUpdate(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+        'departmentId', 'departmentName', 'activityName', 'contributionType',
+        'role', 'level', 'dateOrDuration', 'year', 'contributionForms',
+        'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+        'evidenceMimeType', 'evidenceFileSize', 'status',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+        'departmentId', 'departmentName', 'activityName', 'contributionType',
+        'role', 'level', 'dateOrDuration', 'year', 'contributionForms',
+        'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+        'evidenceMimeType', 'evidenceFileSize', 'status',
+        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && isValidExternalContributionCore(data)
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
     // =========================================================
     // COLLECTION MATCH BLOCKS
     // =========================================================
@@ -1870,6 +1972,64 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == settingId;
       allow update: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id;
       allow delete: if false;
+    }
+
+    // 15b. external_contributions (Sumbangan Luar)
+    match /external_contributions/{contribId} {
+      allow get: if isValidId(contribId) && (
+        (resource == null && isAdmin())
+        || (resource != null && canReadScopedRecord(resource.data))
+      );
+      allow list: if isAdmin()
+        || (isActiveUser() && (
+          resource.data.uid == request.auth.uid
+          || (userHasAnyStaffId() && resource.data.staffId == userDoc().staffId)
+          || userCenterIdMatches(resource.data.centerId)
+          || userDepartmentIdMatches(resource.data.departmentId)
+        ));
+      allow create: if isVerified()
+        && isValidId(contribId)
+        && isValidExternalContribution(incoming())
+        && hasCreatedTimestamps(incoming())
+        && incoming().id == contribId
+        && (
+          isAdmin()
+          || (
+            isActiveUser()
+            && userHasAnyStaffId()
+            && incoming().staffId == userDoc().staffId
+            && incoming().uid == request.auth.uid
+            && incoming().createdBy == request.auth.uid
+            && incoming().updatedBy == request.auth.uid
+          )
+        );
+      allow update: if isAdmin()
+        && isValidId(contribId)
+        && isValidExternalContributionUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(contribId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidExternalContributionUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
+      allow delete: if isVerified() && isValidId(contribId) && (
+        isAdmin()
+        || (isActiveUser() && (
+          existing().uid == request.auth.uid
+          || (existing().uid == '' && userHasAnyStaffId() && existing().staffId == userDoc().staffId)
+        ))
+      );
     }
 
     // 16. Non-sensitive rules deployment verification sentinels (non-existent docs)

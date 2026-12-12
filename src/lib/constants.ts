@@ -2,6 +2,10 @@ import type {
   CertificateCategory,
   CompetencyRecord,
   ExpertiseRecord,
+  ExternalContributionCategory,
+  ExternalContributionFormType,
+  ExternalContributionLevel,
+  ExternalContributionRole,
   IabCertKey,
   Publication,
   PublicationType,
@@ -994,3 +998,86 @@ export function formatBytes(bytes: number): string {
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
 }
+
+export const EXTERNAL_CONTRIBUTION_DESCRIPTION =
+  'Kesediaan pegawai untuk melibatkan diri dan memberi sumbangan profesional dan/atau sosial di luar tugas rasmi.';
+
+export interface ExternalContributionDimensionInfo {
+  value: ExternalContributionCategory;
+  label: string;
+  description: string;
+}
+
+export const EXTERNAL_CONTRIBUTION_CATEGORIES: ExternalContributionDimensionInfo[] = [
+  {
+    value: 'Penglibatan Profesional',
+    label: '1. Penglibatan Profesional',
+    description:
+      'Jawatankuasa, urus setia, panel, penceramah, fasilitator, jurulatih dan pakar rujuk.',
+  },
+  {
+    value: 'Sumbangan Kepakaran',
+    label: '2. Sumbangan Kepakaran',
+    description:
+      'Perkongsian ilmu, khidmat nasihat, mentoring, kepakaran teknikal dan pembangunan bahan profesional.',
+  },
+  {
+    value: 'Inovasi dan Kreativiti',
+    label: '3. Inovasi dan Kreativiti',
+    description:
+      'Idea baharu, inovasi, modul, bahan digital, sistem dan penambahbaikan proses kerja.',
+  },
+  {
+    value: 'Penglibatan Organisasi',
+    label: '4. Penglibatan Organisasi',
+    description:
+      'Program organisasi, kebajikan warga, majlis rasmi, sukan, rekreasi dan pembangunan organisasi.',
+  },
+  {
+    value: 'Sumbangan Sosial dan Komuniti',
+    label: '5. Sumbangan Sosial dan Komuniti',
+    description:
+      'Kesukarelawanan, kebajikan, kemasyarakatan, pendidikan komuniti dan tanggungjawab sosial.',
+  },
+  {
+    value: 'Kepimpinan dan Kerjasama',
+    label: '6. Kepimpinan dan Kerjasama',
+    description:
+      'Membimbing rakan sekerja, inisiatif, kepimpinan aktiviti, penyelesaian masalah dan kerja berpasukan.',
+  },
+];
+
+export const EXTERNAL_CONTRIBUTION_ROLES: ExternalContributionRole[] = [
+  'Ketua/Pengerusi',
+  'Timbalan Ketua',
+  'Penyelaras',
+  'Ahli Jawatankuasa',
+  'Urus Setia',
+  'Penceramah',
+  'Fasilitator',
+  'Jurulatih/Mentor',
+  'Pakar Rujuk',
+  'Sukarelawan',
+  'Peserta',
+  'Lain-lain',
+];
+
+export const EXTERNAL_CONTRIBUTION_LEVELS: ExternalContributionLevel[] = [
+  'Zon',
+  'Daerah',
+  'Negeri',
+  'Kebangsaan',
+  'Antarabangsa',
+  'Komuniti/Masyarakat',
+];
+
+export const EXTERNAL_CONTRIBUTION_FORMS: ExternalContributionFormType[] = [
+  'Kepakaran',
+  'Tenaga dan Masa',
+  'Idea dan Kreativiti',
+  'Kepimpinan',
+  'Bimbingan dan Khidmat Nasihat',
+  'Khidmat Sukarela',
+  'Sumber atau Bahan',
+  'Teknologi dan Inovasi',
+];

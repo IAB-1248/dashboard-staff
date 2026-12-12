@@ -164,3 +164,43 @@ export const POSITIVE_SELF_BOOTSTRAP_CASES = [
     expected: 'ALLOW',
   },
 ];
+
+export const EXTERNAL_CONTRIBUTION_CASES = [
+  {
+    id: 'DD-13',
+    title: 'Cross-Owner External Contribution Update by L2 Head of Department',
+    path: 'external_contributions/EXT-001',
+    operation: 'update',
+    auth: { uid: 'kj_depta_uid', token: { email: 'kja@iab.edu.my', email_verified: true } },
+    userDoc: { status: 'active', role: 'L2', isAdmin: false, staffId: 'IAB-STF-KJA', departmentId: 'DEPT-A' },
+    existingDoc: { id: 'EXT-001', staffId: 'IAB-STF-0003', uid: 'lecturer_uid_03', departmentId: 'DEPT-A' },
+    payload: { activityName: 'Diubah Ketua Jabatan' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-14',
+    title: 'External Contribution Create Without Mandatory Evidence',
+    path: 'external_contributions/EXT-002',
+    operation: 'create',
+    auth: { uid: 'lecturer_uid_03', token: { email: 'lecturer@iab.edu.my', email_verified: true } },
+    userDoc: { status: 'active', role: 'L3', isAdmin: false, staffId: 'IAB-STF-0003', departmentId: 'DEPT-A' },
+    payload: {
+      id: 'EXT-002',
+      staffId: 'IAB-STF-0003',
+      uid: 'lecturer_uid_03',
+      evidenceUrl: '',
+      evidenceDriveFileId: '',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'POS-04',
+    title: 'L2 Head of Department Lists Department External Contributions',
+    path: 'external_contributions',
+    operation: 'list',
+    queryWhere: { field: 'departmentId', op: '==', value: 'DEPT-A' },
+    auth: { uid: 'kj_depta_uid', token: { email: 'kja@iab.edu.my', email_verified: true } },
+    userDoc: { status: 'active', role: 'L2', isAdmin: false, staffId: 'IAB-STF-KJA', departmentId: 'DEPT-A' },
+    expected: 'ALLOW',
+  },
+];

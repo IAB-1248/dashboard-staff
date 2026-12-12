@@ -665,6 +665,75 @@ export interface SubkepakaranProposal {
   updatedBy: string;
 }
 
+export type ExternalContributionCategory =
+  | 'Penglibatan Profesional'
+  | 'Sumbangan Kepakaran'
+  | 'Inovasi dan Kreativiti'
+  | 'Penglibatan Organisasi'
+  | 'Sumbangan Sosial dan Komuniti'
+  | 'Kepimpinan dan Kerjasama';
+
+export type ExternalContributionRole =
+  | 'Ketua/Pengerusi'
+  | 'Timbalan Ketua'
+  | 'Penyelaras'
+  | 'Ahli Jawatankuasa'
+  | 'Urus Setia'
+  | 'Penceramah'
+  | 'Fasilitator'
+  | 'Jurulatih/Mentor'
+  | 'Pakar Rujuk'
+  | 'Sukarelawan'
+  | 'Peserta'
+  | 'Lain-lain';
+
+export type ExternalContributionLevel =
+  | 'Zon'
+  | 'Daerah'
+  | 'Negeri'
+  | 'Kebangsaan'
+  | 'Antarabangsa'
+  | 'Komuniti/Masyarakat';
+
+export type ExternalContributionFormType =
+  | 'Kepakaran'
+  | 'Tenaga dan Masa'
+  | 'Idea dan Kreativiti'
+  | 'Kepimpinan'
+  | 'Bimbingan dan Khidmat Nasihat'
+  | 'Khidmat Sukarela'
+  | 'Sumber atau Bahan'
+  | 'Teknologi dan Inovasi';
+
+export interface ExternalContributionRecord {
+  id: string;
+  staffId: string;
+  uid: string;
+  staffName: string;
+  centerId: string;
+  centerName: string;
+  departmentId: string;
+  departmentName: string;
+  activityName: string;
+  contributionType: ExternalContributionCategory;
+  role: ExternalContributionRole;
+  level: ExternalContributionLevel;
+  dateOrDuration: string;
+  year: string;
+  contributionForms: ExternalContributionFormType[];
+  notes: string;
+  evidenceUrl: string;
+  evidenceDriveFileId: string;
+  evidenceFileName: string;
+  evidenceMimeType: string;
+  evidenceFileSize: number;
+  status: 'active' | 'archived';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  createdBy: string;
+  updatedBy: string;
+}
+
 export type AppRoute =
   | 'welcome'
   | 'login'
@@ -677,6 +746,7 @@ export type AppRoute =
   | 'fungsi-penerbitan'
   | 'fungsi-pentaksiran'
   | 'fungsi-pemikir'
+  | 'sumbangan-luar'
   | 'pencapaian'
   | 'kompetensi-iab'
   | 'digital-competencies'

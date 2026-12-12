@@ -14,6 +14,7 @@ import { CenterDashboardPage } from './pages/CenterDashboardPage';
 import { DepartmentDashboardPage } from './pages/DepartmentDashboardPage';
 import { DigitalCompetencyPage } from './pages/DigitalCompetencyPage';
 import { ExpertiseDirectoryPage } from './pages/ExpertiseDirectoryPage';
+import { ExternalContributionsPage } from './pages/ExternalContributionsPage';
 import { KompetensiIabPage } from './pages/KompetensiIabPage';
 import { LoginPage } from './pages/LoginPage';
 import { PencapaianPage } from './pages/PencapaianPage';
@@ -65,6 +66,7 @@ function canAccessRoute(route: AppRoute, account: UserAccount): boolean {
     case 'kompetensi-iab':
     case 'digital-competencies':
     case 'professional-pdf':
+    case 'sumbangan-luar':
       return true;
     case 'fungsi-latihan':
     case 'fungsi-konsultasi':
@@ -572,6 +574,15 @@ const AppContent: React.FC = () => {
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
+        />
+      )}
+
+      {resolvedRoute === 'sumbangan-luar' && (
+        <ExternalContributionsPage
+          userAccount={userAccount}
+          profiles={kemaskiniProfiles}
+          organizations={organizations}
+          departments={departments}
         />
       )}
 

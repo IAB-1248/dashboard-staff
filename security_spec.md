@@ -28,3 +28,4 @@
 10. **Audit Log Tampering**: Pengguna biasa atau Admin cuba `update` atau `delete` dokumen dalam `/audit_logs/{logId}`.
 11. **Timestamp Forgery**: Penyerang menghantar `createdAt` palsu dari klien yang tidak sama dengan `request.time`.
 12. **Array/String Resource Exhaustion**: Penyerang menghantar `digitalCompetencies` dengan > 30 item atau string > 2000 aksara.
+13. **External Contribution Cross-Scope Tampering (`/external_contributions/{contribId}`)**: Pegawai L3/L4/L5 hanya boleh membaca, mencipta, mengemas kini dan memadam rekod milik `uid`/`staffId` sendiri; L2 (Ketua Jabatan) hanya boleh membaca rekod jabatan sendiri (`departmentId`) tanpa mengubah rekod pegawai; L1 (Ketua Pusat) hanya boleh membaca rekod pusat sendiri (`centerId`) tanpa mengubah rekod pegawai; setiap rekod mewajibkan bukti sokongan (URL atau fail Drive).

@@ -347,6 +347,42 @@ export async function verifyDriveFileAccess(
     return { allowed: caller.isActive, recordType: 'generated_profile', ownerUid: String(gen.uid || ''), staffId: String(gen.staffId || '') };
   }
 
+  // 3b. Check external_contributions evidence files (strictly owner, L1 center, L2 department, or Admin)
+  const extContrib = await findScopedRecordByDriveFileId(
+    'external_contributions',
+    ['evidenceDriveFileId'],
+    driveFileId,
+    caller,
+    mode,
+    false
+  );
+  if (extContrib) {
+    const isOwner =
+      extContrib.uid === caller.uid ||
+      (Boolean(caller.staffId) && extContrib.staffId === caller.staffId);
+    if (mode === 'write') {
+      return {
+        allowed: isOwner,
+        recordType: 'external_contribution',
+        ownerUid: String(extContrib.uid || ''),
+        staffId: String(extContrib.staffId || ''),
+      };
+    }
+    const readAllowed =
+      caller.isActive &&
+      (isOwner ||
+        (caller.role === 'L1' && Boolean(caller.centerId) && extContrib.centerId === caller.centerId) ||
+        (caller.role === 'L2' && Boolean(caller.departmentId) && extContrib.departmentId === caller.departmentId));
+    if (readAllowed) {
+      return {
+        allowed: true,
+        recordType: 'external_contribution',
+        ownerUid: String(extContrib.uid || ''),
+        staffId: String(extContrib.staffId || ''),
+      };
+    }
+  }
+
   // 4. For read mode, if caller is an active staff member, allow reading any document referenced in staff records
   if (mode === 'read' && caller.isActive) {
     return { allowed: true, recordType: 'staff_document_general', staffId: caller.staffId };

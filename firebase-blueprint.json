@@ -525,6 +525,83 @@
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "staffId", "uid", "staffName", "categoryCode", "categoryName", "domainCode", "domainName", "proposedName", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "ExternalContributionRecord": {
+      "title": "ExternalContributionRecord",
+      "description": "Rekod Sumbangan Luar pegawai bagi penglibatan profesional dan/atau sosial di luar tugas rasmi.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "staffId": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 160 },
+        "centerId": { "type": "string", "maxLength": 64 },
+        "centerName": { "type": "string", "maxLength": 160 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "departmentName": { "type": "string", "maxLength": 160 },
+        "activityName": { "type": "string", "maxLength": 300 },
+        "contributionType": {
+          "type": "string",
+          "enum": [
+            "Penglibatan Profesional",
+            "Sumbangan Kepakaran",
+            "Inovasi dan Kreativiti",
+            "Penglibatan Organisasi",
+            "Sumbangan Sosial dan Komuniti",
+            "Kepimpinan dan Kerjasama"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Ketua/Pengerusi",
+            "Timbalan Ketua",
+            "Penyelaras",
+            "Ahli Jawatankuasa",
+            "Urus Setia",
+            "Penceramah",
+            "Fasilitator",
+            "Jurulatih/Mentor",
+            "Pakar Rujuk",
+            "Sukarelawan",
+            "Peserta",
+            "Lain-lain"
+          ]
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "Zon",
+            "Daerah",
+            "Negeri",
+            "Kebangsaan",
+            "Antarabangsa",
+            "Komuniti/Masyarakat"
+          ]
+        },
+        "dateOrDuration": { "type": "string", "maxLength": 120 },
+        "year": { "type": "string", "maxLength": 16 },
+        "contributionForms": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "evidenceUrl": { "type": "string", "maxLength": 2000 },
+        "evidenceDriveFileId": { "type": "string", "maxLength": 200 },
+        "evidenceFileName": { "type": "string", "maxLength": 500 },
+        "evidenceMimeType": { "type": "string", "maxLength": 160 },
+        "evidenceFileSize": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "id", "staffId", "uid", "staffName", "centerId", "centerName",
+        "departmentId", "departmentName", "activityName", "contributionType",
+        "role", "level", "dateOrDuration", "year", "contributionForms",
+        "notes", "evidenceUrl", "evidenceDriveFileId", "evidenceFileName",
+        "evidenceMimeType", "evidenceFileSize", "status",
+        "createdAt", "updatedAt", "createdBy", "updatedBy"
+      ]
     }
   },
   "firestore": {
@@ -615,6 +692,10 @@
     "/system_settings/{settingId}": {
       "schema": { "$ref": "#/entities/SystemSetting" },
       "description": "Tetapan sistem dan katalog kategori kepakaran serta kompetensi."
+    },
+    "/external_contributions/{contribId}": {
+      "schema": { "$ref": "#/entities/ExternalContributionRecord" },
+      "description": "Rekod Sumbangan Luar pegawai bagi penglibatan profesional dan/atau sosial di luar tugas rasmi."
     }
   }
 }
