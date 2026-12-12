@@ -218,36 +218,14 @@ service cloud.firestore {
         || (isVerified() && hasUserDoc() && canUserDataCreateOwnedStaffRecord(userDoc(), targetStaffId, data));
     }
 
-    function isStaffProfileOwner(targetStaffId) {
-      return isActiveUser()
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && targetStaffId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        );
-    }
-
-    function isActiveUserOwnedUpdateFields() {
-      return incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid && incoming().uid == existing().uid)
-          || ((!('uid' in existing()) || existing().uid == '') && incoming().uid == request.auth.uid)
-          || (
-            userHasAnyStaffId()
-            && ('staffId' in existing())
-            && existing().staffId == userDoc().staffId
-            && (incoming().uid == request.auth.uid || (('uid' in existing()) && incoming().uid == existing().uid))
-          )
-        );
-    }
-
-    function canUpdateOwnedStaffRecord() {
-      return isBootstrapAdmin()
+    function isStaffOwnerClaimOrPreserveUid(targetStaffId, isSingletonDoc) {
+      return (('uid' in existing()) && existing().uid == request.auth.uid && incoming().uid == existing().uid)
         || (
-          isVerified()
-          && hasUserDoc()
-          && isUserDataActive(userDoc())
-          && (isUserDataAdmin(userDoc()) || isActiveUserOwnedUpdateFields())
+          userHasAnyStaffId()
+          && (!isSingletonDoc || targetStaffId == userDoc().staffId)
+          && ('staffId' in existing())
+          && existing().staffId == userDoc().staffId
+          && (incoming().uid == request.auth.uid || (('uid' in existing()) && incoming().uid == existing().uid))
         );
     }
 
@@ -869,6 +847,68 @@ service cloud.firestore {
       && isValidString(data.updatedBy, 1, 128);
     }
 
+    function isValidStaffFunctionsUpdate(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'trainings', 'programManagements', 'consultations',
+        'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'trainings', 'programManagements', 'consultations',
+        'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
+      && data.trainings is list && data.trainings.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['trainings']) || data.trainings.size() == 0 || (
+        data.trainings[0] is map
+        && data.trainings[0].keys().hasOnly(['id', 'moduleName', 'role', 'year'])
+        && data.trainings[0].id is string && data.trainings[0].id.size() <= 64
+        && data.trainings[0].moduleName is string && data.trainings[0].moduleName.size() >= 1 && data.trainings[0].moduleName.size() <= 200
+        && data.trainings[0].role is string && data.trainings[0].role.size() <= 80
+        && data.trainings[0].year is string && data.trainings[0].year.size() <= 16
+      ))
+      && data.programManagements is list && data.programManagements.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['programManagements']) || data.programManagements.size() == 0 || (
+        data.programManagements[0] is map
+        && data.programManagements[0].keys().hasOnly(['id', 'programName', 'centerId', 'centerName', 'departmentId', 'departmentName', 'role', 'year'])
+        && data.programManagements[0].id is string && data.programManagements[0].id.size() <= 64
+        && data.programManagements[0].programName is string && data.programManagements[0].programName.size() >= 1 && data.programManagements[0].programName.size() <= 200
+      ))
+      && data.consultations is list && data.consultations.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['consultations']) || data.consultations.size() == 0 || (
+        data.consultations[0] is map
+        && data.consultations[0].keys().hasOnly(['id', 'title', 'organization', 'consultationType', 'role', 'year', 'impact'])
+        && data.consultations[0].id is string && data.consultations[0].id.size() <= 64
+        && data.consultations[0].title is string && data.consultations[0].title.size() >= 1 && data.consultations[0].title.size() <= 240
+      ))
+      && data.npqelSupervisions is list && data.npqelSupervisions.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['npqelSupervisions']) || data.npqelSupervisions.size() == 0 || (
+        data.npqelSupervisions[0] is map
+        && data.npqelSupervisions[0].keys().hasOnly(['id', 'participantName', 'participantClass', 'year'])
+        && data.npqelSupervisions[0].id is string && data.npqelSupervisions[0].id.size() <= 64
+        && data.npqelSupervisions[0].participantName is string && data.npqelSupervisions[0].participantName.size() >= 1 && data.npqelSupervisions[0].participantName.size() <= 160
+      ))
+      && data.programEvaluations is list && data.programEvaluations.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['programEvaluations']) || data.programEvaluations.size() == 0 || (
+        data.programEvaluations[0] is map
+        && data.programEvaluations[0].keys().hasOnly(['id', 'programName', 'centerName', 'role', 'year', 'score'])
+        && data.programEvaluations[0].id is string && data.programEvaluations[0].id.size() <= 64
+        && data.programEvaluations[0].programName is string && data.programEvaluations[0].programName.size() >= 1 && data.programEvaluations[0].programName.size() <= 400
+      ))
+      && data.thinkTankEntries is list && data.thinkTankEntries.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['thinkTankEntries']) || data.thinkTankEntries.size() == 0 || (
+        data.thinkTankEntries[0] is map
+        && data.thinkTankEntries[0].keys().hasOnly(['id', 'committeeName', 'level', 'role', 'focusArea', 'year', 'activeStatus'])
+        && data.thinkTankEntries[0].id is string && data.thinkTankEntries[0].id.size() <= 64
+        && data.thinkTankEntries[0].committeeName is string && data.thinkTankEntries[0].committeeName.size() >= 1 && data.thinkTankEntries[0].committeeName.size() <= 240
+      ))
+      && data.status in ['active', 'draft']
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
     function isValidStaffAchievements(data) {
       return data.keys().hasAll([
         'id', 'staffId', 'uid', 'centerId', 'departmentId',
@@ -919,6 +959,51 @@ service cloud.firestore {
       && isValidString(data.updatedBy, 1, 128);
     }
 
+    function isValidStaffAchievementsUpdate(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
+      && data.apcAwards is list && data.apcAwards.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['apcAwards']) || data.apcAwards.size() == 0 || (
+        data.apcAwards[0] is map
+        && data.apcAwards[0].keys().hasOnly(['id', 'awardName', 'year', 'certificateId', 'certificateTitle', 'certificateDriveFileId', 'fileName'])
+        && data.apcAwards[0].id is string && data.apcAwards[0].id.size() <= 64
+        && data.apcAwards[0].awardName is string && data.apcAwards[0].awardName.size() >= 1 && data.apcAwards[0].awardName.size() <= 160
+        && data.apcAwards[0].year is string && data.apcAwards[0].year.size() <= 16
+      ))
+      && data.innovations is list && data.innovations.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['innovations']) || data.innovations.size() == 0 || (
+        data.innovations[0] is map
+        && data.innovations[0].keys().hasOnly(['id', 'projectName', 'innovationType', 'role', 'level', 'recognition', 'year', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName'])
+        && data.innovations[0].id is string && data.innovations[0].id.size() <= 64
+        && data.innovations[0].projectName is string && data.innovations[0].projectName.size() >= 1 && data.innovations[0].projectName.size() <= 240
+      ))
+      && data.researchOutputs is list && data.researchOutputs.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['researchOutputs']) || data.researchOutputs.size() == 0 || (
+        data.researchOutputs[0] is map
+        && data.researchOutputs[0].keys().hasOnly(['id', 'outputType', 'title', 'role', 'publisherOrJournal', 'identifier', 'year', 'indexing', 'field', 'url', 'evidenceDriveFileId', 'evidenceFileName'])
+        && data.researchOutputs[0].id is string && data.researchOutputs[0].id.size() <= 64
+        && data.researchOutputs[0].title is string && data.researchOutputs[0].title.size() >= 1 && data.researchOutputs[0].title.size() <= 300
+      ))
+      && data.otherAchievements is list && data.otherAchievements.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['otherAchievements']) || data.otherAchievements.size() == 0 || (
+        data.otherAchievements[0] is map
+        && data.otherAchievements[0].keys().hasOnly(['id', 'title', 'achievementType', 'description', 'role', 'organization', 'level', 'dateOrYear', 'impact', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'notes'])
+        && data.otherAchievements[0].id is string && data.otherAchievements[0].id.size() <= 64
+        && data.otherAchievements[0].title is string && data.otherAchievements[0].title.size() >= 1 && data.otherAchievements[0].title.size() <= 240
+      ))
+      && data.status in ['active', 'draft']
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
     function isValidTeachingExperience(data) {
       return data.keys().hasAll([
         'id', 'staffId', 'uid', 'centerId', 'departmentId',
@@ -943,6 +1028,28 @@ service cloud.firestore {
       && (data.externalTeachingList.size() == 0 || isValidExternalTeachingEntry(data.externalTeachingList[0]))
       && data.status in ['active', 'draft']
       && isValidString(data.createdBy, 1, 128)
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidTeachingExperienceUpdate(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId',
+        'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
+      && data.iabTeachingList is list && data.iabTeachingList.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['iabTeachingList']) || data.iabTeachingList.size() == 0 || isValidIabTeachingEntry(data.iabTeachingList[0]))
+      && data.schoolTeachingList is list && data.schoolTeachingList.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['schoolTeachingList']) || data.schoolTeachingList.size() == 0 || isValidSchoolTeachingEntry(data.schoolTeachingList[0]))
+      && data.externalTeachingList is list && data.externalTeachingList.size() <= 100
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['externalTeachingList']) || data.externalTeachingList.size() == 0 || isValidExternalTeachingEntry(data.externalTeachingList[0]))
+      && data.status in ['active', 'draft']
       && isValidString(data.updatedBy, 1, 128);
     }
 
@@ -988,7 +1095,10 @@ service cloud.firestore {
         && isValidString(entry.customProposalId, 0, 64)
         && isValidString(entry.details, 1, 3000)
         && entry.evidences is list && entry.evidences.size() <= 20
-        && (entry.evidences.size() == 0 || isValidDigitalEvidenceItem(entry.evidences[0]));
+        && (entry.evidences.size() == 0 || (
+          isValidDigitalEvidenceItem(entry.evidences[0])
+          && isValidDigitalEvidenceItem(entry.evidences[entry.evidences.size() - 1])
+        ));
     }
 
     function isValidDigitalExpertise(data) {
@@ -1009,6 +1119,29 @@ service cloud.firestore {
       && (data.entries.size() == 0 || isValidDigitalExpertiseEntry(data.entries[0]))
       && data.status in ['active', 'draft']
       && isValidString(data.createdBy, 1, 128)
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidDigitalExpertiseUpdate(data) {
+      return data.keys().hasAll([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
+        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
+      && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
+      && data.entries is list && data.entries.size() <= 50
+      && (
+        !incoming().diff(existing()).affectedKeys().hasAny(['entries'])
+        || data.entries.size() == 0
+        || (
+          isValidDigitalExpertiseEntry(data.entries[0])
+          && isValidDigitalExpertiseEntry(data.entries[data.entries.size() - 1])
+        )
+      )
+      && data.status in ['active', 'draft']
       && isValidString(data.updatedBy, 1, 128);
     }
 
@@ -1247,8 +1380,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(qualId) && isValidQualification(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == qualId
         && canCreateOwnedStaffRecord(incoming().staffId, incoming());
-      allow update: if isVerified() && isValidId(qualId) && isValidQualification(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(qualId)
+        && isValidQualification(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(qualId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidQualification(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
       allow delete: if isVerified() && isValidId(qualId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (existing().uid == '' && userHasAnyStaffId() && existing().staffId == userDoc().staffId))));
     }
 
@@ -1268,8 +1419,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(expId) && isValidExpertise(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == expId
         && canCreateOwnedStaffRecord(expId, incoming());
-      allow update: if isVerified() && isValidId(expId) && isValidExpertise(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(expId)
+        && isValidExpertise(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(expId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && expId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidExpertise(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
     }
 
@@ -1289,8 +1458,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(compId) && isValidCompetency(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == compId
         && canCreateOwnedStaffRecord(compId, incoming());
-      allow update: if isVerified() && isValidId(compId) && isValidCompetency(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(compId)
+        && isValidCompetency(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(compId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && compId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidCompetency(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(compId, true);
       allow delete: if isAdmin() && isValidId(compId);
     }
 
@@ -1310,8 +1497,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(expId) && isValidDigitalExpertise(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == expId
         && canCreateOwnedStaffRecord(expId, incoming());
-      allow update: if isVerified() && isValidId(expId) && isValidDigitalExpertise(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(expId)
+        && isValidDigitalExpertiseUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(expId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && expId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidDigitalExpertiseUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
     }
 
@@ -1359,8 +1564,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(compId) && isValidIabCompetency(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == compId
         && canCreateOwnedStaffRecord(compId, incoming());
-      allow update: if isVerified() && isValidId(compId) && isValidIabCompetency(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(compId)
+        && isValidIabCompetency(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(compId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && compId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidIabCompetency(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(compId, true);
       allow delete: if isAdmin() && isValidId(compId);
     }
 
@@ -1380,8 +1603,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(fnId) && isValidStaffFunctions(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == fnId
         && canCreateOwnedStaffRecord(fnId, incoming());
-      allow update: if isVerified() && isValidId(fnId) && isValidStaffFunctions(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(fnId)
+        && isValidStaffFunctionsUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(fnId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && fnId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidStaffFunctionsUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(fnId, true);
       allow delete: if isAdmin() && isValidId(fnId);
     }
 
@@ -1401,8 +1642,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(achId) && isValidStaffAchievements(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == achId
         && canCreateOwnedStaffRecord(achId, incoming());
-      allow update: if isVerified() && isValidId(achId) && isValidStaffAchievements(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(achId)
+        && isValidStaffAchievementsUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(achId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && achId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidStaffAchievementsUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(achId, true);
       allow delete: if isAdmin() && isValidId(achId);
     }
 
@@ -1422,8 +1681,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(expId) && isValidTeachingExperience(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == expId
         && canCreateOwnedStaffRecord(expId, incoming());
-      allow update: if isVerified() && isValidId(expId) && isValidTeachingExperience(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(expId)
+        && isValidTeachingExperienceUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(expId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && expId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidTeachingExperienceUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
     }
 
@@ -1443,8 +1720,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(pubId) && isValidPublication(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == pubId
         && canCreateOwnedStaffRecord(incoming().staffId, incoming());
-      allow update: if isVerified() && isValidId(pubId) && isValidPublication(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && incoming().staffId == existing().staffId
-        && canUpdateOwnedStaffRecord();
+      allow update: if isAdmin()
+        && isValidId(pubId)
+        && isValidPublication(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId;
+
+      allow update: if isActiveUser()
+        && isValidId(pubId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidPublication(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
       allow delete: if isVerified() && isValidId(pubId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (existing().uid == '' && userHasAnyStaffId() && existing().staffId == userDoc().staffId))));
     }
 
@@ -1463,11 +1758,28 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(certId) && isValidCertificate(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == certId
         && canCreateOwnedStaffRecord(incoming().staffId, incoming());
-      allow update: if isVerified() && isValidId(certId) && isValidCertificate(incoming()) && hasUpdatedTimestamps(incoming())
+      allow update: if isAdmin()
+        && isValidId(certId)
+        && isValidCertificate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().uploadedBy == existing().uploadedBy;
+
+      allow update: if isActiveUser()
+        && isValidId(certId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidCertificate(incoming())
+        && hasUpdatedTimestamps(incoming())
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().uploadedBy == existing().uploadedBy
-        && canUpdateOwnedStaffRecord();
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
       allow delete: if isVerified() && isValidId(certId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (existing().uid == '' && userHasAnyStaffId() && existing().staffId == userDoc().staffId))));
     }
 
@@ -1487,7 +1799,26 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(photoId) && isValidProfilePhoto(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == photoId
         && canCreateOwnedStaffRecord(photoId, incoming());
-      allow update: if isVerified() && isValidId(photoId) && isValidProfilePhoto(incoming()) && hasUpdatedTimestamps(incoming())
+      allow update: if isAdmin()
+        && isValidId(photoId)
+        && isValidProfilePhoto(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().staffId == existing().staffId
+        && incoming().originalDriveFileId == existing().originalDriveFileId
+        && incoming().originalFileName == existing().originalFileName
+        && incoming().aspectRatio == existing().aspectRatio
+        && incoming().mimeType == existing().mimeType
+        && incoming().fileSize == existing().fileSize;
+
+      allow update: if isActiveUser()
+        && isValidId(photoId)
+        && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && photoId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        )
+        && isValidProfilePhoto(incoming())
+        && hasUpdatedTimestamps(incoming())
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().originalDriveFileId == existing().originalDriveFileId
@@ -1495,7 +1826,9 @@ service cloud.firestore {
         && incoming().aspectRatio == existing().aspectRatio
         && incoming().mimeType == existing().mimeType
         && incoming().fileSize == existing().fileSize
-        && canUpdateOwnedStaffRecord();
+        && incoming().updatedBy == request.auth.uid
+        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && isStaffOwnerClaimOrPreserveUid(photoId, true);
       allow delete: if isAdmin() && isValidId(photoId);
     }
 

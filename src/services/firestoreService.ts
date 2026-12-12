@@ -93,6 +93,23 @@ export function makeRecordId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}-${rand}`;
 }
 
+const utf8TextEncoder = new TextEncoder();
+
+export function clipUtf8(value: unknown, maxBytes: number): string {
+  const str = String(value ?? '').trim();
+  if (!str || maxBytes <= 0) return '';
+  if (utf8TextEncoder.encode(str).length <= maxBytes) return str;
+  let out = '';
+  let bytes = 0;
+  for (const ch of str) {
+    const chBytes = utf8TextEncoder.encode(ch).length;
+    if (bytes + chBytes > maxBytes) break;
+    out += ch;
+    bytes += chBytes;
+  }
+  return out.trim();
+}
+
 export async function logAudit(params: {
   actionType: string;
   targetType: string;
@@ -2166,19 +2183,19 @@ export function sanitizeDigitalEvidenceItems(evidences: DigitalEvidenceItem[]): 
     .slice(0, 20)
     .map((ev) => {
       const code = validCodes.has(ev.evidenceTypeCode) ? ev.evidenceTypeCode : 'B11';
-      const label = String(ev.evidenceTypeLabel || codeToLabel.get(code) || 'B11 – Lain-lain dokumen sokongan')
-        .trim()
-        .slice(0, 160);
+      const label =
+        clipUtf8(ev.evidenceTypeLabel || codeToLabel.get(code) || 'B11 – Lain-lain dokumen sokongan', 160) ||
+        'B11 – Lain-lain dokumen sokongan';
       return {
-        id: String(ev.id || '').trim().slice(0, 64) || makeRecordId('DIGEV'),
+        id: clipUtf8(ev.id, 64) || makeRecordId('DIGEV'),
         evidenceTypeCode: code,
         evidenceTypeLabel: label,
-        url: String(ev.url || '').trim().slice(0, 500),
-        driveFileId: String(ev.driveFileId || '').trim().slice(0, 200),
-        fileName: String(ev.fileName || '').trim().slice(0, 255),
-        mimeType: String(ev.mimeType || '').trim().slice(0, 120),
+        url: clipUtf8(ev.url, 500),
+        driveFileId: clipUtf8(ev.driveFileId, 200),
+        fileName: clipUtf8(ev.fileName, 255),
+        mimeType: clipUtf8(ev.mimeType, 120),
         fileSize: Math.max(0, Math.min(52428800, Math.round(Number(ev.fileSize) || 0))),
-        certificateId: String(ev.certificateId || '').trim().slice(0, 64),
+        certificateId: clipUtf8(ev.certificateId, 64),
       };
     })
     .filter((ev) => ev.url.length > 0 || ev.driveFileId.length > 0);
@@ -2190,15 +2207,15 @@ export function sanitizeDigitalExpertiseEntries(
   return (entries || [])
     .slice(0, 50)
     .map((entry) => ({
-      id: String(entry.id || '').trim().slice(0, 64) || makeRecordId('DIGEXP'),
-      categoryCode: String(entry.categoryCode || '').trim().slice(0, 16),
-      categoryName: String(entry.categoryName || '').trim().slice(0, 160),
-      domainCode: String(entry.domainCode || '').trim().slice(0, 24),
-      domainName: String(entry.domainName || '').trim().slice(0, 160),
-      subExpertise: String(entry.subExpertise || '').trim().slice(0, 240),
+      id: clipUtf8(entry.id, 64) || makeRecordId('DIGEXP'),
+      categoryCode: clipUtf8(entry.categoryCode, 16),
+      categoryName: clipUtf8(entry.categoryName, 160),
+      domainCode: clipUtf8(entry.domainCode, 24),
+      domainName: clipUtf8(entry.domainName, 160),
+      subExpertise: clipUtf8(entry.subExpertise, 240),
       isCustomSubExpertise: Boolean(entry.isCustomSubExpertise),
-      customProposalId: String(entry.customProposalId || '').trim().slice(0, 64),
-      details: String(entry.details || '').trim().slice(0, 3000),
+      customProposalId: clipUtf8(entry.customProposalId, 64),
+      details: clipUtf8(entry.details, 3000),
       evidences: sanitizeDigitalEvidenceItems(entry.evidences || []),
     }))
     .filter(
@@ -2226,8 +2243,8 @@ export async function saveDigitalExpertise(params: {
   const staffId = params.staffId;
   const path = `digital_expertise/${staffId}`;
   const safeEntries = sanitizeDigitalExpertiseEntries(params.entries);
-  const safeCenterId = String(params.centerId || '').slice(0, 64);
-  const safeDepartmentId = String(params.departmentId || '').slice(0, 64);
+  const safeCenterId = clipUtf8(params.centerId, 64);
+  const safeDepartmentId = clipUtf8(params.departmentId, 64);
 
   let op: OperationType = OperationType.WRITE;
   let existingDataForDiag: Record<string, unknown> | null = null;
@@ -2347,6 +2364,9 @@ export async function saveDigitalExpertise(params: {
                 createdByLen: typeof sData.createdBy === 'string' ? sData.createdBy.length : null,
                 missingKeys: expectedKeys.filter((k) => !sKeys.includes(k)),
                 extraKeys: sKeys.filter((k) => !expectedKeys.includes(k)),
+                entriesCount: Array.isArray(sData.entries) ? sData.entries.length : null,
+                centerIdLen: typeof sData.centerId === 'string' ? sData.centerId.length : typeof sData.centerId,
+                departmentIdLen: typeof sData.departmentId === 'string' ? sData.departmentId.length : typeof sData.departmentId,
               }
             : null,
           minUpdateProbe,
@@ -2804,10 +2824,23 @@ export async function saveCertificateMetadata(
 ): Promise<void> {
   const uid = auth.currentUser?.uid || 'system';
   const path = `certificates/${cert.id}`;
+  const safeCert = {
+    ...cert,
+    uid: clipUtf8(cert.uid || uid, 128) || uid,
+    centerId: clipUtf8(cert.centerId, 64),
+    departmentId: clipUtf8(cert.departmentId, 64),
+    title: clipUtf8(cert.title, 200) || 'Dokumen',
+    certificateDate: clipUtf8(cert.certificateDate, 32),
+    driveFileId: clipUtf8(cert.driveFileId, 200),
+    driveFolderId: clipUtf8(cert.driveFolderId, 200),
+    fileName: clipUtf8(cert.fileName, 255) || 'dokumen',
+    mimeType: clipUtf8(cert.mimeType, 120) || 'application/octet-stream',
+    fileSize: Math.max(0, Math.min(52428800, Math.round(Number(cert.fileSize) || 0))),
+  };
   try {
     if (isNew) {
       await setDoc(doc(db, 'certificates', cert.id), {
-        ...cert,
+        ...safeCert,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         createdBy: uid,
@@ -2815,17 +2848,17 @@ export async function saveCertificateMetadata(
       });
     } else {
       await updateDoc(doc(db, 'certificates', cert.id), {
-        title: cert.title,
-        category: cert.category,
-        certificateDate: cert.certificateDate,
-        driveFileId: cert.driveFileId,
-        driveFolderId: cert.driveFolderId,
-        fileName: cert.fileName,
-        mimeType: cert.mimeType,
-        fileSize: cert.fileSize,
-        status: cert.status,
-        centerId: cert.centerId,
-        departmentId: cert.departmentId,
+        title: safeCert.title,
+        category: safeCert.category,
+        certificateDate: safeCert.certificateDate,
+        driveFileId: safeCert.driveFileId,
+        driveFolderId: safeCert.driveFolderId,
+        fileName: safeCert.fileName,
+        mimeType: safeCert.mimeType,
+        fileSize: safeCert.fileSize,
+        status: safeCert.status,
+        centerId: safeCert.centerId,
+        departmentId: safeCert.departmentId,
         updatedAt: serverTimestamp(),
         updatedBy: uid,
       });
@@ -3486,10 +3519,10 @@ export function sanitizeTrainings(list: TrainingRecord[]): TrainingRecord[] {
   return (list || [])
     .slice(0, 100)
     .map((item) => ({
-      id: String(item.id || '').trim().slice(0, 64) || makeRecordId('TRN'),
-      moduleName: String(item.moduleName || '').trim().slice(0, 200),
-      role: String(item.role || '').trim().slice(0, 80),
-      year: String(item.year || '').trim().slice(0, 16),
+      id: clipUtf8(item.id, 64) || makeRecordId('TRN'),
+      moduleName: clipUtf8(item.moduleName, 200),
+      role: clipUtf8(item.role, 80),
+      year: clipUtf8(item.year, 16),
     }))
     .filter((i) => i.moduleName.length > 0);
 }
@@ -3498,14 +3531,14 @@ export function sanitizeProgramManagements(list: ProgramManagementRecord[]): Pro
   return (list || [])
     .slice(0, 100)
     .map((item) => ({
-      id: String(item.id || '').trim().slice(0, 64) || makeRecordId('PRG'),
-      programName: String(item.programName || '').trim().slice(0, 200),
-      centerId: String(item.centerId || '').trim().slice(0, 64),
-      centerName: String(item.centerName || '').trim().slice(0, 160),
-      departmentId: String(item.departmentId || '').trim().slice(0, 64),
-      departmentName: String(item.departmentName || '').trim().slice(0, 160),
-      role: String(item.role || '').trim().slice(0, 80),
-      year: String(item.year || '').trim().slice(0, 16),
+      id: clipUtf8(item.id, 64) || makeRecordId('PRG'),
+      programName: clipUtf8(item.programName, 200),
+      centerId: clipUtf8(item.centerId, 64),
+      centerName: clipUtf8(item.centerName, 160),
+      departmentId: clipUtf8(item.departmentId, 64),
+      departmentName: clipUtf8(item.departmentName, 160),
+      role: clipUtf8(item.role, 80),
+      year: clipUtf8(item.year, 16),
     }))
     .filter((i) => i.programName.length > 0);
 }
@@ -3514,13 +3547,13 @@ export function sanitizeConsultations(list: ConsultationRecord[]): ConsultationR
   return (list || [])
     .slice(0, 100)
     .map((item) => ({
-      id: String(item.id || '').trim().slice(0, 64) || makeRecordId('CON'),
-      title: String(item.title || '').trim().slice(0, 240),
-      organization: String(item.organization || '').trim().slice(0, 200),
-      consultationType: String(item.consultationType || '').trim().slice(0, 100),
-      role: String(item.role || '').trim().slice(0, 80),
-      year: String(item.year || '').trim().slice(0, 16),
-      impact: String(item.impact || '').trim().slice(0, 500),
+      id: clipUtf8(item.id, 64) || makeRecordId('CON'),
+      title: clipUtf8(item.title, 240),
+      organization: clipUtf8(item.organization, 200),
+      consultationType: clipUtf8(item.consultationType, 100),
+      role: clipUtf8(item.role, 80),
+      year: clipUtf8(item.year, 16),
+      impact: clipUtf8(item.impact, 500),
     }))
     .filter((i) => i.title.length > 0);
 }
@@ -3529,10 +3562,10 @@ export function sanitizeNpqelSupervisions(list: NpqelSupervisionRecord[]): Npqel
   return (list || [])
     .slice(0, 100)
     .map((item) => ({
-      id: String(item.id || '').trim().slice(0, 64) || makeRecordId('NPQ'),
-      participantName: String(item.participantName || '').trim().slice(0, 160),
-      participantClass: String(item.participantClass || '').trim().slice(0, 80),
-      year: String(item.year || '').trim().slice(0, 16),
+      id: clipUtf8(item.id, 64) || makeRecordId('NPQ'),
+      participantName: clipUtf8(item.participantName, 160),
+      participantClass: clipUtf8(item.participantClass, 80),
+      year: clipUtf8(item.year, 16),
     }))
     .filter((i) => i.participantName.length > 0);
 }
@@ -3544,11 +3577,11 @@ export function sanitizeProgramEvaluations(list: ProgramEvaluationRecord[]): Pro
       const parsed = Number(item.score);
       const bounded = Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.round(parsed * 10) / 10)) : 0;
       return {
-        id: String(item.id || '').trim().slice(0, 64) || makeRecordId('EVA'),
-        programName: String(item.programName || '').trim().slice(0, 200),
-        centerName: String(item.centerName || '').trim().slice(0, 200),
-        role: String(item.role || '').trim().slice(0, 80),
-        year: String(item.year || '').trim().slice(0, 16),
+        id: clipUtf8(item.id, 64) || makeRecordId('EVA'),
+        programName: clipUtf8(item.programName, 200),
+        centerName: clipUtf8(item.centerName, 200),
+        role: clipUtf8(item.role, 80),
+        year: clipUtf8(item.year, 16),
         score: bounded,
       };
     })
@@ -3559,12 +3592,12 @@ export function sanitizeThinkTankEntries(list: ThinkTankRecord[]): ThinkTankReco
   return (list || [])
     .slice(0, 100)
     .map((item) => ({
-      id: String(item.id || '').trim().slice(0, 64) || makeRecordId('THK'),
-      committeeName: String(item.committeeName || '').trim().slice(0, 240),
-      level: String(item.level || '').trim().slice(0, 100),
-      role: String(item.role || '').trim().slice(0, 80),
-      focusArea: String(item.focusArea || '').trim().slice(0, 240),
-      year: String(item.year || '').trim().slice(0, 16),
+      id: clipUtf8(item.id, 64) || makeRecordId('THK'),
+      committeeName: clipUtf8(item.committeeName, 240),
+      level: clipUtf8(item.level, 100),
+      role: clipUtf8(item.role, 80),
+      focusArea: clipUtf8(item.focusArea, 240),
+      year: clipUtf8(item.year, 16),
       activeStatus: (item.activeStatus === 'Tamat' ? 'Tamat' : 'Aktif') as 'Aktif' | 'Tamat',
     }))
     .filter((i) => i.committeeName.length > 0);
@@ -3707,8 +3740,8 @@ export async function saveStaffFunctions(params: {
   }
   const staffId = params.staffId;
   const path = `staff_functions/${staffId}`;
-  const safeCenterId = String(params.centerId || '').slice(0, 64);
-  const safeDepartmentId = String(params.departmentId || '').slice(0, 64);
+  const safeCenterId = clipUtf8(params.centerId, 64);
+  const safeDepartmentId = clipUtf8(params.departmentId, 64);
   const safeTrainings = sanitizeTrainings(params.trainings);
   const safePrograms = sanitizeProgramManagements(params.programManagements).filter(
     (p) => p.centerId !== PROGRAM_EVAL_MARKER && p.departmentId !== PROGRAM_EVAL_MARKER
@@ -3719,13 +3752,13 @@ export async function saveStaffFunctions(params: {
   const safeThinkTanks = sanitizeThinkTankEntries(params.thinkTankEntries);
   const encodedEvaluations: ProgramManagementRecord[] = safeEvaluations.map((ev) => ({
     id: ev.id,
-    programName: ev.programName.slice(0, 200),
+    programName: clipUtf8(ev.programName, 200),
     centerId: PROGRAM_EVAL_MARKER,
-    centerName: ev.centerName.slice(0, 160),
+    centerName: clipUtf8(ev.centerName, 160),
     departmentId: PROGRAM_EVAL_MARKER,
     departmentName: String(ev.score),
-    role: ev.role.slice(0, 80),
-    year: ev.year.slice(0, 16),
+    role: clipUtf8(ev.role, 80),
+    year: clipUtf8(ev.year, 16),
   }));
   const storedPrograms = [...safePrograms, ...encodedEvaluations].slice(0, 100);
 
@@ -3947,6 +3980,19 @@ export async function saveStaffFunctions(params: {
           'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
         ];
         const sKeys = sData ? Object.keys(sData) : [];
+        const existingFieldStats = sData
+          ? {
+              centerId: summarizeVal(sData.centerId),
+              departmentId: summarizeVal(sData.departmentId),
+              status: summarizeVal(sData.status),
+              trainings: summarizeVal(sData.trainings),
+              programManagements: summarizeVal(sData.programManagements),
+              consultations: summarizeVal(sData.consultations),
+              npqelSupervisions: summarizeVal(sData.npqelSupervisions),
+              programEvaluations: summarizeVal(sData.programEvaluations),
+              thinkTankEntries: summarizeVal(sData.thinkTankEntries),
+            }
+          : null;
         const diag = JSON.stringify({
           op,
           emailVerified: Boolean(auth.currentUser?.emailVerified),
@@ -3971,6 +4017,7 @@ export async function saveStaffFunctions(params: {
                 extraKeys: sKeys.filter((k) => !expectedKeys.includes(k)),
               }
             : null,
+          existingFieldStats,
           minUpdateProbe,
           failingFields,
           failingFieldStats,

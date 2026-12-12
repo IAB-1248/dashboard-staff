@@ -811,8 +811,9 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
           const nextList = entries.filter((_, i) => i !== deletingIndex);
           const centerId = activeProfile?.centerId || userAccount.centerId || '';
           const departmentId = activeProfile?.departmentId || userAccount.departmentId || '';
-          const targetUid =
-            activeProfile?.uid || (isOwnRecord ? userAccount.uid : '') || userAccount.uid;
+          const targetUid = isOwnRecord
+            ? userAccount.uid
+            : activeProfile?.uid || userAccount.uid;
           const saved = await saveDigitalExpertise({
             staffId: selectedStaffId,
             uid: targetUid,
