@@ -623,13 +623,13 @@ service cloud.firestore {
       && isValidString(data.uid, 1, 128)
       && isValidString(data.centerId, 0, 64)
       && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.title, 1, 200)
+      && isValidString(data.title, 1, 300)
       && data.category in ['Sijil Akademik', 'Sijil Profesional', 'Sijil Kompetensi', 'Sijil Latihan', 'Sijil Pengiktirafan', 'Dokumen Lain']
       && isValidString(data.certificateDate, 0, 32)
       && isValidString(data.driveFileId, 1, 200)
       && isValidString(data.driveFolderId, 0, 200)
-      && isValidString(data.fileName, 1, 255)
-      && isValidString(data.mimeType, 1, 120)
+      && isValidString(data.fileName, 1, 500)
+      && isValidString(data.mimeType, 1, 160)
       && isValidNumberRange(data.fileSize, 0, 52428800, 0.0, 52428800.0)
       && isValidString(data.uploadedBy, 1, 128)
       && data.status in ['active', 'replaced', 'deleted', 'orphan_pending']
@@ -1055,49 +1055,42 @@ service cloud.firestore {
 
     function isValidDigitalEvidenceItem(ev) {
       return ev is map
-        && ev.keys().hasAll([
-          'id', 'evidenceTypeCode', 'evidenceTypeLabel', 'url',
-          'driveFileId', 'fileName', 'mimeType', 'fileSize', 'certificateId'
-        ])
         && ev.keys().hasOnly([
           'id', 'evidenceTypeCode', 'evidenceTypeLabel', 'url',
           'driveFileId', 'fileName', 'mimeType', 'fileSize', 'certificateId'
         ])
-        && isValidString(ev.id, 1, 64)
-        && ev.evidenceTypeCode in ['B01', 'B02', 'B03', 'B04', 'B05', 'B06', 'B07', 'B08', 'B09', 'B10', 'B11']
-        && isValidString(ev.evidenceTypeLabel, 1, 160)
-        && isValidString(ev.url, 0, 500)
-        && isValidString(ev.driveFileId, 0, 200)
-        && isValidString(ev.fileName, 0, 255)
-        && isValidString(ev.mimeType, 0, 120)
-        && isValidNumberRange(ev.fileSize, 0, 52428800, 0.0, 52428800.0)
-        && isValidString(ev.certificateId, 0, 64)
-        && (ev.url.size() > 0 || ev.driveFileId.size() > 0);
+        && 'id' in ev && isValidString(ev.id, 1, 64)
+        && (!('evidenceTypeCode' in ev) || ev.evidenceTypeCode in ['B01', 'B02', 'B03', 'B04', 'B05', 'B06', 'B07', 'B08', 'B09', 'B10', 'B11'])
+        && (!('evidenceTypeLabel' in ev) || isValidString(ev.evidenceTypeLabel, 0, 240))
+        && (!('url' in ev) || isValidString(ev.url, 0, 2000))
+        && (!('driveFileId' in ev) || isValidString(ev.driveFileId, 0, 200))
+        && (!('fileName' in ev) || isValidString(ev.fileName, 0, 500))
+        && (!('mimeType' in ev) || isValidString(ev.mimeType, 0, 160))
+        && (!('fileSize' in ev) || ev.fileSize == null || isValidNumberRange(ev.fileSize, 0, 52428800, 0.0, 52428800.0))
+        && (!('certificateId' in ev) || isValidString(ev.certificateId, 0, 128));
     }
 
     function isValidDigitalExpertiseEntry(entry) {
       return entry is map
-        && entry.keys().hasAll([
-          'id', 'categoryCode', 'categoryName', 'domainCode', 'domainName',
-          'subExpertise', 'isCustomSubExpertise', 'customProposalId', 'details', 'evidences'
-        ])
         && entry.keys().hasOnly([
           'id', 'categoryCode', 'categoryName', 'domainCode', 'domainName',
           'subExpertise', 'isCustomSubExpertise', 'customProposalId', 'details', 'evidences'
         ])
-        && isValidString(entry.id, 1, 64)
-        && isValidString(entry.categoryCode, 2, 16)
-        && isValidString(entry.categoryName, 1, 160)
-        && isValidString(entry.domainCode, 4, 24)
-        && isValidString(entry.domainName, 1, 160)
-        && isValidString(entry.subExpertise, 1, 240)
-        && entry.isCustomSubExpertise is bool
-        && isValidString(entry.customProposalId, 0, 64)
-        && isValidString(entry.details, 1, 3000)
-        && entry.evidences is list && entry.evidences.size() <= 20
-        && (entry.evidences.size() == 0 || (
-          isValidDigitalEvidenceItem(entry.evidences[0])
-          && isValidDigitalEvidenceItem(entry.evidences[entry.evidences.size() - 1])
+        && 'id' in entry && isValidString(entry.id, 1, 64)
+        && 'categoryCode' in entry && isValidString(entry.categoryCode, 1, 32)
+        && 'categoryName' in entry && isValidString(entry.categoryName, 1, 200)
+        && 'domainCode' in entry && isValidString(entry.domainCode, 1, 32)
+        && 'domainName' in entry && isValidString(entry.domainName, 1, 200)
+        && 'subExpertise' in entry && isValidString(entry.subExpertise, 1, 300)
+        && (!('isCustomSubExpertise' in entry) || entry.isCustomSubExpertise is bool)
+        && (!('customProposalId' in entry) || isValidString(entry.customProposalId, 0, 64))
+        && 'details' in entry && isValidString(entry.details, 1, 6000)
+        && (!('evidences' in entry) || (
+          entry.evidences is list && entry.evidences.size() <= 20
+          && (entry.evidences.size() == 0 || (
+            isValidDigitalEvidenceItem(entry.evidences[0])
+            && isValidDigitalEvidenceItem(entry.evidences[entry.evidences.size() - 1])
+          ))
         ));
     }
 

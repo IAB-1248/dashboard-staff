@@ -2190,7 +2190,7 @@ export function sanitizeDigitalEvidenceItems(evidences: DigitalEvidenceItem[]): 
         id: clipUtf8(ev.id, 64) || makeRecordId('DIGEV'),
         evidenceTypeCode: code,
         evidenceTypeLabel: label,
-        url: clipUtf8(ev.url, 500),
+        url: clipUtf8(ev.url, 2000),
         driveFileId: clipUtf8(ev.driveFileId, 200),
         fileName: clipUtf8(ev.fileName, 255),
         mimeType: clipUtf8(ev.mimeType, 120),
