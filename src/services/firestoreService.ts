@@ -2271,7 +2271,7 @@ export async function saveDigitalExpertise(params: {
         Boolean(params.uid) &&
         (existingUid === '' || (isOwnerSaving && existingUid !== actorUid));
       writePayloadForDiag = isClaimingUid
-        ? { uid: String(params.uid).slice(0, 128), ...mutableFields }
+        ? { uid: clipUtf8(params.uid, 128), ...mutableFields }
         : mutableFields;
       await updateDoc(ref, writePayloadForDiag);
     } else {
@@ -2279,7 +2279,7 @@ export async function saveDigitalExpertise(params: {
       writePayloadForDiag = {
         id: staffId,
         staffId,
-        uid: String(params.uid || actorUid).slice(0, 128),
+        uid: clipUtf8(params.uid || actorUid, 128) || actorUid,
         ...mutableFields,
         createdAt: serverTimestamp(),
         createdBy: actorUid,
@@ -2403,17 +2403,17 @@ export async function createSubkepakaranProposal(params: {
   const path = `subkepakaran_proposals/${proposalId}`;
   const payload: Omit<SubkepakaranProposal, 'createdAt' | 'updatedAt'> = {
     id: proposalId,
-    staffId: params.staffId,
-    uid: String(params.uid || actorUid).slice(0, 128),
-    staffName: String(params.staffName || params.staffId || 'Pegawai IAB').trim().slice(0, 160),
-    centerId: String(params.centerId || '').slice(0, 64),
-    departmentId: String(params.departmentId || '').slice(0, 64),
-    categoryCode: String(params.categoryCode || '').trim().slice(0, 16),
-    categoryName: String(params.categoryName || '').trim().slice(0, 160),
-    domainCode: String(params.domainCode || '').trim().slice(0, 24),
-    domainName: String(params.domainName || '').trim().slice(0, 160),
-    proposedName: String(params.proposedName || '').trim().slice(0, 240),
-    mainRecordId: String(params.mainRecordId || '').trim().slice(0, 64),
+    staffId: clipUtf8(params.staffId, 128),
+    uid: clipUtf8(params.uid || actorUid, 128) || actorUid,
+    staffName: clipUtf8(params.staffName || params.staffId || 'Pegawai IAB', 160) || 'Pegawai IAB',
+    centerId: clipUtf8(params.centerId, 64),
+    departmentId: clipUtf8(params.departmentId, 64),
+    categoryCode: clipUtf8(params.categoryCode, 16),
+    categoryName: clipUtf8(params.categoryName, 160),
+    domainCode: clipUtf8(params.domainCode, 24),
+    domainName: clipUtf8(params.domainName, 160),
+    proposedName: clipUtf8(params.proposedName, 240),
+    mainRecordId: clipUtf8(params.mainRecordId, 64),
     status: 'pending',
     reviewNotes: '',
     reviewedBy: '',
@@ -2438,6 +2438,39 @@ export async function createSubkepakaranProposal(params: {
     });
     return payload;
   } catch (err) {
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    if (baseMsg.toLowerCase().includes('permission')) {
+      try {
+        const uSnap = await getDoc(doc(db, 'users', actorUid)).catch(() => null);
+        const uData = uSnap && uSnap.exists() ? (uSnap.data() as Record<string, unknown>) : null;
+        const diag = JSON.stringify({
+          op: OperationType.CREATE,
+          emailVerified: Boolean(auth.currentUser?.emailVerified),
+          uidMatchesActor: payload.uid === actorUid,
+          userGate: uData
+            ? {
+                status: uData.status,
+                role: uData.role,
+                isAdmin: uData.isAdmin,
+                staffIdMatches: uData.staffId === payload.staffId,
+              }
+            : { fetched: false },
+          payloadStats: {
+            idLen: payload.id.length,
+            staffIdLen: payload.staffId.length,
+            staffNameLen: payload.staffName.length,
+            categoryCodeLen: payload.categoryCode.length,
+            categoryNameLen: payload.categoryName.length,
+            domainCodeLen: payload.domainCode.length,
+            domainNameLen: payload.domainName.length,
+            proposedNameLen: payload.proposedName.length,
+          },
+        });
+        handleFirestoreError(new Error(`${baseMsg} [diag:${diag}]`), OperationType.CREATE, path);
+      } catch (diagThrow) {
+        if (diagThrow !== err) throw diagThrow;
+      }
+    }
     handleFirestoreError(err, OperationType.CREATE, path);
   }
 }
@@ -2822,24 +2855,41 @@ export async function saveCertificateMetadata(
   cert: Omit<Certificate, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'>,
   isNew: boolean
 ): Promise<void> {
-  const uid = auth.currentUser?.uid || 'system';
+  const uid = auth.currentUser?.uid;
+  if (!uid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula sebelum menyimpan metadata sijil.');
+  }
   const path = `certificates/${cert.id}`;
+  const validCategories = new Set([
+    'Sijil Akademik',
+    'Sijil Profesional',
+    'Sijil Kompetensi',
+    'Sijil Latihan',
+    'Sijil Pengiktirafan',
+    'Dokumen Lain',
+  ]);
+  const validStatuses = new Set(['active', 'replaced', 'deleted', 'orphan_pending']);
   const safeCert = {
-    ...cert,
+    id: clipUtf8(cert.id, 128),
+    staffId: clipUtf8(cert.staffId, 128),
     uid: clipUtf8(cert.uid || uid, 128) || uid,
     centerId: clipUtf8(cert.centerId, 64),
     departmentId: clipUtf8(cert.departmentId, 64),
     title: clipUtf8(cert.title, 200) || 'Dokumen',
+    category: validCategories.has(cert.category) ? cert.category : ('Dokumen Lain' as const),
     certificateDate: clipUtf8(cert.certificateDate, 32),
     driveFileId: clipUtf8(cert.driveFileId, 200),
     driveFolderId: clipUtf8(cert.driveFolderId, 200),
     fileName: clipUtf8(cert.fileName, 255) || 'dokumen',
     mimeType: clipUtf8(cert.mimeType, 120) || 'application/octet-stream',
     fileSize: Math.max(0, Math.min(52428800, Math.round(Number(cert.fileSize) || 0))),
+    uploadedBy: clipUtf8(cert.uploadedBy || uid, 128) || uid,
+    status: validStatuses.has(cert.status) ? cert.status : ('active' as const),
   };
+  const op = isNew ? OperationType.CREATE : OperationType.UPDATE;
   try {
     if (isNew) {
-      await setDoc(doc(db, 'certificates', cert.id), {
+      await setDoc(doc(db, 'certificates', safeCert.id), {
         ...safeCert,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -2847,7 +2897,7 @@ export async function saveCertificateMetadata(
         updatedBy: uid,
       });
     } else {
-      await updateDoc(doc(db, 'certificates', cert.id), {
+      await updateDoc(doc(db, 'certificates', safeCert.id), {
         title: safeCert.title,
         category: safeCert.category,
         certificateDate: safeCert.certificateDate,
@@ -2864,9 +2914,9 @@ export async function saveCertificateMetadata(
       });
     }
 
-    const cSnap = await getDocs(query(collection(db, 'certificates'), where('staffId', '==', cert.staffId)));
+    const cSnap = await getDocs(query(collection(db, 'certificates'), where('staffId', '==', safeCert.staffId)));
     const count = cSnap.docs.filter((d) => (d.data() as Certificate).status === 'active').length;
-    await updateDoc(doc(db, 'staff_profiles', cert.staffId), {
+    await updateDoc(doc(db, 'staff_profiles', safeCert.staffId), {
       certificateCount: count,
       updatedAt: serverTimestamp(),
       updatedBy: uid,
@@ -2875,12 +2925,48 @@ export async function saveCertificateMetadata(
     await logAudit({
       actionType: isNew ? 'UPLOAD_CERTIFICATE' : 'REPLACE_CERTIFICATE',
       targetType: 'certificates',
-      targetId: cert.id,
-      staffId: cert.staffId,
+      targetId: safeCert.id,
+      staffId: safeCert.staffId,
       outcome: 'success',
-      details: `${isNew ? 'Muat naik' : 'Ganti'} sijil: ${cert.title} (${cert.category})`,
+      details: `${isNew ? 'Muat naik' : 'Ganti'} sijil: ${safeCert.title} (${safeCert.category})`,
     });
   } catch (err) {
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    if (baseMsg.toLowerCase().includes('permission')) {
+      try {
+        const uSnap = await getDoc(doc(db, 'users', uid)).catch(() => null);
+        const uData = uSnap && uSnap.exists() ? (uSnap.data() as Record<string, unknown>) : null;
+        const diag = JSON.stringify({
+          op,
+          emailVerified: Boolean(auth.currentUser?.emailVerified),
+          uidMatchesActor: safeCert.uid === uid,
+          uploadedByMatchesActor: safeCert.uploadedBy === uid,
+          userGate: uData
+            ? {
+                status: uData.status,
+                role: uData.role,
+                isAdmin: uData.isAdmin,
+                staffIdMatches: uData.staffId === safeCert.staffId,
+              }
+            : { fetched: false },
+          payloadStats: {
+            idLen: safeCert.id.length,
+            staffIdLen: safeCert.staffId.length,
+            titleLen: safeCert.title.length,
+            driveFileIdLen: safeCert.driveFileId.length,
+            driveFolderIdLen: safeCert.driveFolderId.length,
+            fileNameLen: safeCert.fileName.length,
+            mimeTypeLen: safeCert.mimeType.length,
+            fileSize: safeCert.fileSize,
+            category: safeCert.category,
+            status: safeCert.status,
+          },
+        });
+        handleFirestoreError(new Error(`${baseMsg} [diag:${diag}]`), op, path);
+      } catch (diagThrow) {
+        if (diagThrow !== err) throw diagThrow;
+      }
+    }
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }

@@ -454,9 +454,20 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
           uploadedDriveIds.push(uploadRes.fileId);
 
           const newCertId = makeRecordId('CERT');
+          const safeCertDriveFileId = String(uploadRes.fileId || '').trim().slice(0, 200);
+          const safeCertDriveFolderId = String(uploadRes.folderId || '').trim().slice(0, 200);
           const safeCertFileName = String(uploadRes.fileName || item.pendingFile.name || 'dokumen')
             .trim()
             .slice(0, 255);
+          const safeCertMimeType = String(
+            uploadRes.mimeType || item.pendingFile.type || 'application/octet-stream'
+          )
+            .trim()
+            .slice(0, 120);
+          const safeCertFileSize = Math.max(
+            0,
+            Math.min(52428800, Math.round(Number(uploadRes.size) || item.pendingFile.size || 0))
+          );
           const certRecord: Omit<Certificate, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'> =
             {
               id: newCertId,
@@ -467,13 +478,11 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
               title: `${item.evidenceTypeLabel}: ${resolvedSubExpertise}`.slice(0, 200),
               category: 'Sijil Kompetensi',
               certificateDate: new Date().toISOString().slice(0, 10),
-              driveFileId: String(uploadRes.fileId || '').trim().slice(0, 200),
-              driveFolderId: String(uploadRes.folderId || '').trim().slice(0, 200),
+              driveFileId: safeCertDriveFileId,
+              driveFolderId: safeCertDriveFolderId,
               fileName: safeCertFileName,
-              mimeType: String(uploadRes.mimeType || item.pendingFile.type || 'application/octet-stream')
-                .trim()
-                .slice(0, 120),
-              fileSize: Math.max(0, Math.min(52428800, Math.round(Number(uploadRes.size) || item.pendingFile.size || 0))),
+              mimeType: safeCertMimeType,
+              fileSize: safeCertFileSize,
               uploadedBy: userAccount.uid,
               status: 'active',
             };
@@ -486,10 +495,10 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
             evidenceTypeCode: item.evidenceTypeCode,
             evidenceTypeLabel: item.evidenceTypeLabel,
             url: item.url,
-            driveFileId: uploadRes.fileId,
-            fileName: uploadRes.fileName,
-            mimeType: uploadRes.mimeType,
-            fileSize: uploadRes.size,
+            driveFileId: safeCertDriveFileId,
+            fileName: safeCertFileName,
+            mimeType: safeCertMimeType,
+            fileSize: safeCertFileSize,
             certificateId: newCertId,
           });
         } else {
