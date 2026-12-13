@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { IabCrest } from './components/IabCrest';
 import { LayoutShell } from './components/LayoutShell';
@@ -448,13 +449,18 @@ const AppContent: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 gap-4">
-        <IabCrest className="w-14 h-14 animate-pulse" />
+      <div
+        role="status"
+        aria-live="polite"
+        className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 gap-4"
+      >
+        <IabCrest className="w-14 h-14" />
+        <Loader2 className="w-7 h-7 text-[#0B1F3B] animate-spin" aria-hidden="true" />
         <div className="text-center space-y-1">
           <p className="text-sm font-bold text-[#0B1F3B]">
             Sistem Pengurusan Modal Insan dan Kepakaran IAB
           </p>
-          <p className="text-xs text-slate-500">Menyediakan sesi pengesahan dan pangkalan data...</p>
+          <p className="text-xs text-slate-500">Menyemak sesi log masuk SSO dan pangkalan data...</p>
         </div>
       </div>
     );

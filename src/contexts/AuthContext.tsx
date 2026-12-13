@@ -325,8 +325,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     let unsubUserDoc: (() => void) | null = null;
+    let activeSeq = 0;
 
     const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      const seq = ++activeSeq;
       if (unsubUserDoc) {
         unsubUserDoc();
         unsubUserDoc = null;
@@ -342,6 +344,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(true);
       try {
         const outcome = await syncOrCreateUserAccount(fbUser);
+        if (seq !== activeSeq) return;
         if (outcome === 'blocked') {
           setUserAccount(null);
           setLoading(false);
@@ -351,10 +354,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           unsubUserDoc = onSnapshot(
             doc(db, 'users', fbUser.uid),
             (snap) => {
+              if (seq !== activeSeq) return;
               setUserAccount(snap.exists() ? (snap.data() as UserAccount) : null);
               setLoading(false);
             },
             (err) => {
+              if (seq !== activeSeq) return;
               console.error('User doc snapshot error:', err);
               setLoading(false);
             }
@@ -364,12 +369,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setLoading(false);
         }
       } catch (err: any) {
+        if (seq !== activeSeq) return;
         setAuthError(err?.message || 'Gagal memuatkan akaun pengguna.');
         setLoading(false);
       }
     });
 
     return () => {
+      activeSeq += 1;
       unsubAuth();
       if (unsubUserDoc) unsubUserDoc();
     };
@@ -508,19 +515,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
-    if (auth.currentUser?.emailVerified) {
-      await logAudit({
-        actionType: 'LOGOUT',
-        targetType: 'users',
-        targetId: auth.currentUser.uid,
-        staffId: userAccount?.staffId || '',
-        outcome: 'success',
-        details: `Log keluar sistem oleh ${auth.currentUser.email}`,
-      });
+    try {
+      if (auth.currentUser?.emailVerified) {
+        await logAudit({
+          actionType: 'LOGOUT',
+          targetType: 'users',
+          targetId: auth.currentUser.uid,
+          staffId: userAccount?.staffId || '',
+          outcome: 'success',
+          details: `Log keluar sistem oleh ${auth.currentUser.email}`,
+        }).catch(() => {});
+      }
+    } finally {
+      await signOut(auth);
+      setFirebaseUser(null);
+      setUserAccount(null);
+      setPendingLink(null);
+      setAuthError(null);
     }
-    await signOut(auth);
-    setUserAccount(null);
-    setPendingLink(null);
   };
 
   return (

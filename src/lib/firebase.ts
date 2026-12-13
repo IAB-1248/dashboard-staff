@@ -1,11 +1,29 @@
-import { initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import existingDbConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const firebaseConfig = {
+  apiKey: 'AIzaSyCoU84RAje7QkZbcc3hhfQ1_PWbMWx9Zh8',
+  authDomain: 'gen-lang-client-0981298587.firebaseapp.com',
+  projectId: 'gen-lang-client-0981298587',
+  storageBucket: 'gen-lang-client-0981298587.firebasestorage.app',
+  messagingSenderId: '925608566552',
+  appId: '1:925608566552:web:a6ad8bfd4d52bb2eae886d',
+};
+
+const app = getApps().some((a) => a.name === '[DEFAULT]') ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+
+const isSeparateDbProject =
+  Boolean(existingDbConfig.projectId) && existingDbConfig.projectId !== firebaseConfig.projectId;
+const dbApp = isSeparateDbProject
+  ? getApps().some((a) => a.name === 'secondary')
+    ? getApp('secondary')
+    : initializeApp(existingDbConfig, 'secondary')
+  : app;
+
+export const db = getFirestore(dbApp, existingDbConfig.firestoreDatabaseId);
 
 export enum OperationType {
   CREATE = 'create',
