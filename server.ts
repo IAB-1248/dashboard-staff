@@ -29,6 +29,11 @@ dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
+
+// Health check endpoint for landing page pre-warming
+app.get('/health', (_req, res) => {
+  res.status(200).send('OK');
+});
 app.set('trust proxy', 1);
 
 function getRequestHost(req: express.Request): string | undefined {
