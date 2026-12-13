@@ -941,18 +941,20 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
               <List className="w-4 h-4" />
               <span>Rekod Sumbangan ({scopedRecordsForUserList.length})</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('analytics')}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
-                activeTab === 'analytics'
-                  ? 'bg-[#0B1F3B] text-white border-[#0B1F3B]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>Dashboard &amp; Analitik</span>
-            </button>
+            {isSupervisor && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('analytics')}
+                className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                  activeTab === 'analytics'
+                    ? 'bg-[#0B1F3B] text-white border-[#0B1F3B]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4" />
+                <span>Dashboard &amp; Analitik</span>
+              </button>
+            )}
           </div>
 
           {activeTab === 'records' && (
@@ -1323,7 +1325,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
       )}
 
       {/* TAB 2: DASHBOARD & ANALITIK */}
-      {!loading && !loadError && activeTab === 'analytics' && (
+      {!loading && !loadError && isSupervisor && activeTab === 'analytics' && (
         <div className="space-y-6">
           {/* Analytics Filters */}
           <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center gap-3">

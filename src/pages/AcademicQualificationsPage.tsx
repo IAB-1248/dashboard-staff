@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Edit3, Eye, GraduationCap, Loader2, Plus, Save, Settings, Trash2, X, Check } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
+import { AcademicQualificationsAnalyticsView } from '../components/analytics/ProfileAndCareerAnalytics';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import {
@@ -18,6 +20,7 @@ import {
 } from '../services/firestoreService';
 import type {
   Department,
+  OrganizationCenter,
   Qualification,
   QualificationLevel,
   StaffProfile,
@@ -28,6 +31,7 @@ import type {
 interface AcademicQualificationsPageProps {
   userAccount: UserAccount;
   profiles: StaffProfile[];
+  organizations?: OrganizationCenter[];
   departments?: Department[];
   sysSettings: SystemSetting | null;
   onSystemSettingsUpdated?: () => Promise<void> | void;
@@ -36,6 +40,7 @@ interface AcademicQualificationsPageProps {
 export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProps> = ({
   userAccount,
   profiles,
+  organizations = [],
   departments = [],
   sysSettings: initialSettings,
   onSystemSettingsUpdated,
@@ -43,6 +48,8 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
   const { showToast } = useToast();
   const canSwitchStaff =
     userAccount.isAdmin || userAccount.role === 'L1' || userAccount.role === 'L2';
+  const isSupervisor = canSwitchStaff;
+  const [activeTab, setActiveTab] = useState<'records' | 'analytics'>('records');
   const [selectedStaffId, setSelectedStaffId] = useState(userAccount.staffId);
   const [loading, setLoading] = useState(true);
   const [sysSettings, setSysSettings] = useState<SystemSetting | null>(initialSettings);
@@ -205,54 +212,78 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-xl bg-[#0B1F3B] text-[#F5D076] flex items-center justify-center shrink-0">
-            <GraduationCap className="w-5 h-5" />
+      <div className="bg-white border border-slate-200 rounded-xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-[#0B1F3B] text-[#F5D076] flex items-center justify-center shrink-0">
+              <GraduationCap className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-extrabold text-[#0B1F3B]">Kelulusan Akademik</h1>
+              <p className="text-xs text-slate-500 mt-1">
+                Disusun bermula daripada kelayakan akademik tertinggi (PhD ke Diploma / Kelayakan Lain).
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-extrabold text-[#0B1F3B]">Kelulusan Akademik</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Disusun bermula daripada kelayakan akademik tertinggi (PhD ke Diploma / Kelayakan Lain).
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {canSwitchStaff && (profiles.length > 0 || Boolean(userAccount.staffId)) && (
+              <StaffScopeSelector
+                userAccount={userAccount}
+                profiles={profiles}
+                departments={departments}
+                selectedStaffId={selectedStaffId}
+                onSelectStaffId={(sid) => {
+                  setSelectedStaffId(sid);
+                  setActiveTab('records');
+                }}
+              />
+            )}
+            {userAccount.isAdmin && !isOwnRecord && (
+              <button
+                type="button"
+                onClick={() => setAdminEditMode((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                  adminEditMode
+                    ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                    : 'bg-[#0B1F3B] text-white border-[#0B1F3B] hover:bg-[#14325C]'
+                }`}
+              >
+                {adminEditMode ? (
+                  <>
+                    <Eye className="w-3.5 h-3.5" /> Mod Lihat Sahaja
+                  </>
+                ) : (
+                  <>
+                    <Edit3 className="w-3.5 h-3.5" /> Kemas Kini
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {canSwitchStaff && (profiles.length > 0 || Boolean(userAccount.staffId)) && (
-            <StaffScopeSelector
-              userAccount={userAccount}
-              profiles={profiles}
-              departments={departments}
-              selectedStaffId={selectedStaffId}
-              onSelectStaffId={setSelectedStaffId}
-            />
-          )}
-          {userAccount.isAdmin && !isOwnRecord && (
-            <button
-              type="button"
-              onClick={() => setAdminEditMode((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
-                adminEditMode
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                  : 'bg-[#0B1F3B] text-white border-[#0B1F3B] hover:bg-[#14325C]'
-              }`}
-            >
-              {adminEditMode ? (
-                <>
-                  <Eye className="w-3.5 h-3.5" /> Mod Lihat Sahaja
-                </>
-              ) : (
-                <>
-                  <Edit3 className="w-3.5 h-3.5" /> Kemas Kini
-                </>
-              )}
-            </button>
-          )}
-        </div>
+        <AnalyticsTabBar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          recordsLabel="Rekod Kelulusan Akademik"
+          isSupervisor={isSupervisor}
+        />
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+      {isSupervisor && activeTab === 'analytics' ? (
+        <AcademicQualificationsAnalyticsView
+          userAccount={userAccount}
+          profiles={profiles}
+          organizations={organizations}
+          departments={departments}
+          onSelectStaff={(sid) => {
+            setSelectedStaffId(sid);
+            setActiveTab('records');
+          }}
+        />
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-[#0B1F3B]">
@@ -372,7 +403,8 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
             </div>
           </div>
         )}
-      </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(deletingQual)}

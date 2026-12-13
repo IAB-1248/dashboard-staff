@@ -495,6 +495,7 @@ const AppContent: React.FC = () => {
         <AcademicQualificationsPage
           userAccount={userAccount}
           profiles={kemaskiniProfiles}
+          organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
@@ -505,6 +506,7 @@ const AppContent: React.FC = () => {
         <PengalamanMengajarPage
           userAccount={userAccount}
           profiles={kemaskiniProfiles}
+          organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
@@ -538,6 +540,7 @@ const AppContent: React.FC = () => {
           mode="penyelidikan"
           userAccount={userAccount}
           profiles={kemaskiniProfiles}
+          organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
@@ -549,6 +552,7 @@ const AppContent: React.FC = () => {
           mode="penerbitan"
           userAccount={userAccount}
           profiles={kemaskiniProfiles}
+          organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
@@ -590,6 +594,7 @@ const AppContent: React.FC = () => {
         <PencapaianPage
           userAccount={userAccount}
           profiles={kemaskiniProfiles}
+          organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
@@ -600,6 +605,7 @@ const AppContent: React.FC = () => {
         <KompetensiIabPage
           userAccount={userAccount}
           profiles={kemaskiniProfiles}
+          organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}
@@ -610,6 +616,7 @@ const AppContent: React.FC = () => {
         <DigitalCompetencyPage
           userAccount={userAccount}
           profiles={kemaskiniProfiles}
+          organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
           onSystemSettingsUpdated={refreshSystemSettings}

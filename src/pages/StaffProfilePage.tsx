@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { DriveImage } from '../components/DriveImage';
+import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
+import { StaffProfileAnalyticsView } from '../components/analytics/ProfileAndCareerAnalytics';
 import { PhotoEditorModal } from '../components/PhotoEditorModal';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
@@ -77,6 +79,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   const canSwitchStaff = Boolean(
     userAccount?.isAdmin || userAccount?.role === 'L1' || userAccount?.role === 'L2'
   );
+  const isSupervisor = canSwitchStaff;
+  const [activeTab, setActiveTab] = useState<'records' | 'analytics'>('records');
   const [selectedStaffId, setSelectedStaffId] = useState<string>(
     targetStaffId || userAccount?.staffId || ''
   );
@@ -84,6 +88,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   useEffect(() => {
     if (targetStaffId) {
       setSelectedStaffId(targetStaffId);
+      setActiveTab('records');
     } else if (!selectedStaffId && userAccount?.staffId) {
       setSelectedStaffId(userAccount.staffId);
     }
@@ -582,7 +587,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
     serviceStatusOptions,
   ]);
 
-  if (loading) {
+  if (loading && activeTab === 'records') {
     return (
       <div className="space-y-4">
         <div className="h-32 bg-white border border-slate-200 rounded-xl animate-pulse" />
@@ -595,36 +600,60 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-xl bg-[#0B1F3B] text-[#F5D076] flex items-center justify-center shrink-0">
-            <UserCircle2 className="w-5 h-5" />
+      <div className="bg-white border border-slate-200 rounded-xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-[#0B1F3B] text-[#F5D076] flex items-center justify-center shrink-0">
+              <UserCircle2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-extrabold text-[#0B1F3B]">Profil Pegawai</h1>
+              <p className="text-xs text-slate-500 mt-1">
+                Maklumat peribadi, perkhidmatan, organisasi serta gambar rasmi pegawai IAB.
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-extrabold text-[#0B1F3B]">Profil Pegawai</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Maklumat peribadi, perkhidmatan, organisasi serta gambar rasmi pegawai IAB.
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {canSwitchStaff && userAccount && (profiles.length > 0 || Boolean(userAccount.staffId)) && (
+              <StaffScopeSelector
+                userAccount={userAccount}
+                profiles={profiles}
+                departments={departments}
+                selectedStaffId={effectiveStaffId}
+                onSelectStaffId={(nextId) => {
+                  setSelectedStaffId(nextId);
+                  setActiveTab('records');
+                  if (targetStaffId && nextId !== targetStaffId) {
+                    onClearTarget?.();
+                  }
+                }}
+              />
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {canSwitchStaff && userAccount && (profiles.length > 0 || Boolean(userAccount.staffId)) && (
-            <StaffScopeSelector
-              userAccount={userAccount}
-              profiles={profiles}
-              departments={departments}
-              selectedStaffId={effectiveStaffId}
-              onSelectStaffId={(nextId) => {
-                setSelectedStaffId(nextId);
-                if (targetStaffId && nextId !== targetStaffId) {
-                  onClearTarget?.();
-                }
-              }}
-            />
-          )}
-        </div>
+        <AnalyticsTabBar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          recordsLabel="Rekod Profil Pegawai"
+          isSupervisor={isSupervisor}
+        />
       </div>
+
+      {isSupervisor && activeTab === 'analytics' && userAccount ? (
+        <StaffProfileAnalyticsView
+          userAccount={userAccount}
+          profiles={profiles}
+          organizations={organizations}
+          departments={departments}
+          onSelectStaff={(sid) => {
+            setSelectedStaffId(sid);
+            setActiveTab('records');
+          }}
+        />
+      ) : (
+        <>
 
       {targetStaffId && effectiveStaffId === targetStaffId && !isOwnProfile && onClearTarget && (
         <div className="flex items-center justify-between bg-[#0B1F3B] text-white px-4 py-3 rounded-xl text-xs">
@@ -1041,6 +1070,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* Popup Modal for Updating Staff Profile */}
       {editModalOpen && canEdit && (

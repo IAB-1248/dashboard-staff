@@ -13,8 +13,10 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
+import { StaffFunctionsAnalyticsView } from '../components/analytics/FunctionsAnalytics';
 import {
   CONSULTATION_TYPES,
   DEFAULT_IAB_MODULES,
@@ -96,6 +98,8 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const { showToast } = useToast();
   const canSwitchStaff =
     userAccount.isAdmin || userAccount.role === 'L1' || userAccount.role === 'L2';
+  const isSupervisor = canSwitchStaff;
+  const [activeTab, setActiveTab] = useState<'records' | 'analytics'>('records');
   const [selectedStaffId, setSelectedStaffId] = useState(userAccount.staffId);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -167,6 +171,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   useEffect(() => {
     setAdminEditMode(false);
   }, [selectedStaffId, activeSection]);
+
+  useEffect(() => {
+    setActiveTab('records');
+  }, [activeSection]);
 
   const activeProfile = profiles.find((p) => p.staffId === selectedStaffId);
   const isOwnRecord = selectedStaffId === userAccount.staffId;
@@ -391,54 +399,87 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const pgFilteredDepts = departments.filter((d) => !pgCenterId || d.centerId === pgCenterId);
   const defaultYear = currentYear;
 
+  const recordsTabLabel =
+    activeSection === 'latihan'
+      ? 'Rekod Fungsi 1'
+      : activeSection === 'konsultasi'
+      ? 'Rekod Fungsi 2'
+      : activeSection === 'pentaksiran'
+      ? 'Rekod Fungsi 5'
+      : 'Rekod Fungsi 6';
+
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-start gap-3 max-w-3xl">
-          <div className="w-11 h-11 rounded-xl bg-[#0B1F3B] text-[#F5D076] flex items-center justify-center shrink-0">
-            <HeaderIcon className="w-5 h-5" />
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3 max-w-3xl">
+            <div className="w-11 h-11 rounded-xl bg-[#0B1F3B] text-[#F5D076] flex items-center justify-center shrink-0">
+              <HeaderIcon className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-extrabold text-[#0B1F3B]">{meta.title}</h1>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">{meta.description}</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-extrabold text-[#0B1F3B]">{meta.title}</h1>
-            <p className="text-xs text-slate-600 mt-1 leading-relaxed">{meta.description}</p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {canSwitchStaff && (profiles.length > 0 || Boolean(userAccount.staffId)) && (
+              <StaffScopeSelector
+                userAccount={userAccount}
+                profiles={profiles}
+                departments={departments}
+                selectedStaffId={selectedStaffId}
+                onSelectStaffId={(sid) => {
+                  setSelectedStaffId(sid);
+                  setActiveTab('records');
+                }}
+              />
+            )}
+            {userAccount.isAdmin && !isOwnRecord && (
+              <button
+                type="button"
+                onClick={() => setAdminEditMode((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                  adminEditMode
+                    ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                    : 'bg-[#0B1F3B] text-white border-[#0B1F3B] hover:bg-[#14325C]'
+                }`}
+              >
+                {adminEditMode ? (
+                  <>
+                    <Eye className="w-3.5 h-3.5" /> Mod Lihat Sahaja
+                  </>
+                ) : (
+                  <>
+                    <Edit3 className="w-3.5 h-3.5" /> Kemas Kini
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {canSwitchStaff && (profiles.length > 0 || Boolean(userAccount.staffId)) && (
-            <StaffScopeSelector
-              userAccount={userAccount}
-              profiles={profiles}
-              departments={departments}
-              selectedStaffId={selectedStaffId}
-              onSelectStaffId={setSelectedStaffId}
-            />
-          )}
-          {userAccount.isAdmin && !isOwnRecord && (
-            <button
-              type="button"
-              onClick={() => setAdminEditMode((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
-                adminEditMode
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                  : 'bg-[#0B1F3B] text-white border-[#0B1F3B] hover:bg-[#14325C]'
-              }`}
-            >
-              {adminEditMode ? (
-                <>
-                  <Eye className="w-3.5 h-3.5" /> Mod Lihat Sahaja
-                </>
-              ) : (
-                <>
-                  <Edit3 className="w-3.5 h-3.5" /> Kemas Kini
-                </>
-              )}
-            </button>
-          )}
-        </div>
+        <AnalyticsTabBar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          recordsLabel={recordsTabLabel}
+          isSupervisor={isSupervisor}
+        />
       </div>
 
-      {loading ? (
+      {isSupervisor && activeTab === 'analytics' ? (
+        <StaffFunctionsAnalyticsView
+          activeSection={activeSection}
+          userAccount={userAccount}
+          profiles={profiles}
+          organizations={organizations}
+          departments={departments}
+          onSelectStaff={(sid) => {
+            setSelectedStaffId(sid);
+            setActiveTab('records');
+          }}
+        />
+      ) : loading ? (
         <div className="bg-white border border-slate-200 rounded-xl p-12 flex flex-col items-center justify-center gap-3">
           <Loader2 className="w-6 h-6 text-[#0B1F3B] animate-spin" />
           <p className="text-xs text-slate-500">Memuatkan rekod fungsi pegawai...</p>

@@ -474,9 +474,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="nama@iab.moe.gov.my atau nama@gmail.com"
+                      placeholder="nama@iab.moe.gov.my"
                       className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
                     />
+                    <p className="text-[11px] text-slate-500 mt-1">Emel Rasmi: nama@iab.moe.gov.my sahaja.</p>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Pusat</label>
