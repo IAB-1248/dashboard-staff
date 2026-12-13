@@ -672,6 +672,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     [users]
   );
 
+  const duplicateEmailSet = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const u of users) {
+      const em = (u.email || '').trim().toLowerCase();
+      if (!em) continue;
+      counts.set(em, (counts.get(em) || 0) + 1);
+    }
+    const dups = new Set<string>();
+    for (const [em, c] of counts.entries()) {
+      if (c > 1) dups.add(em);
+    }
+    return dups;
+  }, [users]);
+
   const countableProfiles = useMemo(
     () => profiles.filter((p) => isCountableStaff(p)),
     [profiles]
@@ -925,6 +939,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   </div>
                 </div>
 
+                {duplicateEmailSet.size > 0 && (
+                  <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                    <strong>Peringatan Keunikan Emel:</strong> Dikesan {duplicateEmailSet.size} alamat emel mempunyai lebih daripada satu rekod akaun (contohnya akaun baharu berstatus &quot;Menunggu Kelulusan&quot; akibat log masuk daripada kaedah/peranti berbeza). Sila semak dan padam akaun pendua yang kosong supaya hanya satu akaun aktif wujud bagi setiap emel.
+                  </div>
+                )}
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -1009,7 +1029,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         <tr key={u.uid} className="hover:bg-slate-50">
                           <td className="py-3 pr-3">
                             <p className="font-semibold text-[#0B1F3B]">{u.displayName}</p>
-                            <p className="text-slate-500">{u.email}</p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-slate-500">{u.email}</span>
+                              {duplicateEmailSet.has((u.email || '').trim().toLowerCase()) && (
+                                <span className="text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                                  Emel Pendua
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="py-3 px-3 font-mono-tabular text-slate-700">{u.staffId || '-'}</td>
                           <td className="py-3 px-3 text-slate-700">

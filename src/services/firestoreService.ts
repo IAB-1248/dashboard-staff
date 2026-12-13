@@ -308,6 +308,7 @@ export async function saveSystemSettings(data: {
       if (safeInvLevels) createPayload.innovationLevelCategories = safeInvLevels;
       await setDoc(doc(db, 'system_settings', 'main'), createPayload);
     }
+
     await logAudit({
       actionType: 'UPDATE_SYSTEM_SETTINGS',
       targetType: 'system_settings',
@@ -529,14 +530,67 @@ export async function createInvitation(params: {
 }): Promise<string> {
   const uid = auth.currentUser?.uid || 'system';
   const normalizedEmail = params.email.trim().toLowerCase();
+  const safeStaffId = params.staffId.trim().slice(0, 64);
+  if (!normalizedEmail || !normalizedEmail.includes('@')) {
+    throw new Error('Alamat emel rasmi tidak sah.');
+  }
   const inviteId = await sha256Hex(normalizedEmail);
   const path = `invitations/${inviteId}`;
   try {
+    // Enforce unique email ID across invitations, email_registry, users, and staff_profiles
+    const [existingInvSnap, existingRegSnap, existingUsersSnap, existingProfilesByEmailSnap, existingProfileBySidSnap] =
+      await Promise.all([
+        getDoc(doc(db, 'invitations', inviteId)),
+        getDoc(doc(db, 'email_registry', inviteId)).catch(() => null),
+        getDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail))),
+        getDocs(query(collection(db, 'staff_profiles'), where('officialEmail', '==', normalizedEmail))),
+        safeStaffId && isValidFirestoreDocId(safeStaffId)
+          ? getDoc(doc(db, 'staff_profiles', safeStaffId)).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+    if (existingInvSnap.exists()) {
+      const prevInv = existingInvSnap.data() as Partial<UserInvitation>;
+      if (prevInv.status !== 'revoked') {
+        throw new Error(
+          `Emel ${normalizedEmail} sudah mempunyai rekod jemputan atau akaun berdaftar dalam sistem. Setiap ID emel mestilah unik.`
+        );
+      }
+    }
+    if (existingRegSnap && existingRegSnap.exists()) {
+      throw new Error(
+        `Emel ${normalizedEmail} sudah didaftarkan dalam sistem. Setiap ID emel mestilah unik.`
+      );
+    }
+    if (!existingUsersSnap.empty) {
+      throw new Error(
+        `Emel ${normalizedEmail} sudah wujud dalam Senarai Akaun Pengguna Sistem. Setiap ID emel mestilah unik.`
+      );
+    }
+    const conflictingEmailProfile = existingProfilesByEmailSnap.docs.find((d) => {
+      const data = d.data() as Partial<StaffProfile>;
+      return data.staffId !== safeStaffId;
+    });
+    if (conflictingEmailProfile) {
+      throw new Error(
+        `Emel ${normalizedEmail} sudah digunakan oleh profil pegawai lain. Setiap ID emel mestilah unik.`
+      );
+    }
+    if (existingProfileBySidSnap && existingProfileBySidSnap.exists()) {
+      const profData = existingProfileBySidSnap.data() as Partial<StaffProfile>;
+      const profEmail = String(profData.officialEmail || '').trim().toLowerCase();
+      if (profEmail && profEmail !== normalizedEmail) {
+        throw new Error(
+          `ID Staf ${safeStaffId} sudah digunakan oleh emel lain (${profEmail}).`
+        );
+      }
+    }
+
     await setDoc(doc(db, 'invitations', inviteId), {
       id: inviteId,
       email: normalizedEmail,
       fullName: params.fullName.trim().slice(0, 160),
-      staffId: params.staffId.trim().slice(0, 64),
+      staffId: safeStaffId,
       role: params.role,
       isAdmin: params.isAdmin,
       centerId: params.centerId,
@@ -551,14 +605,124 @@ export async function createInvitation(params: {
       actionType: 'CREATE_INVITATION',
       targetType: 'invitations',
       targetId: inviteId,
-      staffId: params.staffId,
+      staffId: safeStaffId,
       outcome: 'success',
       details: `Mendaftar jemputan pengguna ${normalizedEmail} (${params.role})`,
     });
     return inviteId;
   } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Setiap ID emel mestilah unik') ||
+        err.message.includes('sudah digunakan oleh emel lain') ||
+        err.message.includes('Alamat emel rasmi tidak sah'))
+    ) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.CREATE, path);
   }
+}
+
+function rankCanonicalUser(u: UserAccount): number {
+  let score = 0;
+  if (u.status === 'active') score += 1000;
+  else if (u.status === 'suspended') score += 300;
+  else if (u.status === 'inactive') score += 200;
+  else score += 100; // pending
+  if (u.isAdmin) score += 50;
+  if (u.invitationId) score += 25;
+  if (u.staffId && !u.staffId.startsWith('IAB-STF-')) score += 10;
+  return score;
+}
+
+export async function syncEmailRegistryFromUsers(users: UserAccount[]): Promise<number> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid || users.length === 0) return 0;
+
+  const canonicalByEmail = new Map<string, UserAccount>();
+  for (const u of users) {
+    const email = (u.email || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) continue;
+    const prev = canonicalByEmail.get(email);
+    if (!prev || rankCanonicalUser(u) > rankCanonicalUser(prev)) {
+      canonicalByEmail.set(email, u);
+    }
+  }
+
+  let existingRegSnap;
+  try {
+    existingRegSnap = await getDocs(collection(db, 'email_registry'));
+  } catch {
+    return 0;
+  }
+  const existingMap = new Map<
+    string,
+    { id: string; email: string; uid: string; staffId: string; status: string }
+  >();
+  existingRegSnap.docs.forEach((d) => {
+    const data = d.data() as {
+      id: string;
+      email: string;
+      uid: string;
+      staffId: string;
+      status: string;
+    };
+    existingMap.set(d.id, data);
+  });
+
+  let synced = 0;
+  for (const [email, canonical] of canonicalByEmail.entries()) {
+    const emailHash = await sha256Hex(email);
+    if (!isValidFirestoreDocId(emailHash) || !isValidFirestoreDocId(canonical.uid)) continue;
+    const existing = existingMap.get(emailHash);
+    const nextStaffId = (canonical.staffId || '').slice(0, 64);
+    const nextStatus = canonical.status || 'active';
+
+    if (!existing) {
+      try {
+        await setDoc(doc(db, 'email_registry', emailHash), {
+          id: emailHash,
+          email: email.slice(0, 200),
+          uid: canonical.uid,
+          staffId: nextStaffId,
+          status: nextStatus,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: actorUid,
+          updatedBy: actorUid,
+        });
+        synced += 1;
+      } catch {
+        // Non-fatal per-doc sync
+      }
+    } else if (
+      existing.uid !== canonical.uid ||
+      existing.staffId !== nextStaffId ||
+      existing.status !== nextStatus
+    ) {
+      // Only update if existing uid is absent or superseded by canonical user
+      const existingOwner = users.find((u) => u.uid === existing.uid);
+      const shouldUpdate =
+        !existingOwner ||
+        existing.uid === canonical.uid ||
+        rankCanonicalUser(canonical) > rankCanonicalUser(existingOwner);
+      if (shouldUpdate) {
+        try {
+          await updateDoc(doc(db, 'email_registry', emailHash), {
+            uid: canonical.uid,
+            staffId: nextStaffId,
+            status: nextStatus,
+            updatedAt: serverTimestamp(),
+            updatedBy: actorUid,
+          });
+          synced += 1;
+        } catch {
+          // Non-fatal per-doc sync
+        }
+      }
+    }
+  }
+  return synced;
 }
 
 function isValidFirestoreDocId(id: string): boolean {
@@ -1006,6 +1170,40 @@ export async function adminUpdateUserAccount(
             actorUid,
           })
         ).catch(() => {});
+      }
+    }
+
+    if (nextEmail && nextEmail.includes('@')) {
+      try {
+        const emailHash = await sha256Hex(nextEmail);
+        const regRef = doc(db, 'email_registry', emailHash);
+        const regSnap = await getDoc(regRef);
+        if (!regSnap.exists()) {
+          await setDoc(regRef, {
+            id: emailHash,
+            email: nextEmail,
+            uid: targetUid,
+            staffId: nextStaffId.slice(0, 64),
+            status: nextStatus,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: actorUid,
+            updatedBy: actorUid,
+          });
+        } else {
+          const regData = regSnap.data() as { uid?: string };
+          if (regData.uid === targetUid || nextStatus === 'active') {
+            await updateDoc(regRef, {
+              uid: regData.uid === targetUid || nextStatus === 'active' ? targetUid : regData.uid,
+              staffId: nextStaffId.slice(0, 64),
+              status: nextStatus,
+              updatedAt: serverTimestamp(),
+              updatedBy: actorUid,
+            });
+          }
+        }
+      } catch {
+        // Non-fatal email registry sync
       }
     }
 
@@ -4956,13 +5154,25 @@ export async function adminDeleteUserAccountAndData(
     throw new Error('Akaun Pentadbir Utama sistem tidak boleh dipadam.');
   }
 
+  const otherUsersWithSameEmailSnap = normalizedEmail
+    ? await getDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail))).catch(() => null)
+    : null;
+  const otherUsersWithSameEmail =
+    otherUsersWithSameEmailSnap?.docs
+      .filter((d) => d.id !== targetUid)
+      .map((d) => d.data() as Partial<UserAccount>) || [];
+  const hasOtherUserForEmail = otherUsersWithSameEmail.length > 0;
+  const protectedStaffIds = new Set(
+    otherUsersWithSameEmail.map((u) => String(u.staffId || '').trim()).filter(Boolean)
+  );
+
   const staffIdSet = new Set<string>();
   const rawStaffIds = [
     String(freshUser?.staffId || '').trim(),
     String(targetUser.staffId || '').trim(),
   ];
   for (const sid of rawStaffIds) {
-    if (sid && isValidDocId(sid)) staffIdSet.add(sid);
+    if (sid && isValidDocId(sid) && !protectedStaffIds.has(sid)) staffIdSet.add(sid);
   }
 
   const deleteMap = new Map<string, DocumentReference>();
@@ -4983,7 +5193,7 @@ export async function adminDeleteUserAccountAndData(
     // Discover any staff_profiles linked by uid or matching officialEmail (without touching another uid)
     const [profByUidSnap, profByEmailSnap] = await Promise.all([
       getDocs(query(collection(db, 'staff_profiles'), where('uid', '==', targetUid))).catch(() => null),
-      normalizedEmail
+      normalizedEmail && !hasOtherUserForEmail
         ? getDocs(query(collection(db, 'staff_profiles'), where('officialEmail', '==', normalizedEmail))).catch(
             () => null
           )
@@ -4991,34 +5201,42 @@ export async function adminDeleteUserAccountAndData(
     ]);
 
     profByUidSnap?.docs.forEach((d) => {
+      const sid = String((d.data() as Partial<StaffProfile>).staffId || d.id || '').trim();
+      if (protectedStaffIds.has(sid)) return;
       addDeleteRef(d.ref);
       if (isValidDocId(d.id)) staffIdSet.add(d.id);
-      const sid = String((d.data() as Partial<StaffProfile>).staffId || '').trim();
       if (sid && isValidDocId(sid)) staffIdSet.add(sid);
     });
 
     profByEmailSnap?.docs.forEach((d) => {
       const data = d.data() as Partial<StaffProfile>;
+      const sid = String(data.staffId || d.id || '').trim();
+      if (protectedStaffIds.has(sid)) return;
       if (!data.uid || data.uid === targetUid) {
         addDeleteRef(d.ref);
         if (isValidDocId(d.id)) staffIdSet.add(d.id);
-        const sid = String(data.staffId || '').trim();
         if (sid && isValidDocId(sid)) staffIdSet.add(sid);
       }
     });
 
     const staffIds = Array.from(staffIdSet);
 
-    // 1. User account document
+    // 1. User account document & email_registry (only delete email_registry if no other user holds this email)
     if (isValidDocId(targetUid)) {
       addDeleteRef(userDocRef);
+    }
+    if (normalizedEmail && !hasOtherUserForEmail) {
+      const emailHash = await sha256Hex(normalizedEmail);
+      if (isValidDocId(emailHash)) {
+        addDeleteRef(doc(db, 'email_registry', emailHash));
+      }
     }
 
     // 2. Invitations linked by invitationId, hashed email, claimedByUid, email, or staffId
     const inviteIds = new Set<string>();
     const rawInvId = String(freshUser?.invitationId || targetUser.invitationId || '').trim();
-    if (rawInvId && isValidDocId(rawInvId)) inviteIds.add(rawInvId);
-    if (normalizedEmail) {
+    if (rawInvId && isValidDocId(rawInvId) && !hasOtherUserForEmail) inviteIds.add(rawInvId);
+    if (normalizedEmail && !hasOtherUserForEmail) {
       const hashedInvId = await sha256Hex(normalizedEmail);
       if (isValidDocId(hashedInvId)) inviteIds.add(hashedInvId);
     }
@@ -5028,7 +5246,7 @@ export async function adminDeleteUserAccountAndData(
 
     const invitationQueries = [
       getDocs(query(collection(db, 'invitations'), where('claimedByUid', '==', targetUid))).catch(() => null),
-      normalizedEmail
+      normalizedEmail && !hasOtherUserForEmail
         ? getDocs(query(collection(db, 'invitations'), where('email', '==', normalizedEmail))).catch(() => null)
         : Promise.resolve(null),
       ...staffIds.map((sid) =>
@@ -5037,7 +5255,12 @@ export async function adminDeleteUserAccountAndData(
     ];
     const invitationSnaps = await Promise.all(invitationQueries);
     invitationSnaps.forEach((snap) => {
-      snap?.docs.forEach((d) => addDeleteRef(d.ref));
+      snap?.docs.forEach((d) => {
+        const inv = d.data() as Partial<UserInvitation>;
+        if (!hasOtherUserForEmail || inv.claimedByUid === targetUid) {
+          addDeleteRef(d.ref);
+        }
+      });
     });
 
     // 3. Staff-ID-keyed collections + staff_profiles/*/private subcollection

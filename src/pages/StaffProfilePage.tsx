@@ -404,6 +404,20 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       return;
     }
 
+    const normalizedEmail = officialEmail.trim().toLowerCase();
+    const emailConflict = profiles.find(
+      (p) =>
+        p.staffId !== effectiveStaffId &&
+        (p.officialEmail || '').trim().toLowerCase() === normalizedEmail
+    );
+    if (emailConflict) {
+      showToast(
+        'error',
+        `Emel rasmi ${normalizedEmail} sudah digunakan oleh pegawai lain (${emailConflict.fullName}). Setiap ID emel mestilah unik.`
+      );
+      return;
+    }
+
     setSaving(true);
     try {
       const ownUid = firebaseUser?.uid || userAccount.uid;
@@ -1122,11 +1136,16 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Emel Rasmi *</label>
                     <input
                       type="email"
-                      disabled={saving}
+                      disabled={saving || !userAccount?.isAdmin}
                       value={officialEmail}
                       onChange={(e) => setOfficialEmail(e.target.value)}
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg disabled:bg-slate-50"
                     />
+                    {!userAccount?.isAdmin && (
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Emel rasmi dipautkan secara unik kepada akaun log masuk Google anda.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Nombor Telefon</label>

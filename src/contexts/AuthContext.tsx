@@ -2,7 +2,6 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   EmailAuthProvider,
   GoogleAuthProvider,
-  createUserWithEmailAndPassword,
   linkWithCredential,
   onAuthStateChanged,
   sendEmailVerification,
@@ -43,7 +42,6 @@ interface AuthContextValue {
   clearPendingLink: () => void;
   loginWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
-  registerWithEmail: (email: string, fullName: string, centerId: string, departmentId: string) => Promise<void>;
   completeAccountLinkWithPassword: (password: string) => Promise<void>;
   linkGoogleProviderToCurrentUser: () => Promise<void>;
   sendResetPassword: (email: string) => Promise<void>;
@@ -91,11 +89,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
   const [pendingLink, setPendingLink] = useState<PendingLinkState | null>(null);
 
-  const syncOrCreateUserAccount = async (fbUser: FirebaseUser) => {
+  const syncOrCreateUserAccount = async (
+    fbUser: FirebaseUser
+  ): Promise<'ok' | 'unverified' | 'blocked'> => {
     const uid = fbUser.uid;
     const email = (fbUser.email || '').toLowerCase().trim();
     const providers = fbUser.providerData.map((p) => p.providerId).filter(Boolean);
     const isBootstrap = email === BOOTSTRAP_ADMIN_EMAIL && fbUser.emailVerified;
+    const emailHash = email ? await sha256Hex(email) : '';
 
     const userRef = doc(db, 'users', uid);
     let snap;
@@ -106,10 +107,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (snap.exists()) {
+      const existingUserData = snap.data() as Partial<UserAccount>;
       // Sync auth metadata safely
       try {
         await updateDoc(userRef, {
-          displayName: snap.data().displayName || fbUser.displayName || email.split('@')[0],
+          displayName: existingUserData.displayName || fbUser.displayName || email.split('@')[0],
           emailVerified: fbUser.emailVerified,
           providers: providers.length ? providers : ['password'],
           lastLoginAt: serverTimestamp(),
@@ -119,37 +121,119 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (err) {
         console.warn('User metadata sync note:', err);
       }
+
+      if (emailHash && fbUser.emailVerified) {
+        try {
+          const regRef = doc(db, 'email_registry', emailHash);
+          const regSnap = await getDoc(regRef);
+          if (!regSnap.exists()) {
+            await setDoc(regRef, {
+              id: emailHash,
+              email,
+              uid,
+              staffId: existingUserData.staffId || '',
+              status: existingUserData.status || 'active',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: uid,
+              updatedBy: uid,
+            });
+          } else {
+            const regData = regSnap.data() as { uid?: string; staffId?: string; status?: string };
+            if (
+              regData.uid === uid &&
+              (regData.staffId !== (existingUserData.staffId || '') ||
+                regData.status !== (existingUserData.status || 'active'))
+            ) {
+              await updateDoc(regRef, {
+                staffId: existingUserData.staffId || '',
+                status: existingUserData.status || 'active',
+                updatedAt: serverTimestamp(),
+                updatedBy: uid,
+              });
+            }
+          }
+        } catch (err) {
+          console.warn('Email registry sync note:', err);
+        }
+      }
+
       if (isBootstrap) {
         await ensureInitialSystemDefaults(uid);
       }
-      return;
+      return 'ok';
     }
 
     if (!fbUser.emailVerified) {
       // Unverified email user cannot create Firestore profile until email verified
       setUserAccount(null);
-      return;
+      return 'unverified';
     }
 
-    // Check pre-approved invitation
-    let invite: UserInvitation | null = null;
-    if (email) {
-      const inviteId = await sha256Hex(email);
+    // Check unique email registry & pre-approved invitation BEFORE creating any pending account
+    let existingReg: { uid?: string; staffId?: string; status?: string } | null = null;
+    if (emailHash) {
       try {
-        const invSnap = await getDoc(doc(db, 'invitations', inviteId));
-        if (invSnap.exists() && invSnap.data().status === 'invited') {
-          invite = invSnap.data() as UserInvitation;
+        const regSnap = await getDoc(doc(db, 'email_registry', emailHash));
+        if (regSnap.exists()) {
+          existingReg = regSnap.data() as { uid?: string; staffId?: string; status?: string };
+        }
+      } catch {
+        existingReg = null;
+      }
+    }
+
+    if (existingReg && existingReg.uid && existingReg.uid !== uid) {
+      setAuthError(
+        `Emel ${email} sudah didaftarkan dalam sistem${
+          existingReg.staffId ? ` (ID Staf: ${existingReg.staffId})` : ''
+        }. Sila gunakan butang "Log Masuk dengan Google" dengan alamat emel tepat yang sudah mengandungi rekod tersimpan anda pada setiap peranti.`
+      );
+      await signOut(auth);
+      setUserAccount(null);
+      return 'blocked';
+    }
+
+    let invite: UserInvitation | null = null;
+    if (emailHash) {
+      try {
+        const invSnap = await getDoc(doc(db, 'invitations', emailHash));
+        if (invSnap.exists()) {
+          const invData = invSnap.data() as UserInvitation;
+          if (invData.status === 'invited') {
+            invite = invData;
+          } else if (
+            invData.status === 'claimed' &&
+            invData.claimedByUid &&
+            invData.claimedByUid !== uid
+          ) {
+            setAuthError(
+              `Emel ${email} telah dituntut oleh akaun sedia ada dalam sistem. Sila log masuk menggunakan butang "Log Masuk dengan Google" dengan alamat emel tepat anda seperti pada peranti asal.`
+            );
+            await signOut(auth);
+            setUserAccount(null);
+            return 'blocked';
+          } else if (invData.status === 'revoked') {
+            setAuthError(
+              `Jemputan bagi emel ${email} telah dibatalkan. Sila hubungi Pentadbir Sistem IAB.`
+            );
+            await signOut(auth);
+            setUserAccount(null);
+            return 'blocked';
+          }
         }
       } catch {
         invite = null;
       }
     }
 
-    const staffId = invite?.staffId || (isBootstrap ? 'IAB-ADMIN-001' : `IAB-STF-${uid.slice(0, 6).toUpperCase()}`);
+    const staffId =
+      invite?.staffId ||
+      (isBootstrap ? 'IAB-ADMIN-001' : `IAB-STF-${uid.slice(0, 6).toUpperCase()}`);
 
     try {
+      const batch = writeBatch(db);
       if (invite) {
-        const batch = writeBatch(db);
         batch.set(userRef, {
           uid,
           email,
@@ -175,13 +259,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updatedAt: serverTimestamp(),
           updatedBy: uid,
         });
-        await batch.commit();
       } else {
         const pendingCenterId = sessionStorage.getItem('iab_pending_centerId') || '';
         const pendingDepartmentId = sessionStorage.getItem('iab_pending_departmentId') || '';
         sessionStorage.removeItem('iab_pending_centerId');
         sessionStorage.removeItem('iab_pending_departmentId');
-        await setDoc(userRef, {
+        batch.set(userRef, {
           uid,
           email,
           displayName: fbUser.displayName || email.split('@')[0],
@@ -202,6 +285,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       }
 
+      if (emailHash && !existingReg) {
+        batch.set(doc(db, 'email_registry', emailHash), {
+          id: emailHash,
+          email,
+          uid,
+          staffId,
+          status: invite || isBootstrap ? 'active' : 'pending',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: uid,
+          updatedBy: uid,
+        });
+      }
+
+      await batch.commit();
+
       if (isBootstrap) {
         await ensureInitialSystemDefaults(uid);
       }
@@ -218,6 +317,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? `Akaun diaktifkan melalui jemputan rasmi (${invite.role}).`
           : 'Permohonan akaun baharu direkodkan (menunggu kelulusan Admin).',
       });
+      return 'ok';
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
     }
@@ -241,7 +341,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setLoading(true);
       try {
-        await syncOrCreateUserAccount(fbUser);
+        const outcome = await syncOrCreateUserAccount(fbUser);
+        if (outcome === 'blocked') {
+          setUserAccount(null);
+          setLoading(false);
+          return;
+        }
         if (fbUser.emailVerified) {
           unsubUserDoc = onSnapshot(
             doc(db, 'users', fbUser.uid),
@@ -276,13 +381,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       const res = await signInWithPopup(auth, provider);
-      await logAudit({
-        actionType: 'LOGIN_GOOGLE',
-        targetType: 'users',
-        targetId: res.user.uid,
-        outcome: 'success',
-        details: `Log masuk Google berjaya (${res.user.email})`,
-      });
+      if (auth.currentUser && auth.currentUser.uid === res.user.uid) {
+        await logAudit({
+          actionType: 'LOGIN_GOOGLE',
+          targetType: 'users',
+          targetId: res.user.uid,
+          outcome: 'success',
+          details: `Log masuk Google berjaya (${res.user.email})`,
+        }).catch(() => {});
+      }
     } catch (err: any) {
       if (err?.code === 'auth/account-exists-with-different-credential') {
         const cred = GoogleAuthProvider.credentialFromError(err);
@@ -304,31 +411,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthError(null);
     try {
       const res = await signInWithEmailAndPassword(auth, email.trim(), password);
-      if (res.user.emailVerified) {
+      if (res.user.emailVerified && auth.currentUser && auth.currentUser.uid === res.user.uid) {
         await logAudit({
           actionType: 'LOGIN_EMAIL',
           targetType: 'users',
           targetId: res.user.uid,
           outcome: 'success',
           details: `Log masuk Emel/Kata Laluan berjaya (${res.user.email})`,
-        });
+        }).catch(() => {});
       }
-    } catch (err: any) {
-      setAuthError(mapAuthErrorToMalay(err));
-      throw err;
-    }
-  };
-
-  const registerWithEmail = async (email: string, fullName: string, centerId: string, departmentId: string) => {
-    setAuthError(null);
-    try {
-      const tempPassword = 'IAB!' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + '9#';
-      const res = await createUserWithEmailAndPassword(auth, email.trim(), tempPassword);
-      const { updateProfile } = await import('firebase/auth');
-      await updateProfile(res.user, { displayName: fullName.trim() });
-      sessionStorage.setItem('iab_pending_centerId', centerId);
-      sessionStorage.setItem('iab_pending_departmentId', departmentId);
-      await sendEmailVerification(res.user);
     } catch (err: any) {
       setAuthError(mapAuthErrorToMalay(err));
       throw err;
@@ -444,7 +535,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearPendingLink: () => setPendingLink(null),
         loginWithGoogle,
         loginWithEmail,
-        registerWithEmail,
         completeAccountLinkWithPassword,
         linkGoogleProviderToCurrentUser,
         sendResetPassword,

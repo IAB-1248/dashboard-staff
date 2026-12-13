@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
-  CheckCircle2,
   Clock,
+  Info,
   KeyRound,
   Link2,
   Lock,
@@ -11,17 +11,14 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
-import { collection, getDocs } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
-import type { OrganizationCenter, Department } from '../types/iab';
 
 interface LoginPageProps {
   onBackToWelcome: () => void;
 }
 
-type LoginTab = 'login' | 'register' | 'forgot';
+type LoginTab = 'login' | 'forgot';
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
   const { showToast } = useToast();
@@ -34,7 +31,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
     clearPendingLink,
     loginWithGoogle,
     loginWithEmail,
-    registerWithEmail,
     completeAccountLinkWithPassword,
     sendResetPassword,
     resendVerificationEmail,
@@ -45,64 +41,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
   const [tab, setTab] = useState<LoginTab>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
   const [linkPassword, setLinkPassword] = useState('');
   const [busy, setBusy] = useState(false);
-
-  const [organizations, setOrganizations] = useState<OrganizationCenter[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [selectedCenterId, setSelectedCenterId] = useState('');
-  const [selectedDepartmentId, setSelectedDepartmentId] = useState('');
-
-  useEffect(() => {
-    Promise.all([
-      getDocs(collection(db, 'organizations')),
-      getDocs(collection(db, 'departments')),
-    ])
-      .then(([orgSnap, deptSnap]) => {
-        const orgs = orgSnap.docs.map((d) => d.data() as OrganizationCenter);
-        const depts = deptSnap.docs.map((d) => d.data() as Department);
-        setOrganizations(orgs);
-        setDepartments(depts);
-        if (orgs.length > 0) {
-          setSelectedCenterId(orgs[0].id);
-          const firstDept = depts.find((d) => d.centerId === orgs[0].id);
-          if (firstDept) setSelectedDepartmentId(firstDept.id);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const filteredDepts = useMemo(
-    () => departments.filter((d) => !selectedCenterId || d.centerId === selectedCenterId),
-    [departments, selectedCenterId]
-  );
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
       await loginWithEmail(email, password);
-    } catch {
-      // Handled by authError
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedCenterId || !selectedDepartmentId) {
-      showToast('error', 'Sila pilih Pusat dan Jabatan.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await registerWithEmail(email, fullName, selectedCenterId, selectedDepartmentId);
-      showToast(
-        'success',
-        'Pendaftaran dihantar. Sila semak emel anda untuk pengesahan dan tunggu kelulusan Admin.'
-      );
     } catch {
       // Handled by authError
     } finally {
@@ -221,6 +167,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                 ? `Akaun anda (${userAccount.email}) telah berjaya disahkan, namun pendaftaran baharu tidak diberikan akses automatik ke data organisasi. Sila hubungi Pentadbir Sistem IAB untuk meluluskan peranan (Role) dan jabatan anda.`
                 : `Akaun anda (${userAccount.email}) kini berstatus "${userAccount.status}". Sila hubungi Pentadbir Sistem IAB untuk pengaktifan semula.`}
             </p>
+            {isPending && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 mt-3 leading-relaxed">
+                Jika anda sudah mempunyai rekod tersimpan sebelum ini, sila klik <strong>Log Keluar</strong> dan log masuk menggunakan butang <strong>Log Masuk dengan Google</strong> dengan alamat emel tepat yang mengandungi rekod anda.
+              </p>
+            )}
           </div>
           <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
             <p>
@@ -277,7 +228,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
             Portal Pengurusan Modal Insan dan Kepakaran
           </h1>
           <p className="text-sm text-slate-300 leading-relaxed text-center max-w-md mx-auto">
-            Log masuk menggunakan akaun Google rasmi atau emel yang telah diluluskan oleh Pentadbir Sistem IAB.
+            Sentiasa log masuk menggunakan butang <strong>Log Masuk dengan Google</strong> dengan emel rasmi yang sama pada setiap peranti.
           </p>
         </div>
       </div>
@@ -383,6 +334,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                 Log Masuk dengan Google
               </button>
 
+              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2 leading-relaxed">
+                <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold">Akses Merentas Peranti:</span> Sentiasa gunakan{' '}
+                  <strong>Log Masuk dengan Google</strong> dengan alamat emel tepat yang sudah
+                  mengandungi rekod tersimpan anda pada setiap peranti. Setiap ID emel adalah unik
+                  dalam sistem.
+                </div>
+              </div>
+
               <div className="relative flex items-center py-1">
                 <div className="flex-grow border-t border-slate-200" />
                 <span className="shrink mx-3 text-xs text-slate-400">atau Emel & Kata Laluan</span>
@@ -390,11 +351,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
               </div>
 
               {/* Segmented Tabs */}
-              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
                 {(
                   [
                     ['login', 'Log Masuk'],
-                    ['register', 'Mohon Akaun'],
                     ['forgot', 'Lupa Kata Laluan'],
                   ] as const
                 ).map(([k, label]) => (
@@ -451,79 +411,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                 </form>
               )}
 
-              {tab === 'register' && (
-                <form onSubmit={handleRegister} className="space-y-4">
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    Permohonan akaun memerlukan pengesahan emel dan kelulusan Pentadbir Sistem sebelum akses diberikan.
-                  </p>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Penuh</label>
-                    <input
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Dr. / En. / Pn. Nama Penuh"
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Emel Rasmi</label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="nama@iab.moe.gov.my"
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
-                    />
-                    <p className="text-[11px] text-slate-500 mt-1">Emel Rasmi: nama@iab.moe.gov.my sahaja.</p>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Pusat</label>
-                    <select
-                      required
-                      value={selectedCenterId}
-                      onChange={(e) => {
-                        setSelectedCenterId(e.target.value);
-                        const firstDept = departments.find((d) => d.centerId === e.target.value);
-                        setSelectedDepartmentId(firstDept ? firstDept.id : '');
-                      }}
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
-                    >
-                      <option value="">-- Pilih Pusat --</option>
-                      {organizations.map((org) => (
-                        <option key={org.id} value={org.id}>
-                          {org.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Jabatan</label>
-                    <select
-                      required
-                      value={selectedDepartmentId}
-                      onChange={(e) => setSelectedDepartmentId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
-                    >
-                      <option value="">-- Pilih Jabatan --</option>
-                      {filteredDepts.map((dept) => (
-                        <option key={dept.id} value={dept.id}>
-                          {dept.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full px-4 py-3 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50 transition-colors shadow-xs"
-                  >
-                    {busy ? 'Mendaftar...' : 'Hantar Permohonan Akaun'}
-                  </button>
-                </form>
-              )}
+
 
               {tab === 'forgot' && (
                 <form onSubmit={handleForgotPassword} className="space-y-4">

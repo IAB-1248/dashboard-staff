@@ -35,6 +35,7 @@ import {
   subscribeScopedIabCompetencies,
   subscribeScopedStaffProfiles,
   subscribeUsers,
+  syncEmailRegistryFromUsers,
   syncStaffProfilesFromUsers,
 } from './services/firestoreService';
 import type {
@@ -129,6 +130,7 @@ const AppContent: React.FC = () => {
   const [inspectStaffId, setInspectStaffId] = useState<string | null>(null);
   const [pdfStaffId, setPdfStaffId] = useState<string | null>(null);
   const lastSyncSigRef = useRef<string>('');
+  const lastEmailRegistrySyncRef = useRef<string>('');
 
   const refreshSystemSettings = useCallback(async () => {
     try {
@@ -159,6 +161,7 @@ const AppContent: React.FC = () => {
       setSysSettings(null);
       setHasInitializedRoute(false);
       lastSyncSigRef.current = '';
+      lastEmailRegistrySyncRef.current = '';
       return;
     }
 
@@ -215,6 +218,17 @@ const AppContent: React.FC = () => {
     userAccount?.departmentId,
     refreshSystemSettings,
   ]);
+
+  useEffect(() => {
+    if (!userAccount?.isAdmin || !usersLoaded || allUsers.length === 0) return;
+    const regSig = allUsers
+      .map((u) => `${u.uid}:${(u.email || '').trim().toLowerCase()}:${u.staffId || ''}:${u.status}`)
+      .sort()
+      .join('|');
+    if (lastEmailRegistrySyncRef.current === regSig) return;
+    lastEmailRegistrySyncRef.current = regSig;
+    syncEmailRegistryFromUsers(allUsers).catch(() => {});
+  }, [userAccount?.isAdmin, usersLoaded, allUsers]);
 
   // Reconcile Firestore staff_profiles and scoped collections with Senarai Akaun Pengguna Sistem (users)
   useEffect(() => {

@@ -46,6 +46,23 @@
       },
       "required": ["id", "email", "fullName", "staffId", "role", "isAdmin", "centerId", "departmentId", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
     },
+    "EmailRegistry": {
+      "title": "EmailRegistry",
+      "description": "Indeks keunikan emel pengguna yang memetakan setiap emel rasmi kepada satu UID dan ID staf kanonik.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "email", "uid", "staffId", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
     "StaffProfile": {
       "title": "StaffProfile",
       "description": "Profil organisasi, perkhidmatan, ringkasan kepakaran dan kelengkapan pegawai IAB (tanpa PII sensitif).",
@@ -646,6 +663,10 @@
     "/invitations/{inviteId}": {
       "schema": { "$ref": "#/entities/UserInvitation" },
       "description": "Pra-kelulusan pengguna oleh Admin sebelum log masuk pertama."
+    },
+    "/email_registry/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailRegistry" },
+      "description": "Indeks unik emel pengguna untuk mengelakkan akaun pendua merentas peranti."
     },
     "/staff_profiles/{staffId}": {
       "schema": { "$ref": "#/entities/StaffProfile" },

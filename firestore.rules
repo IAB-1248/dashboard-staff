@@ -30,8 +30,18 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function authEmail() {
+      return request.auth != null && 'email' in request.auth.token && request.auth.token.email is string
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function authEmailHash() {
+      return hashing.sha256(authEmail().toUtf8()).toHexString().lower();
+    }
+
     function isBootstrapAdmin() {
-      return isVerified() && request.auth.token.email == 'iab-1248@moe-dl.edu.my';
+      return isVerified() && authEmail() == 'iab-1248@moe-dl.edu.my';
     }
 
     function userDocPath(uid) {
@@ -275,6 +285,22 @@ service cloud.firestore {
       && isValidString(data.centerId, 0, 64)
       && isValidString(data.departmentId, 0, 64)
       && data.status in ['invited', 'claimed', 'revoked']
+      && isValidString(data.createdBy, 1, 128)
+      && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidEmailRegistry(data) {
+      return data.keys().hasAll([
+        'id', 'email', 'uid', 'staffId', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'id', 'email', 'uid', 'staffId', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+      ])
+      && isValidId(data.id)
+      && isValidString(data.email, 3, 200)
+      && isValidId(data.uid)
+      && isValidString(data.staffId, 0, 64)
+      && data.staffId.matches('^[a-zA-Z0-9_\\-]*$')
+      && data.status in ['pending', 'active', 'suspended', 'inactive']
       && isValidString(data.createdBy, 1, 128)
       && isValidString(data.updatedBy, 1, 128);
     }
@@ -1340,11 +1366,11 @@ service cloud.firestore {
           || isAdmin()
           || (
             isVerified() && request.auth.uid == uid && incoming().uid == uid
-            && incoming().email == request.auth.token.email
+            && incoming().email.lower() == authEmail()
             && incoming().invitationId != ''
             && exists(/databases/$(database)/documents/invitations/$(incoming().invitationId))
             && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.status == 'invited'
-            && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.email == request.auth.token.email
+            && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.email.lower() == authEmail()
             && incoming().role == get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.role
             && incoming().isAdmin == get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.isAdmin
             && incoming().centerId == get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.centerId
@@ -1354,11 +1380,13 @@ service cloud.firestore {
           )
           || (
             isVerified() && request.auth.uid == uid && incoming().uid == uid
-            && incoming().email == request.auth.token.email
+            && incoming().email.lower() == authEmail()
             && incoming().status == 'pending'
             && incoming().isAdmin == false
             && incoming().role == 'L5'
             && incoming().invitationId == ''
+            && !exists(/databases/$(database)/documents/email_registry/$(authEmailHash()))
+            && !exists(/databases/$(database)/documents/invitations/$(authEmailHash()))
           )
         );
 
@@ -1387,20 +1415,75 @@ service cloud.firestore {
 
     // 2. invitations
     match /invitations/{inviteId} {
-      allow get: if isVerified() && isValidId(inviteId) && (isAdmin() || resource == null || resource.data.email == request.auth.token.email);
+      allow get: if isVerified() && isValidId(inviteId) && (isAdmin() || resource == null || resource.data.email.lower() == authEmail());
       allow list: if isAdmin();
       allow create: if isAdmin() && isValidId(inviteId) && isValidInvitation(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == inviteId;
       allow update: if isVerified() && isValidId(inviteId) && isValidInvitation(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id && (
         isAdmin()
         || (
           existing().status == 'invited'
-          && existing().email == request.auth.token.email
+          && existing().email.lower() == authEmail()
           && incoming().status == 'claimed'
           && incoming().claimedByUid == request.auth.uid
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedByUid', 'updatedAt', 'updatedBy'])
         )
       );
       allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    // 2b. email_registry (Unique email-to-UID canonical index)
+    match /email_registry/{emailHash} {
+      allow get: if isVerified() && isValidId(emailHash) && (
+        isAdmin()
+        || emailHash == authEmailHash()
+      );
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(emailHash) && isValidEmailRegistry(incoming()) && hasCreatedTimestamps(incoming())
+        && incoming().id == emailHash
+        && (
+          isAdmin()
+          || (
+            emailHash == authEmailHash()
+            && incoming().email.lower() == authEmail()
+            && incoming().uid == request.auth.uid
+            && incoming().createdBy == request.auth.uid
+            && incoming().updatedBy == request.auth.uid
+            && (
+              (
+                incoming().status == 'pending'
+                && !exists(/databases/$(database)/documents/invitations/$(emailHash))
+              )
+              || (
+                hasUserDoc()
+                && incoming().status == userDoc().status
+                && incoming().staffId == userDoc().staffId
+              )
+              || (
+                exists(/databases/$(database)/documents/invitations/$(emailHash))
+                && get(/databases/$(database)/documents/invitations/$(emailHash)).data.status == 'invited'
+                && get(/databases/$(database)/documents/invitations/$(emailHash)).data.email.lower() == authEmail()
+                && incoming().status == 'active'
+                && incoming().staffId == get(/databases/$(database)/documents/invitations/$(emailHash)).data.staffId
+              )
+            )
+          )
+        );
+      allow update: if isVerified() && isValidId(emailHash) && isValidEmailRegistry(incoming()) && hasUpdatedTimestamps(incoming())
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && (
+          isAdmin()
+          || (
+            emailHash == authEmailHash()
+            && existing().uid == request.auth.uid
+            && incoming().uid == existing().uid
+            && incoming().updatedBy == request.auth.uid
+            && hasUserDoc()
+            && incoming().staffId == userDoc().staffId
+            && incoming().status == userDoc().status
+          )
+        );
+      allow delete: if isAdmin() && isValidId(emailHash);
     }
 
     // 3. staff_profiles + isolated PII subcollection
