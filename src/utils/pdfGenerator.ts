@@ -57,6 +57,26 @@ const IGNORED_CV_VALUES = new Set([
   'undefined',
 ]);
 
+const UPPERCASE_ACRONYMS = new Set([
+  'ICT',
+  'IAB',
+  'AI',
+  'NPQEL',
+  'STEM',
+  'HRMIS',
+  'KPM',
+  'PPD',
+  'JPN',
+  'TVET',
+  'PDPR',
+  'PJJ',
+  'SQL',
+  'PKPO',
+  'PKP',
+  'IPG',
+  'MOE',
+]);
+
 export function isIgnoredCvValue(val: unknown): boolean {
   if (val === null || val === undefined) return true;
   const normalized = String(val).trim().toLowerCase();
@@ -64,9 +84,29 @@ export function isIgnoredCvValue(val: unknown): boolean {
   return IGNORED_CV_VALUES.has(normalized);
 }
 
+export function formatOrgTitleCase(val: string | undefined | null): string {
+  if (!val) return '';
+  return val
+    .trim()
+    .split(/\s+/)
+    .map((word) => {
+      const stripped = word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+      const upperStripped = stripped.toUpperCase();
+      if (upperStripped && UPPERCASE_ACRONYMS.has(upperStripped)) {
+        return word.toUpperCase();
+      }
+      if (/^\([A-Za-z0-9]+\)$/.test(word) && word.length <= 7) {
+        return word.toUpperCase();
+      }
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
 export function generateProfessionalProfilePdf(
   bundle: ProfilePdfBundle,
-  templateType: 'ringkas' | 'lengkap' = 'lengkap'
+  templateType: 'ringkas' | 'lengkap' = 'lengkap',
+  selectedYear: string = 'ALL'
 ): { blob: Blob; fileName: string; dataVersion: string } {
   const {
     profile,
@@ -84,10 +124,17 @@ export function generateProfessionalProfilePdf(
     photoDataUrl,
   } = bundle;
 
+  const yearMatches = (yearVal: string | undefined | null) =>
+    selectedYear === 'ALL' || String(yearVal || '').trim() === selectedYear;
+
   const sortedQualifications = sortQualificationsHighestFirst(qualifications);
   const sortedPublications = sortPublicationsDefault(publications);
-  const researchPubs = sortedPublications.filter((p) => p.type === 'Penyelidikan');
-  const publishingPubs = sortedPublications.filter((p) => p.type !== 'Penyelidikan');
+  const researchPubs = sortedPublications
+    .filter((p) => p.type === 'Penyelidikan')
+    .filter((p) => yearMatches(p.year));
+  const publishingPubs = sortedPublications
+    .filter((p) => p.type !== 'Penyelidikan')
+    .filter((p) => yearMatches(p.year));
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const nowDate = new Date();
@@ -102,36 +149,28 @@ export function generateProfessionalProfilePdf(
   });
   const dataVersion = `v-${nowDate.toISOString().slice(0, 19).replace(/[:T]/g, '-')}`;
 
-  // Official IAB Navy Header Banner (tanpa ID Staf)
+  // Header Banner: CURRICULUM VITAE (CV) sahaja (tanpa INSTITUT AMINUDDIN BAKI (IAB) KEMENTERIAN PENDIDIKAN)
   doc.setFillColor(11, 31, 59); // #0B1F3B
-  doc.rect(0, 0, 210, 32, 'F');
+  doc.rect(0, 0, 210, 26, 'F');
   doc.setFillColor(198, 151, 56); // #C69738 gold stripe
-  doc.rect(0, 32, 210, 1.5, 'F');
+  doc.rect(0, 26, 210, 1.5, 'F');
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text('INSTITUT AMINUDDIN BAKI (IAB)', 14, 12);
-  doc.setFontSize(9.5);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(226, 232, 240);
-  doc.text('KEMENTERIAN PENDIDIKAN', 14, 18);
-  doc.setTextColor(245, 208, 118);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
+  doc.setFontSize(14);
   doc.text(
     templateType === 'ringkas' ? 'CURRICULUM VITAE (CV) - RINGKAS' : 'CURRICULUM VITAE (CV)',
     14,
-    26
+    16
   );
 
   doc.setTextColor(203, 213, 225);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  doc.text(`Tarikh: ${todayFormatted}`, 196, 14, { align: 'right' });
-  doc.text(`Dijana: ${nowStr}`, 196, 20, { align: 'right' });
+  doc.text(`Tarikh: ${todayFormatted}`, 196, 12, { align: 'right' });
+  doc.text(`Dijana: ${nowStr}`, 196, 17.5, { align: 'right' });
 
-  let cursorY = 42;
+  let cursorY = 36;
 
   // Identity + Optional Photo
   if (photoDataUrl) {
@@ -146,7 +185,7 @@ export function generateProfessionalProfilePdf(
   }
 
   const gradeParts = [
-    !isIgnoredCvValue(profile.grade) ? `Hakiki: ${profile.grade}` : '',
+    !isIgnoredCvValue(profile.grade) ? `Gred: ${profile.grade}` : '',
     !isIgnoredCvValue(profile.kupGrade) ? `KUP: ${profile.kupGrade}` : '',
   ].filter(Boolean);
   const gradeText = gradeParts.join(' · ');
@@ -161,8 +200,8 @@ export function generateProfessionalProfilePdf(
     { maxWidth: 142 }
   );
 
-  let lineY = cursorY + 14;
-  doc.setFont('helvetica', 'normal');
+  let lineY = cursorY + 13.5;
+  doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(51, 65, 85);
 
@@ -174,24 +213,36 @@ export function generateProfessionalProfilePdf(
     .join(' · ');
   if (posLine) {
     doc.text(posLine, 14, lineY, { maxWidth: 142 });
-    lineY += 6;
+    lineY += 5.5;
   }
 
-  const orgLine = [
-    !isIgnoredCvValue(profile.departmentName) ? profile.departmentName : '',
-    !isIgnoredCvValue(profile.centerName) ? profile.centerName : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  if (orgLine) {
-    doc.text(orgLine, 14, lineY, { maxWidth: 142 });
-    lineY += 6;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(51, 65, 85);
+
+  const deptFormatted = !isIgnoredCvValue(profile.departmentName)
+    ? formatOrgTitleCase(profile.departmentName)
+    : '';
+  const centerFormatted = !isIgnoredCvValue(profile.centerName)
+    ? formatOrgTitleCase(profile.centerName)
+    : '';
+
+  if (deptFormatted) {
+    doc.text(deptFormatted, 14, lineY, { maxWidth: 142 });
+    lineY += 5.2;
   }
+
+  if (centerFormatted) {
+    doc.text(centerFormatted, 14, lineY, { maxWidth: 142 });
+    lineY += 5.2;
+  }
+
+  doc.text('Institut Aminuddin Baki', 14, lineY, { maxWidth: 142 });
+  lineY += 5.5;
 
   const contactLine = [
     !isIgnoredCvValue(profile.officialEmail) ? `Emel Rasmi: ${profile.officialEmail}` : '',
     !isIgnoredCvValue(pii?.phone) ? `Tel: ${pii?.phone}` : '',
-    !isIgnoredCvValue(profile.scheme) ? `Skim: ${profile.scheme}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -199,14 +250,12 @@ export function generateProfessionalProfilePdf(
     doc.setFontSize(9);
     doc.setTextColor(100, 116, 139);
     doc.text(contactLine, 14, lineY, { maxWidth: 142 });
-    lineY += 6;
+    lineY += 5.5;
   }
 
-  cursorY = Math.max(cursorY + 38, lineY + 4);
+  cursorY = Math.max(cursorY + 40, lineY + 4);
 
   const compItems = competencies?.items || [];
-  const appSkills = compItems.filter((i) => i.skillType === 'aplikasi');
-  const knowSkills = compItems.filter((i) => i.skillType !== 'aplikasi');
   const digitalExpertiseEntries = digitalExpertise?.entries || [];
 
   const iabCertsAda = (iabCompetencies?.certifications || []).filter((c) => c.status === 'Ada');
@@ -220,6 +269,8 @@ export function generateProfessionalProfilePdf(
   const apcAwards = staffAchievements?.apcAwards || [];
   const innovations = staffAchievements?.innovations || [];
   const otherAch = staffAchievements?.otherAchievements || [];
+
+  const filteredExternalContributions = externalContributions.filter((ec) => yearMatches(ec.year));
 
   const syncCursorFromTable = () => {
     cursorY =
@@ -293,9 +344,7 @@ export function generateProfessionalProfilePdf(
       .join(' ');
     if (jawatanVal) ringkasRows.push(['Jawatan & Gred', jawatanVal]);
 
-    const orgVal = [profile.centerName, profile.departmentName]
-      .filter((v) => !isIgnoredCvValue(v))
-      .join(' / ');
+    const orgVal = [centerFormatted, deptFormatted].filter(Boolean).join(' / ');
     if (orgVal) ringkasRows.push(['Pusat / Jabatan', orgVal]);
 
     if (sortedQualifications[0]) {
@@ -325,7 +374,7 @@ export function generateProfessionalProfilePdf(
     syncCursorFromTable();
   } else {
     // =========================================================
-    // 1. PROFIL PEGAWAI (MAKLUMAT PERIBADI, PERKHIDMATAN & ORGANISASI)
+    // 1. PROFIL PEGAWAI
     // =========================================================
     const yearsVal =
       pii && (Boolean(pii.appointmentDate) || (pii.yearsOfService ?? 0) > 0)
@@ -358,7 +407,7 @@ export function generateProfessionalProfilePdf(
       .filter(([, val]) => !isIgnoredCvValue(val))
       .map(([label, val]) => [label, String(val).trim()]);
 
-    drawSectionTitle('1. Profil Pegawai (Maklumat Peribadi, Perkhidmatan & Organisasi)', 36);
+    drawSectionTitle('1. Profil Pegawai', 36);
     autoTable(doc, {
       ...baseTableStyles,
       startY: cursorY,
@@ -366,7 +415,7 @@ export function generateProfessionalProfilePdf(
         0: { fontStyle: 'bold', cellWidth: 62, fillColor: [248, 250, 252] },
         1: { cellWidth: 120 },
       },
-      head: [['Perkara', 'Maklumat Direkodkan']],
+      head: [['Perkara', 'MAKLUMAT PERIBADI']],
       body:
         filteredProfileRows.length > 0
           ? filteredProfileRows
@@ -438,8 +487,8 @@ export function generateProfessionalProfilePdf(
           startY: cursorY,
           columnStyles: {
             0: { cellWidth: 12, halign: 'center' },
-            1: { cellWidth: 136 },
-            2: { cellWidth: 34, halign: 'center' },
+            1: { cellWidth: 142 },
+            2: { cellWidth: 28, halign: 'center' },
           },
           head: [['Bil.', 'Mata Pelajaran', 'Tempoh']],
           body: schoolTeaching.map((s, i) => [`${i + 1}.`, s.subject, `${s.years} tahun`]),
@@ -454,10 +503,10 @@ export function generateProfessionalProfilePdf(
           startY: cursorY,
           columnStyles: {
             0: { cellWidth: 12, halign: 'center' },
-            1: { cellWidth: 54 },
+            1: { cellWidth: 50 },
             2: { cellWidth: 52 },
             3: { cellWidth: 40 },
-            4: { cellWidth: 24, halign: 'center' },
+            4: { cellWidth: 28, halign: 'center' },
           },
           head: [['Bil.', 'Institusi / Organisasi', 'Bidang / Modul', 'Jenis Pengajaran', 'Tempoh']],
           body: extTeaching.map((e, i) => [
@@ -473,17 +522,19 @@ export function generateProfessionalProfilePdf(
     }
 
     // =========================================================
-    // 4. PENGLIBATAN DALAM 6 FUNGSI TERAS IAB (TABLE BERASINGAN)
+    // 4. PENGLIBATAN DALAM 6 FUNGSI TERAS IAB (DITAPIS MENGIKUT TAHUN)
     // =========================================================
-    const f1Trainings = staffFunctions?.trainings || [];
-    const f1Programs = staffFunctions?.programManagements || [];
+    const f1Trainings = (staffFunctions?.trainings || []).filter((t) => yearMatches(t.year));
+    const f1Programs = (staffFunctions?.programManagements || []).filter((p) =>
+      yearMatches(p.year)
+    );
     const fungsi1Items = [
       ...f1Trainings.map((t) => ({ name: t.moduleName, role: t.role, year: t.year })),
       ...f1Programs.map((p) => ({ name: p.programName, role: p.role, year: p.year })),
     ];
-    const f2Consults = staffFunctions?.consultations || [];
-    const f5Npqel = staffFunctions?.npqelSupervisions || [];
-    const f5Evals = staffFunctions?.programEvaluations || [];
+    const f2Consults = (staffFunctions?.consultations || []).filter((c) => yearMatches(c.year));
+    const f5Npqel = (staffFunctions?.npqelSupervisions || []).filter((n) => yearMatches(n.year));
+    const f5Evals = (staffFunctions?.programEvaluations || []).filter((e) => yearMatches(e.year));
     const f5Combined = [
       ...f5Npqel.map((n) => ({
         type: 'Penyeliaan NPQEL',
@@ -498,9 +549,10 @@ export function generateProfessionalProfilePdf(
         year: e.year,
       })),
     ];
-    const f6Think = staffFunctions?.thinkTankEntries || [];
+    const f6Think = (staffFunctions?.thinkTankEntries || []).filter((tk) => yearMatches(tk.year));
 
-    drawSectionTitle('4. Penglibatan Dalam 6 Fungsi Teras IAB', 34);
+    const yearSuffix = selectedYear !== 'ALL' ? ` (Tahun ${selectedYear})` : '';
+    drawSectionTitle(`4. Penglibatan Dalam 6 Fungsi Teras IAB${yearSuffix}`, 34);
 
     // Fungsi 1
     drawSubTableTitle('Fungsi 1: Latihan dan Pembangunan');
@@ -540,15 +592,15 @@ export function generateProfessionalProfilePdf(
     });
     syncCursorFromTable();
 
-    // Fungsi 3
+    // Fungsi 3 (Saiz cell Peranan / Pencapaian sama saiz dengan Peranan di Fungsi 2: 48mm)
     drawSubTableTitle('Fungsi 3: Penyelidikan');
     autoTable(doc, {
       ...baseTableStyles,
       startY: cursorY,
       columnStyles: {
         0: { cellWidth: 12, halign: 'center' },
-        1: { cellWidth: 94 },
-        2: { cellWidth: 54 },
+        1: { cellWidth: 100 },
+        2: { cellWidth: 48 },
         3: { cellWidth: 22, halign: 'center' },
       },
       head: [['Bil.', 'Tajuk Penyelidikan', 'Peranan / Pencapaian', 'Tahun']],
@@ -747,13 +799,7 @@ export function generateProfessionalProfilePdf(
     // 6. REKOD PENCAPAIAN & PENGIKTIRAFAN
     // =========================================================
     const achievementRows: string[][] = [
-      ...apcAwards.map((a, idx) => [
-        `${idx + 1}.`,
-        'Anugerah APC',
-        a.awardName,
-        '-',
-        a.year,
-      ]),
+      ...apcAwards.map((a, idx) => [`${idx + 1}.`, 'Anugerah APC', a.awardName, '-', a.year]),
       ...innovations.map((inv, idx) => [
         `${apcAwards.length + idx + 1}.`,
         `Inovasi (${inv.innovationType})`,
@@ -792,9 +838,9 @@ export function generateProfessionalProfilePdf(
     syncCursorFromTable();
 
     // =========================================================
-    // 7. SUMBANGAN LUAR
+    // 7. SUMBANGAN LUAR (DITAPIS MENGIKUT TAHUN)
     // =========================================================
-    drawSectionTitle('7. Sumbangan Luar', 32);
+    drawSectionTitle(`7. Sumbangan Luar${yearSuffix}`, 32);
     autoTable(doc, {
       ...baseTableStyles,
       startY: cursorY,
@@ -806,8 +852,8 @@ export function generateProfessionalProfilePdf(
       },
       head: [['Bil.', 'Nama Aktiviti / Program', 'Peranan Pegawai', 'Tahun']],
       body:
-        externalContributions.length > 0
-          ? externalContributions.map((ec, idx) => [
+        filteredExternalContributions.length > 0
+          ? filteredExternalContributions.map((ec, idx) => [
               `${idx + 1}.`,
               ec.activityName,
               ec.role,
@@ -821,7 +867,7 @@ export function generateProfessionalProfilePdf(
   // =========================================================
   // PENGESAHAN & RUANGAN TANDATANGAN DI BAHAGIAN PALING BAWAH
   // =========================================================
-  ensureSpace(48);
+  ensureSpace(58);
   cursorY += 4;
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.35);
@@ -856,6 +902,22 @@ export function generateProfessionalProfilePdf(
     doc.setFontSize(9);
     doc.setTextColor(51, 65, 85);
     doc.text(signerPosition, 14, cursorY);
+    cursorY += 4.8;
+  }
+
+  if (deptFormatted) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(51, 65, 85);
+    doc.text(deptFormatted, 14, cursorY);
+    cursorY += 4.8;
+  }
+
+  if (centerFormatted) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(51, 65, 85);
+    doc.text(centerFormatted, 14, cursorY);
     cursorY += 4.8;
   }
 

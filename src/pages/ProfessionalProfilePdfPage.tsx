@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Eye, FileText, X } from 'lucide-react';
+import { Calendar, Download, Eye, FileText, X } from 'lucide-react';
 import { DriveImage } from '../components/DriveImage';
 import { StaffScopeSelector, filterScopedProfilesForViewer } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
@@ -12,7 +12,11 @@ import {
 } from '../lib/constants';
 import { fetchDriveFileBlob } from '../services/apiClient';
 import { getStaffProfileBundle } from '../services/firestoreService';
-import { generateProfessionalProfilePdf, isIgnoredCvValue } from '../utils/pdfGenerator';
+import {
+  formatOrgTitleCase,
+  generateProfessionalProfilePdf,
+  isIgnoredCvValue,
+} from '../utils/pdfGenerator';
 import type {
   Certificate,
   CompetencyRecord,
@@ -43,6 +47,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
 }) => {
   const { userAccount } = useAuth();
   const { showToast } = useToast();
+  const currentYear = String(new Date().getFullYear());
 
   const canSelectOthers =
     Boolean(userAccount?.isAdmin) || userAccount?.role === 'L1' || userAccount?.role === 'L2';
@@ -55,6 +60,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   const [selectedStaffId, setSelectedStaffId] = useState<string>(
     initialStaffId || userAccount?.staffId || selectableProfiles[0]?.staffId || ''
   );
+  const [selectedYear, setSelectedYear] = useState<string>(currentYear);
 
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -112,7 +118,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
-  }, [selectedStaffId]);
+  }, [selectedStaffId, selectedYear]);
 
   const syncedSelectedProfile = useMemo(
     () => selectableProfiles.find((sp) => sp.staffId === selectedStaffId) || null,
@@ -138,6 +144,24 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     }
     return bundle?.profile || syncedSelectedProfile || null;
   }, [bundle?.profile, syncedSelectedProfile]);
+
+  const availableYears = useMemo(() => {
+    const yearSet = new Set<string>([currentYear]);
+    const fnData = bundle?.staffFunctions;
+    (fnData?.trainings || []).forEach((t) => t.year && yearSet.add(String(t.year).trim()));
+    (fnData?.programManagements || []).forEach((p) => p.year && yearSet.add(String(p.year).trim()));
+    (fnData?.consultations || []).forEach((c) => c.year && yearSet.add(String(c.year).trim()));
+    (fnData?.npqelSupervisions || []).forEach((n) => n.year && yearSet.add(String(n.year).trim()));
+    (fnData?.programEvaluations || []).forEach((e) => e.year && yearSet.add(String(e.year).trim()));
+    (fnData?.thinkTankEntries || []).forEach((tk) => tk.year && yearSet.add(String(tk.year).trim()));
+    (bundle?.publications || []).forEach((pub) => pub.year && yearSet.add(String(pub.year).trim()));
+    (bundle?.externalContributions || []).forEach(
+      (ec) => ec.year && yearSet.add(String(ec.year).trim())
+    );
+    return Array.from(yearSet)
+      .filter((y) => /^\d{4}$/.test(y))
+      .sort((a, b) => Number(b) - Number(a));
+  }, [bundle, currentYear]);
 
   const handlePreviewCv = async () => {
     if (!resolvedProfile || !userAccount) {
@@ -181,7 +205,8 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
           certificates: bundle?.certificates || [],
           photoDataUrl,
         },
-        'lengkap'
+        'lengkap',
+        selectedYear
       );
 
       const url = URL.createObjectURL(blob);
@@ -226,12 +251,21 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     []
   );
 
+  const yearMatches = (yearVal: string | undefined | null) =>
+    selectedYear === 'ALL' || String(yearVal || '').trim() === selectedYear;
+
+  const yearSuffix = selectedYear !== 'ALL' ? ` (Tahun ${selectedYear})` : '';
+
   const p = resolvedProfile;
   const pii = bundle?.pii;
   const sortedQuals = sortQualificationsHighestFirst(bundle?.qualifications || []);
   const sortedPubs = sortPublicationsDefault(bundle?.publications || []);
-  const researchPubs = sortedPubs.filter((pub) => pub.type === 'Penyelidikan');
-  const publicationPubs = sortedPubs.filter((pub) => pub.type !== 'Penyelidikan');
+  const researchPubs = sortedPubs
+    .filter((pub) => pub.type === 'Penyelidikan')
+    .filter((pub) => yearMatches(pub.year));
+  const publicationPubs = sortedPubs
+    .filter((pub) => pub.type !== 'Penyelidikan')
+    .filter((pub) => yearMatches(pub.year));
 
   const compItems = bundle?.competencies?.items || [];
   const digitalExpertiseEntries = bundle?.digitalExpertise?.entries || [];
@@ -250,8 +284,8 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     [];
 
   const fn = bundle?.staffFunctions;
-  const trainings = fn?.trainings || [];
-  const programManagements = fn?.programManagements || [];
+  const trainings = (fn?.trainings || []).filter((t) => yearMatches(t.year));
+  const programManagements = (fn?.programManagements || []).filter((pg) => yearMatches(pg.year));
   const fungsi1Items = [
     ...trainings.map((t) => ({ id: `tr-${t.id}`, name: t.moduleName, role: t.role, year: t.year })),
     ...programManagements.map((pg) => ({
@@ -261,9 +295,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
       year: pg.year,
     })),
   ];
-  const consultations = fn?.consultations || [];
-  const npqelSupervisions = fn?.npqelSupervisions || [];
-  const programEvaluations = fn?.programEvaluations || [];
+  const consultations = (fn?.consultations || []).filter((c) => yearMatches(c.year));
+  const npqelSupervisions = (fn?.npqelSupervisions || []).filter((n) => yearMatches(n.year));
+  const programEvaluations = (fn?.programEvaluations || []).filter((ev) => yearMatches(ev.year));
   const fungsi5Items = [
     ...npqelSupervisions.map((n) => ({
       id: `npqel-${n.id}`,
@@ -280,7 +314,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
       year: ev.year,
     })),
   ];
-  const thinkTankEntries = fn?.thinkTankEntries || [];
+  const thinkTankEntries = (fn?.thinkTankEntries || []).filter((tk) => yearMatches(tk.year));
 
   const ach = bundle?.staffAchievements;
   const apcAwards = ach?.apcAwards || [];
@@ -312,7 +346,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     })),
   ];
 
-  const externalContributions = bundle?.externalContributions || [];
+  const externalContributions = (bundle?.externalContributions || []).filter((ec) =>
+    yearMatches(ec.year)
+  );
 
   const profileInfoItems = p
     ? [
@@ -348,15 +384,20 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   const mastheadSubtitleParts = p
     ? [
         !isIgnoredCvValue(p.position) ? p.position : '',
-        !isIgnoredCvValue(p.grade) ? `Hakiki: ${p.grade}` : '',
+        !isIgnoredCvValue(p.grade) ? `Gred: ${p.grade}` : '',
         !isIgnoredCvValue(p.kupGrade) ? `KUP: ${p.kupGrade}` : '',
       ].filter(Boolean)
     : [];
 
-  const mastheadOrgParts = p
+  const deptFormatted =
+    p && !isIgnoredCvValue(p.departmentName) ? formatOrgTitleCase(p.departmentName) : '';
+  const centerFormatted =
+    p && !isIgnoredCvValue(p.centerName) ? formatOrgTitleCase(p.centerName) : '';
+
+  const mastheadContactParts = p
     ? [
-        !isIgnoredCvValue(p.departmentName) ? p.departmentName : '',
-        !isIgnoredCvValue(p.centerName) ? p.centerName : '',
+        !isIgnoredCvValue(p.officialEmail) ? `Emel Rasmi: ${p.officialEmail}` : '',
+        !isIgnoredCvValue(pii?.phone) ? `Tel: ${pii?.phone}` : '',
       ].filter(Boolean)
     : [];
 
@@ -380,6 +421,26 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
               onSelectStaffId={setSelectedStaffId}
             />
           )}
+
+          <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+            <Calendar className="w-3.5 h-3.5 text-[#0B1F3B] shrink-0" />
+            <label htmlFor="cv-year-filter" className="text-xs font-semibold text-slate-600">
+              Tahun (Fungsi &amp; Sumbangan Luar):
+            </label>
+            <select
+              id="cv-year-filter"
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(e.target.value)}
+              className="text-xs font-semibold text-[#0B1F3B] bg-transparent focus:outline-none cursor-pointer"
+            >
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+              <option value="ALL">Semua Tahun</option>
+            </select>
+          </div>
 
           <button
             type="button"
@@ -406,16 +467,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
         </div>
       ) : (
         <div className="bg-white border border-slate-200 rounded-xl max-w-4xl mx-auto overflow-hidden shadow-sm">
-          {/* Official Executive Header (Tanpa ID Staf) */}
-          <div className="bg-[#0B1F3B] text-white px-8 py-6 border-b-2 border-[#C69738] flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-bold tracking-widest text-[#F5D076] uppercase">
-                INSTITUT AMINUDDIN BAKI · KEMENTERIAN PENDIDIKAN
-              </p>
-              <h3 className="text-lg font-extrabold mt-1 tracking-tight">
-                CURRICULUM VITAE (CV)
-              </h3>
-            </div>
+          {/* Header Banner: CURRICULUM VITAE (CV) sahaja */}
+          <div className="bg-[#0B1F3B] text-white px-8 py-5 border-b-2 border-[#C69738] flex flex-wrap items-center justify-between gap-4">
+            <h3 className="text-xl font-extrabold tracking-tight">CURRICULUM VITAE (CV)</h3>
             <div className="text-right">
               <p className="text-[11px] text-slate-300 uppercase tracking-wider">Tarikh</p>
               <p className="text-xs font-semibold text-white mt-0.5">{todayFormatted}</p>
@@ -425,7 +479,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
           <div className="p-8 space-y-8 text-xs">
             {/* Bio Identity Masthead */}
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 pb-6 border-b border-slate-200">
-              <div className="space-y-2 min-w-0">
+              <div className="space-y-1.5 min-w-0">
                 <h4 className="text-2xl font-extrabold text-[#0B1F3B] tracking-tight">
                   {!isIgnoredCvValue(p.fullName) ? p.fullName : 'Pegawai IAB'}
                 </h4>
@@ -434,14 +488,14 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     {mastheadSubtitleParts.join(' · ')}
                   </p>
                 )}
-                {mastheadOrgParts.length > 0 && (
-                  <p className="text-slate-700 font-medium">{mastheadOrgParts.join(' · ')}</p>
+                {deptFormatted && <p className="text-slate-700 font-medium">{deptFormatted}</p>}
+                {centerFormatted && (
+                  <p className="text-slate-700 font-medium">{centerFormatted}</p>
                 )}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-500 pt-1">
-                  {!isIgnoredCvValue(p.officialEmail) && <span>Emel Rasmi: {p.officialEmail}</span>}
-                  {!isIgnoredCvValue(pii?.phone) && <span>Tel: {pii?.phone}</span>}
-                  {!isIgnoredCvValue(p.scheme) && <span>Skim: {p.scheme}</span>}
-                </div>
+                <p className="text-slate-700 font-medium">Institut Aminuddin Baki</p>
+                {mastheadContactParts.length > 0 && (
+                  <p className="text-slate-500 pt-1">{mastheadContactParts.join(' · ')}</p>
+                )}
               </div>
               <DriveImage
                 driveFileId={p.photoDisplayUrl}
@@ -454,14 +508,14 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
               {/* 1. PROFIL PEGAWAI */}
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
-                  1. Profil Pegawai (Maklumat Peribadi, Perkhidmatan &amp; Organisasi)
+                  1. Profil Pegawai
                 </h5>
                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
                         <th className="py-2.5 px-3 w-64">Perkara</th>
-                        <th className="py-2.5 px-3">Maklumat Direkodkan</th>
+                        <th className="py-2.5 px-3">MAKLUMAT PERIBADI</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
@@ -553,10 +607,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                           <table className="w-full text-left border-collapse">
                             <thead>
                               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                                <th className="py-2 px-3 w-10">Bil.</th>
+                                <th className="py-2 px-3 w-12">Bil.</th>
                                 <th className="py-2 px-3">Bidang / Modul</th>
                                 <th className="py-2 px-3">Jenis Pengajaran</th>
-                                <th className="py-2 px-3 w-32 text-center">Tempoh</th>
+                                <th className="py-2 px-3 w-28 text-center">Tempoh</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
@@ -585,9 +639,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                           <table className="w-full text-left border-collapse">
                             <thead>
                               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                                <th className="py-2 px-3 w-10">Bil.</th>
+                                <th className="py-2 px-3 w-12">Bil.</th>
                                 <th className="py-2 px-3">Mata Pelajaran</th>
-                                <th className="py-2 px-3 w-32 text-center">Tempoh</th>
+                                <th className="py-2 px-3 w-28 text-center">Tempoh</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
@@ -615,7 +669,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                           <table className="w-full text-left border-collapse">
                             <thead>
                               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                                <th className="py-2 px-3 w-10">Bil.</th>
+                                <th className="py-2 px-3 w-12">Bil.</th>
                                 <th className="py-2 px-3">Institusi / Organisasi</th>
                                 <th className="py-2 px-3">Bidang / Modul</th>
                                 <th className="py-2 px-3">Jenis Pengajaran</th>
@@ -643,10 +697,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                 )}
               </section>
 
-              {/* 4. PENGLIBATAN 6 FUNGSI TERAS IAB (TABLE BERASINGAN) */}
+              {/* 4. PENGLIBATAN 6 FUNGSI TERAS IAB (DITAPIS MENGIKUT TAHUN) */}
               <section className="space-y-5">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
-                  4. Penglibatan Dalam 6 Fungsi Teras IAB
+                  4. Penglibatan Dalam 6 Fungsi Teras IAB{yearSuffix}
                 </h5>
 
                 {/* Fungsi 1 */}
@@ -658,9 +712,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Nama Program</th>
-                          <th className="py-2 px-3">Peranan</th>
+                          <th className="py-2 px-3 w-56">Peranan</th>
                           <th className="py-2 px-3 w-24 text-center">Tahun</th>
                         </tr>
                       </thead>
@@ -697,9 +751,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Tajuk / Program Konsultasi</th>
-                          <th className="py-2 px-3">Peranan</th>
+                          <th className="py-2 px-3 w-56">Peranan</th>
                           <th className="py-2 px-3 w-24 text-center">Tahun</th>
                         </tr>
                       </thead>
@@ -734,9 +788,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Tajuk Penyelidikan</th>
-                          <th className="py-2 px-3">Peranan / Pencapaian</th>
+                          <th className="py-2 px-3 w-56">Peranan / Pencapaian</th>
                           <th className="py-2 px-3 w-24 text-center">Tahun</th>
                         </tr>
                       </thead>
@@ -773,7 +827,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Kategori</th>
                           <th className="py-2 px-3">Tajuk Penerbitan</th>
                           <th className="py-2 px-3">Penerbit / Butiran</th>
@@ -814,7 +868,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Jenis Pentaksiran</th>
                           <th className="py-2 px-3">Program / Calon</th>
                           <th className="py-2 px-3">Peranan &amp; Skor</th>
@@ -853,7 +907,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Nama Jawatankuasa</th>
                           <th className="py-2 px-3">Peringkat</th>
                           <th className="py-2 px-3">Peranan &amp; Bidang Fokus</th>
@@ -907,7 +961,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Pensijilan</th>
                           <th className="py-2 px-3 w-32 text-center">Tahun Lulus</th>
                         </tr>
@@ -944,7 +998,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Nama Modul / CPD</th>
                           <th className="py-2 px-3">Sumbangan</th>
                           <th className="py-2 px-3 w-20 text-center">Tahun</th>
@@ -985,7 +1039,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Kategori Kepakaran</th>
                           <th className="py-2 px-3">Domain</th>
                           <th className="py-2 px-3">Subkepakaran</th>
@@ -1028,7 +1082,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                          <th className="py-2 px-3 w-10">Bil.</th>
+                          <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Kemahiran</th>
                           <th className="py-2 px-3">Kategori</th>
                           <th className="py-2 px-3 text-center">Tahap</th>
@@ -1074,7 +1128,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                        <th className="py-2.5 px-3 w-10">Bil.</th>
+                        <th className="py-2.5 px-3 w-12">Bil.</th>
                         <th className="py-2.5 px-3">Kategori Pencapaian</th>
                         <th className="py-2.5 px-3">Nama / Tajuk</th>
                         <th className="py-2.5 px-3">Peranan &amp; Butiran</th>
@@ -1106,16 +1160,16 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                 </div>
               </section>
 
-              {/* 7. SUMBANGAN LUAR */}
+              {/* 7. SUMBANGAN LUAR (DITAPIS MENGIKUT TAHUN) */}
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
-                  7. Sumbangan Luar
+                  7. Sumbangan Luar{yearSuffix}
                 </h5>
                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                        <th className="py-2.5 px-3 w-10">Bil.</th>
+                        <th className="py-2.5 px-3 w-12">Bil.</th>
                         <th className="py-2.5 px-3">Nama Aktiviti / Program</th>
                         <th className="py-2.5 px-3">Peranan Pegawai</th>
                         <th className="py-2.5 px-3 w-24 text-center">Tahun</th>
@@ -1161,6 +1215,8 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                     {!isIgnoredCvValue(p.position) && (
                       <p className="text-slate-700 text-xs">{p.position}</p>
                     )}
+                    {deptFormatted && <p className="text-slate-700 text-xs">{deptFormatted}</p>}
+                    {centerFormatted && <p className="text-slate-700 text-xs">{centerFormatted}</p>}
                     <p className="text-slate-600 text-xs">{todayFormatted}</p>
                   </div>
                 </div>
