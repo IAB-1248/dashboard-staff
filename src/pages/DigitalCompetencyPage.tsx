@@ -16,6 +16,7 @@ import {
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DigitalExpertiseSection } from '../components/DigitalExpertiseSection';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
+import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { DigitalCompetencyAnalyticsView } from '../components/analytics/CompetencyAnalytics';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
@@ -189,6 +190,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
     title: string;
     blobUrl: string;
     mimeType: string;
+    fileName?: string;
   } | null>(null);
   const [loadingCertPreviewId, setLoadingCertPreviewId] = useState<string | null>(null);
 
@@ -552,6 +554,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
         title: item.certificateTitle || `Sijil ${item.categoryName}`,
         blobUrl: res.blobUrl,
         mimeType: res.mimeType,
+        fileName: res.fileName,
       });
     } catch (err: any) {
       showToast('error', err?.message || 'Gagal membuka fail sijil daripada Google Drive.');
@@ -801,11 +804,15 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                                 type="button"
                                 onClick={() => handlePreviewCompetencyCert(item)}
                                 disabled={loadingCertPreviewId === item.categoryId + item.categoryName}
-                                className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60"
+                                className="inline-flex items-center gap-1.5 py-1 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60 touch-manipulation"
                                 title={item.certificateTitle || 'Lihat Sijil Kursus'}
                               >
                                 <span>Ada</span>
-                                <span className="underline text-neutral-900 font-semibold">[preview]</span>
+                                <span className="underline text-neutral-900 font-semibold">
+                                  {loadingCertPreviewId === item.categoryId + item.categoryName
+                                    ? '[memuatkan...]'
+                                    : '[preview]'}
+                                </span>
                               </button>
                             ) : item.hasCertificate ? (
                               <span className="text-amber-700 font-medium">Ada (belum muat naik)</span>
@@ -946,11 +953,15 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                                 type="button"
                                 onClick={() => handlePreviewCompetencyCert(item)}
                                 disabled={loadingCertPreviewId === item.categoryId + item.categoryName}
-                                className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60"
+                                className="inline-flex items-center gap-1.5 py-1 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60 touch-manipulation"
                                 title={item.certificateTitle || 'Lihat Sijil Kursus'}
                               >
                                 <span>Ada</span>
-                                <span className="underline text-neutral-900 font-semibold">[preview]</span>
+                                <span className="underline text-neutral-900 font-semibold">
+                                  {loadingCertPreviewId === item.categoryId + item.categoryName
+                                    ? '[memuatkan...]'
+                                    : '[preview]'}
+                                </span>
                               </button>
                             ) : item.hasCertificate ? (
                               <span className="text-amber-700 font-medium">Ada (belum muat naik)</span>
@@ -1554,12 +1565,12 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
       {/* Certificate preview modal */}
       {compCertPreview && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-2 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-xl max-w-4xl w-full h-[85vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <div className="bg-white rounded-xl max-w-4xl w-full h-[92dvh] sm:h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#0B1F3B] truncate">{compCertPreview.title}</h3>
               <button
                 type="button"
@@ -1567,27 +1578,31 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                   if (compCertPreview.blobUrl) URL.revokeObjectURL(compCertPreview.blobUrl);
                   setCompCertPreview(null);
                 }}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg"
+                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg touch-manipulation"
                 aria-label="Tutup paparan sijil"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 bg-slate-100 p-4 flex items-center justify-center overflow-auto">
-              {compCertPreview.mimeType.includes('pdf') ? (
-                <iframe
-                  src={compCertPreview.blobUrl}
+            {(compCertPreview.mimeType || '').toLowerCase().includes('pdf') ||
+            (compCertPreview.fileName || '').toLowerCase().endsWith('.pdf') ||
+            (compCertPreview.title || '').toLowerCase().endsWith('.pdf') ? (
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <PdfPreviewViewer
+                  blobUrl={compCertPreview.blobUrl}
                   title={compCertPreview.title}
-                  className="w-full h-full rounded-lg border border-slate-200 bg-white"
+                  fileName={compCertPreview.fileName}
                 />
-              ) : (
+              </div>
+            ) : (
+              <div className="flex-1 bg-slate-100 p-3 sm:p-4 flex items-center justify-center overflow-auto">
                 <img
                   src={compCertPreview.blobUrl}
                   alt={compCertPreview.title}
                   className="max-w-full max-h-full object-contain rounded-lg shadow"
                 />
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}

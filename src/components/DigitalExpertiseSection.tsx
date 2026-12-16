@@ -72,7 +72,12 @@ interface DigitalExpertiseSectionProps {
   onEntriesUpdated: (entries: DigitalExpertiseEntry[]) => void;
   onProposalCreated: (proposal: SubkepakaranProposal) => void;
   onCertificateCreated: (cert: Certificate) => void;
-  onOpenPreview: (preview: { title: string; blobUrl: string; mimeType: string }) => void;
+  onOpenPreview: (preview: {
+    title: string;
+    blobUrl: string;
+    mimeType: string;
+    fileName?: string;
+  }) => void;
 }
 
 function normalizeHttpUrl(raw: string): string {
@@ -341,6 +346,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
         title: ev.fileName || ev.evidenceTypeLabel,
         blobUrl,
         mimeType: ev.pendingFile.type || 'application/octet-stream',
+        fileName: ev.pendingFile.name || ev.fileName,
       });
       return;
     }
@@ -352,6 +358,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
         title: ev.fileName || ev.evidenceTypeLabel,
         blobUrl: res.blobUrl,
         mimeType: res.mimeType,
+        fileName: res.fileName || ev.fileName,
       });
     } catch (err: any) {
       showToast('error', err?.message || 'Gagal membuka fail bukti daripada Google Drive.');
