@@ -36,6 +36,25 @@ declare global {
 
 const BOOTSTRAP_ADMIN_EMAIL = 'iab-1248@moe-dl.edu.my';
 
+const ALLOWED_LOGIN_EMAIL_DOMAIN = 'iab.moe.gov.my';
+const ALLOWED_LOGIN_EXCEPTION_EMAILS = new Set([
+  'iab-1248@moe-dl.edu.my',
+  'amantaro2027a@gmail.com',
+  'wan.aman2021@gmail.com',
+  'wan.aman2022@gmail.com',
+]);
+
+export function isAllowedLoginEmail(email?: string | null): boolean {
+  const normalized = (email || '').toLowerCase().trim();
+  if (!normalized) return false;
+  const parts = normalized.split('@');
+  if (parts.length !== 2 || !parts[0]) return false;
+  return (
+    parts[1] === ALLOWED_LOGIN_EMAIL_DOMAIN ||
+    ALLOWED_LOGIN_EXCEPTION_EMAILS.has(normalized)
+  );
+}
+
 export function loadFirebaseConfig(): FirebaseAppletConfig {
   const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
   if (!fs.existsSync(cfgPath)) {
@@ -170,6 +189,12 @@ export async function verifyBearerCaller(req: Request): Promise<CallerContext> {
 
   if (!emailVerified) {
     throw new Error('FORBIDDEN_UNVERIFIED: Emel anda belum disahkan.');
+  }
+
+  if (!isAllowedLoginEmail(email)) {
+    throw new Error(
+      'FORBIDDEN_DOMAIN: Hanya e-mel berdomain @iab.moe.gov.my atau e-mel yang diberi kebenaran khas sahaja dibenarkan.'
+    );
   }
 
   let userDoc: Record<string, any> | null = null;

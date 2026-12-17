@@ -2,10 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   Clock,
-  Info,
-  KeyRound,
   Link2,
-  Lock,
   LogOut,
   Mail,
   RefreshCw,
@@ -18,8 +15,6 @@ interface LoginPageProps {
   onBackToWelcome: () => void;
 }
 
-type LoginTab = 'login' | 'forgot';
-
 export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
   const { showToast } = useToast();
   const {
@@ -30,46 +25,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
     clearAuthError,
     clearPendingLink,
     loginWithGoogle,
-    loginWithEmail,
     completeAccountLinkWithPassword,
-    sendResetPassword,
     resendVerificationEmail,
     refreshAuthUser,
     logout,
   } = useAuth();
 
-  const [tab, setTab] = useState<LoginTab>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [linkPassword, setLinkPassword] = useState('');
   const [busy, setBusy] = useState(false);
-
-  const handleEmailLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await loginWithEmail(email, password);
-    } catch {
-      // Handled by authError
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim()) return;
-    setBusy(true);
-    try {
-      await sendResetPassword(email);
-      showToast('success', 'Pautan tetapan semula kata laluan telah dihantar ke emel anda.');
-      setTab('login');
-    } catch {
-      // Handled by authError
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleCompleteLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,7 +132,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
             </p>
             {isPending && (
               <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 mt-3 leading-relaxed">
-                Jika anda sudah mempunyai rekod tersimpan sebelum ini, sila klik <strong>Log Keluar</strong> dan log masuk menggunakan butang <strong>Log Masuk dengan Google</strong> dengan alamat emel tepat yang mengandungi rekod anda.
+                Jika anda sudah mempunyai rekod tersimpan sebelum ini, sila klik <strong>Log Keluar</strong> dan log masuk menggunakan butang <strong>Teruskan dengan Google</strong> dengan alamat emel tepat yang mengandungi rekod anda.
               </p>
             )}
           </div>
@@ -228,7 +191,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
             Portal Pengurusan Modal Insan dan Kepakaran
           </h1>
           <p className="text-sm text-slate-300 leading-relaxed text-center max-w-md mx-auto">
-            Sentiasa log masuk menggunakan butang <strong>Log Masuk dengan Google</strong> dengan emel rasmi yang sama pada setiap peranti.
+            Sentiasa log masuk menggunakan butang <strong>Teruskan dengan Google</strong> dengan emel rasmi yang sama pada setiap peranti.
           </p>
         </div>
       </div>
@@ -293,8 +256,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                   </p>
                 </div>
                 <h2 className="text-xl font-extrabold text-[#0B1F3B] pt-2">Log Masuk Sistem</h2>
-                <p className="text-xs text-slate-500">
-                  Pilih kaedah pengesahan rasmi anda di bawah.
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Log masuk menggunakan akaun institusi anda untuk mengakses aplikasi. Hanya e-mel berdomain @iab.moe.gov.my sahaja dibenarkan.
                 </p>
               </div>
 
@@ -331,114 +294,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToWelcome }) => {
                     d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                   />
                 </svg>
-                Log Masuk dengan Google
+                Teruskan dengan Google
               </button>
-
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2 leading-relaxed">
-                <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold">Akses Merentas Peranti:</span> Sentiasa gunakan{' '}
-                  <strong>Log Masuk dengan Google</strong> dengan alamat emel tepat yang sudah
-                  mengandungi rekod tersimpan anda pada setiap peranti. Setiap ID emel adalah unik
-                  dalam sistem.
-                </div>
-              </div>
-
-              <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-slate-200" />
-                <span className="shrink mx-3 text-xs text-slate-400">atau Emel & Kata Laluan</span>
-                <div className="flex-grow border-t border-slate-200" />
-              </div>
-
-              {/* Segmented Tabs */}
-              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
-                {(
-                  [
-                    ['login', 'Log Masuk'],
-                    ['forgot', 'Lupa Kata Laluan'],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => {
-                      clearAuthError();
-                      setTab(k);
-                    }}
-                    className={`py-2 px-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap text-center ${
-                      tab === k
-                        ? 'bg-white text-[#0B1F3B] shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              {tab === 'login' && (
-                <form onSubmit={handleEmailLogin} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Emel Rasmi</label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="nama@iab.moe.gov.my atau nama@gmail.com"
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Kata Laluan</label>
-                    <input
-                      type="password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50 transition-colors shadow-xs"
-                  >
-                    <Lock className="w-4 h-4" />
-                    {busy ? 'Mengesahkan...' : 'Log Masuk'}
-                  </button>
-                </form>
-              )}
-
-
-
-              {tab === 'forgot' && (
-                <form onSubmit={handleForgotPassword} className="space-y-4">
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    Masukkan alamat emel anda untuk menerima pautan tetapan semula kata laluan.
-                  </p>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Emel Berdaftar</label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="nama@iab.moe.gov.my atau nama@gmail.com"
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50 transition-colors shadow-xs"
-                  >
-                    <KeyRound className="w-4 h-4" />
-                    {busy ? 'Menghantar...' : 'Hantar Pautan Tetapan Semula'}
-                  </button>
-                </form>
-              )}
             </>
           )}
         </div>

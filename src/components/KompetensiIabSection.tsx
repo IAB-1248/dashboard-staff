@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PdfPreviewViewer } from './PdfPreviewViewer';
 import { useToast } from './Toast';
 import { auth } from '../lib/firebase';
 import {
@@ -1221,38 +1222,41 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
 
       {previewDoc && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-2 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-xl max-w-4xl w-full h-[85vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div className="bg-white rounded-xl max-w-4xl w-full h-[92dvh] sm:h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-3">
               <h3 className="text-sm font-bold text-[#0B1F3B] truncate">{previewDoc.title}</h3>
               <button
                 type="button"
                 onClick={closePreview}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg"
+                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg touch-manipulation"
                 aria-label="Tutup pratonton fail sijil"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 bg-slate-100 p-4 flex items-center justify-center overflow-auto">
-              {previewDoc.mimeType.includes('pdf') ||
-              previewDoc.fileName.toLowerCase().endsWith('.pdf') ? (
-                <iframe
-                  src={previewDoc.blobUrl}
+            {(previewDoc.mimeType || '').toLowerCase().includes('pdf') ||
+            (previewDoc.fileName || '').toLowerCase().endsWith('.pdf') ||
+            (previewDoc.title || '').toLowerCase().endsWith('.pdf') ? (
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <PdfPreviewViewer
+                  blobUrl={previewDoc.blobUrl}
                   title={previewDoc.title}
-                  className="w-full h-full rounded-lg border border-slate-200 bg-white"
+                  fileName={previewDoc.fileName}
                 />
-              ) : (
+              </div>
+            ) : (
+              <div className="flex-1 bg-slate-100 p-3 sm:p-4 flex items-center justify-center overflow-auto">
                 <img
                   src={previewDoc.blobUrl}
                   alt={previewDoc.title}
                   className="max-w-full max-h-full object-contain rounded-lg shadow"
                 />
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}

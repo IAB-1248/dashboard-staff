@@ -22,7 +22,11 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { BOOTSTRAP_ADMIN_EMAIL } from '../lib/constants';
+import {
+  ALLOWED_LOGIN_EMAIL_DOMAIN,
+  BOOTSTRAP_ADMIN_EMAIL,
+  isAllowedLoginEmail,
+} from '../lib/constants';
 import { ensureInitialSystemDefaults, logAudit, sha256Hex } from '../services/firestoreService';
 import type { UserAccount, UserInvitation } from '../types/iab';
 
@@ -94,6 +98,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): Promise<'ok' | 'unverified' | 'blocked'> => {
     const uid = fbUser.uid;
     const email = (fbUser.email || '').toLowerCase().trim();
+    if (!isAllowedLoginEmail(email)) {
+      setAuthError(
+        `Akses ditolak bagi e-mel "${email || 'tidak diketahui'}". Hanya e-mel berdomain @${ALLOWED_LOGIN_EMAIL_DOMAIN} atau e-mel yang diberi kebenaran khas sahaja dibenarkan log masuk.`
+      );
+      await signOut(auth);
+      setUserAccount(null);
+      return 'blocked';
+    }
+
     const providers = fbUser.providerData.map((p) => p.providerId).filter(Boolean);
     const isBootstrap = email === BOOTSTRAP_ADMIN_EMAIL && fbUser.emailVerified;
     const emailHash = email ? await sha256Hex(email) : '';
@@ -187,7 +200,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthError(
         `Emel ${email} sudah didaftarkan dalam sistem${
           existingReg.staffId ? ` (ID Staf: ${existingReg.staffId})` : ''
-        }. Sila gunakan butang "Log Masuk dengan Google" dengan alamat emel tepat yang sudah mengandungi rekod tersimpan anda pada setiap peranti.`
+        }. Sila gunakan butang "Teruskan dengan Google" dengan alamat emel tepat yang sudah mengandungi rekod tersimpan anda pada setiap peranti.`
       );
       await signOut(auth);
       setUserAccount(null);
@@ -208,7 +221,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             invData.claimedByUid !== uid
           ) {
             setAuthError(
-              `Emel ${email} telah dituntut oleh akaun sedia ada dalam sistem. Sila log masuk menggunakan butang "Log Masuk dengan Google" dengan alamat emel tepat anda seperti pada peranti asal.`
+              `Emel ${email} telah dituntut oleh akaun sedia ada dalam sistem. Sila log masuk menggunakan butang "Teruskan dengan Google" dengan alamat emel tepat anda seperti pada peranti asal.`
             );
             await signOut(auth);
             setUserAccount(null);
@@ -388,7 +401,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       const res = await signInWithPopup(auth, provider);
-      if (auth.currentUser && auth.currentUser.uid === res.user.uid) {
+      if (isAllowedLoginEmail(res.user.email) && auth.currentUser && auth.currentUser.uid === res.user.uid) {
         await logAudit({
           actionType: 'LOGIN_GOOGLE',
           targetType: 'users',
@@ -416,8 +429,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithEmail = async (email: string, password: string) => {
     setAuthError(null);
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!isAllowedLoginEmail(trimmedEmail)) {
+      const msg = `Akses ditolak bagi e-mel "${trimmedEmail || 'tidak diketahui'}". Hanya e-mel berdomain @${ALLOWED_LOGIN_EMAIL_DOMAIN} atau e-mel yang diberi kebenaran khas sahaja dibenarkan log masuk.`;
+      setAuthError(msg);
+      throw new Error(msg);
+    }
     try {
-      const res = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const res = await signInWithEmailAndPassword(auth, trimmedEmail, password);
       if (res.user.emailVerified && auth.currentUser && auth.currentUser.uid === res.user.uid) {
         await logAudit({
           actionType: 'LOGIN_EMAIL',

@@ -309,21 +309,23 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
         </nav>
 
         <div className="p-4 border-t border-white/10 bg-[#08172D]">
-          <div className="mb-3">
+          <div className={isAdmin ? 'mb-3' : ''}>
             <p className="text-xs font-semibold text-white truncate">{userAccount.displayName}</p>
             <p className="text-xs text-slate-400 truncate">
               {ROLE_SHORT_LABELS[userAccount.role]}
               {userAccount.isAdmin ? ' · Admin' : ''}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 bg-white/5 hover:bg-red-900/50 hover:text-white rounded-lg border border-white/10 transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Log Keluar
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 bg-white/5 hover:bg-red-900/50 hover:text-white rounded-lg border border-white/10 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Log Keluar
+            </button>
+          )}
         </div>
       </aside>
 
@@ -352,16 +354,18 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             <nav className="flex-1 px-3 py-4 overflow-y-auto">
               {renderNavGroups()}
             </nav>
-            <div className="p-4 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => logout()}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-medium text-white bg-white/10 rounded-lg"
-              >
-                <LogOut className="w-4 h-4" />
-                Log Keluar
-              </button>
-            </div>
+            {isAdmin && (
+              <div className="p-4 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => logout()}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-medium text-white bg-white/10 rounded-lg"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Log Keluar
+                </button>
+              </div>
+            )}
           </aside>
         </div>
       )}

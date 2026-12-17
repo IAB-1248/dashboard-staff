@@ -20,6 +20,27 @@ import type {
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'iab-1248@moe-dl.edu.my';
 
+export const ALLOWED_LOGIN_EMAIL_DOMAIN = 'iab.moe.gov.my';
+
+export const ALLOWED_LOGIN_EXCEPTION_EMAILS: readonly string[] = [
+  'iab-1248@moe-dl.edu.my',
+  'amantaro2027a@gmail.com',
+  'wan.aman2021@gmail.com',
+  'wan.aman2022@gmail.com',
+];
+
+export function isAllowedLoginEmail(email?: string | null): boolean {
+  const normalized = (email || '').toLowerCase().trim();
+  if (!normalized) return false;
+  const parts = normalized.split('@');
+  if (parts.length !== 2 || !parts[0]) return false;
+  const domain = parts[1];
+  return (
+    domain === ALLOWED_LOGIN_EMAIL_DOMAIN ||
+    ALLOWED_LOGIN_EXCEPTION_EMAILS.includes(normalized)
+  );
+}
+
 export const ROLE_LABELS: Record<UserRole, string> = {
   L0: 'L0 — Admin',
   L1: 'L1 — Ketua Pusat',

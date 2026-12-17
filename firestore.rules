@@ -26,14 +26,26 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function authEmail() {
       return request.auth != null && 'email' in request.auth.token && request.auth.token.email is string
         ? request.auth.token.email.lower()
         : '';
+    }
+
+    function isAllowedAuthEmail() {
+      return authEmail().matches('^[^@]+@iab\\.moe\\.gov\\.my$')
+        || authEmail() in [
+          'iab-1248@moe-dl.edu.my',
+          'amantaro2027a@gmail.com',
+          'wan.aman2021@gmail.com',
+          'wan.aman2022@gmail.com'
+        ];
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && isAllowedAuthEmail();
     }
 
     function authEmailHash() {
@@ -1356,10 +1368,10 @@ service cloud.firestore {
 
     // 1. users
     match /users/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow get: if isSignedIn() && isAllowedAuthEmail() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
 
-      allow create: if isSignedIn() && isValidId(uid) && isValidUserAccount(incoming())
+      allow create: if isSignedIn() && isAllowedAuthEmail() && isValidId(uid) && isValidUserAccount(incoming())
         && hasCreatedTimestamps(incoming())
         && (
           (isBootstrapAdmin() && request.auth.uid == uid && incoming().uid == uid && incoming().isAdmin == true && incoming().status == 'active')
@@ -1390,7 +1402,7 @@ service cloud.firestore {
           )
         );
 
-      allow update: if isSignedIn() && isValidId(uid) && isValidUserAccount(incoming())
+      allow update: if isSignedIn() && isAllowedAuthEmail() && isValidId(uid) && isValidUserAccount(incoming())
         && hasUpdatedTimestamps(incoming())
         && incoming().uid == existing().uid
         && (

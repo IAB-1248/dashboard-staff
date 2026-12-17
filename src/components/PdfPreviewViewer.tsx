@@ -9,6 +9,7 @@ interface PdfPreviewViewerProps {
   blobUrl: string;
   title: string;
   fileName?: string;
+  showDownloadButton?: boolean;
 }
 
 const ZOOM_STEPS = [
@@ -23,6 +24,7 @@ export const PdfPreviewViewer: React.FC<PdfPreviewViewerProps> = ({
   blobUrl,
   title,
   fileName,
+  showDownloadButton = true,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pagesHostRef = useRef<HTMLDivElement | null>(null);
@@ -192,14 +194,16 @@ export const PdfPreviewViewer: React.FC<PdfPreviewViewerProps> = ({
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
 
-          <a
-            href={blobUrl}
-            download={safeDownloadName}
-            className="ml-1 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-md transition-colors touch-manipulation whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Muat Turun</span>
-          </a>
+          {showDownloadButton && (
+            <a
+              href={blobUrl}
+              download={safeDownloadName}
+              className="ml-1 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-md transition-colors touch-manipulation whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Muat Turun</span>
+            </a>
+          )}
         </div>
       </div>
 

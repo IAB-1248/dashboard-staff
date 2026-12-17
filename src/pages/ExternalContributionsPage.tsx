@@ -36,6 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { useToast } from '../components/Toast';
 import {
   EXTERNAL_CONTRIBUTION_CATEGORIES,
@@ -215,6 +216,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     title: string;
     blobUrl: string;
     mimeType: string;
+    fileName?: string;
   } | null>(null);
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -754,6 +756,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
         title: rec.evidenceFileName || rec.activityName,
         blobUrl: res.blobUrl,
         mimeType: res.mimeType || rec.evidenceMimeType || 'application/pdf',
+        fileName: rec.evidenceFileName || res.fileName,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Gagal memaparkan fail daripada Google Drive.';
@@ -2219,37 +2222,39 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
       {/* DRIVE FILE PREVIEW MODAL */}
       {previewModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-slate-200 rounded-xl max-w-4xl w-full h-[85vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-3.5 bg-[#0B1F3B] text-white flex items-center justify-between gap-4">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-4xl w-full h-[92dvh] sm:h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-4 sm:px-5 py-3 bg-[#0B1F3B] text-white flex items-center justify-between gap-4">
               <p className="text-sm font-bold truncate">{previewModal.title}</p>
               <button
                 type="button"
                 onClick={() => setPreviewModal(null)}
-                className="text-slate-300 hover:text-white p-1 rounded-md"
+                className="text-slate-300 hover:text-white p-1.5 rounded-md touch-manipulation"
                 aria-label="Tutup pratonton"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 bg-slate-100 flex items-center justify-center overflow-auto p-2">
-              {previewModal.mimeType.startsWith('image/') ? (
+            {(previewModal.mimeType || '').toLowerCase().startsWith('image/') ? (
+              <div className="flex-1 bg-slate-100 flex items-center justify-center overflow-auto p-3 sm:p-4">
                 <img
                   src={previewModal.blobUrl}
                   alt={previewModal.title}
                   className="max-w-full max-h-full object-contain rounded"
                 />
-              ) : (
-                <iframe
-                  src={previewModal.blobUrl}
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <PdfPreviewViewer
+                  blobUrl={previewModal.blobUrl}
                   title={previewModal.title}
-                  className="w-full h-full border-0 rounded bg-white"
+                  fileName={previewModal.fileName}
                 />
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}

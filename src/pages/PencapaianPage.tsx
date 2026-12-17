@@ -18,6 +18,7 @@ import {
 import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
+import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { AchievementsAnalyticsView } from '../components/analytics/ProfileAndCareerAnalytics';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
@@ -107,6 +108,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     title: string;
     blobUrl: string;
     mimeType: string;
+    fileName?: string;
   } | null>(null);
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
 
@@ -332,8 +334,8 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     if (!driveFileId) return;
     setLoadingPreviewId(driveFileId);
     try {
-      const { blobUrl, mimeType } = await fetchDriveFileBlob(driveFileId);
-      setPreviewModal({ title, blobUrl, mimeType });
+      const { blobUrl, mimeType, fileName } = await fetchDriveFileBlob(driveFileId);
+      setPreviewModal({ title, blobUrl, mimeType, fileName });
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Gagal membuka paparan fail daripada Google Drive.';
@@ -1862,12 +1864,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
       {/* Certificate / Evidence Preview Modal */}
       {previewModal && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 p-2 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white rounded-xl max-w-4xl w-full h-[85vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <div className="bg-white rounded-xl max-w-4xl w-full h-[92dvh] sm:h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#0B1F3B] truncate">{previewModal.title}</h3>
               <button
                 type="button"
@@ -1875,27 +1877,31 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   if (previewModal.blobUrl) URL.revokeObjectURL(previewModal.blobUrl);
                   setPreviewModal(null);
                 }}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg"
+                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg touch-manipulation"
                 aria-label="Tutup paparan bukti"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 bg-slate-100 p-4 flex items-center justify-center overflow-auto">
-              {previewModal.mimeType.includes('pdf') ? (
-                <iframe
-                  src={previewModal.blobUrl}
+            {(previewModal.mimeType || '').toLowerCase().includes('pdf') ||
+            (previewModal.fileName || '').toLowerCase().endsWith('.pdf') ||
+            (previewModal.title || '').toLowerCase().endsWith('.pdf') ? (
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <PdfPreviewViewer
+                  blobUrl={previewModal.blobUrl}
                   title={previewModal.title}
-                  className="w-full h-full rounded-lg border border-slate-200 bg-white"
+                  fileName={previewModal.fileName}
                 />
-              ) : (
+              </div>
+            ) : (
+              <div className="flex-1 bg-slate-100 p-3 sm:p-4 flex items-center justify-center overflow-auto">
                 <img
                   src={previewModal.blobUrl}
                   alt={previewModal.title}
                   className="max-w-full max-h-full object-contain rounded-lg shadow"
                 />
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}

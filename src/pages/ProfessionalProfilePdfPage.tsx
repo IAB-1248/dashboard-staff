@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Download, Eye, FileText, X } from 'lucide-react';
 import { DriveImage } from '../components/DriveImage';
+import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { StaffScopeSelector, filterScopedProfilesForViewer } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
@@ -1229,13 +1230,13 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
       {/* Modal Preview CV PDF -> Muat Turun PDF */}
       {previewPdfUrl && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Preview CV"
         >
-          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-5xl flex flex-col overflow-hidden max-h-[92vh]">
-            <div className="px-5 py-3.5 bg-[#0B1F3B] text-white flex items-center justify-between gap-4 border-b border-[#C69738]">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-5xl h-[92dvh] sm:h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-5 py-3 bg-[#0B1F3B] text-white flex items-center justify-between gap-3 border-b border-[#C69738] shrink-0">
               <div className="min-w-0">
                 <h3 className="text-sm font-bold tracking-tight">Preview Curriculum Vitae (CV)</h3>
                 <p className="text-[11px] text-slate-300 truncate">{previewFileName}</p>
@@ -1244,15 +1245,16 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                 <button
                   type="button"
                   onClick={handleDownloadPreviewPdf}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#C69738] hover:bg-[#b5862c] text-[#0B1F3B] rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 text-xs font-semibold bg-[#C69738] hover:bg-[#b5862c] text-[#0B1F3B] rounded-lg transition-colors touch-manipulation"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Muat Turun PDF
+                  <span className="hidden sm:inline">Muat Turun PDF</span>
+                  <span className="sm:hidden">Muat Turun</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleClosePreviewModal}
-                  className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+                  className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors touch-manipulation"
                   aria-label="Tutup Preview CV"
                 >
                   <X className="w-4 h-4" />
@@ -1260,26 +1262,27 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
               </div>
             </div>
 
-            <div className="flex-1 bg-slate-100 p-3 overflow-hidden">
-              <iframe
-                src={previewPdfUrl}
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <PdfPreviewViewer
+                blobUrl={previewPdfUrl}
                 title="Preview Curriculum Vitae (CV)"
-                className="w-full h-[72vh] rounded-lg border border-slate-200 bg-white"
+                fileName={previewFileName}
+                showDownloadButton={false}
               />
             </div>
 
-            <div className="px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-end gap-2">
+            <div className="px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleClosePreviewModal}
-                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg touch-manipulation"
               >
                 Tutup
               </button>
               <button
                 type="button"
                 onClick={handleDownloadPreviewPdf}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg touch-manipulation"
               >
                 <Download className="w-3.5 h-3.5" />
                 Muat Turun PDF
