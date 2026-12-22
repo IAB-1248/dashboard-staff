@@ -2542,6 +2542,21 @@ export async function saveBasicStaffProfile(params: {
         : Promise.resolve('skip'),
     ]);
 
+    const [c1, c2, c3, c4] = await Promise.all([
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_comb1', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_comb2', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_comb3', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+      isProfileTarget && serverDocData
+        ? probeUpd('probe_sp_comb4', { ...serverDocData, updatedAt: serverTimestamp(), updatedBy: actorUid })
+        : Promise.resolve('skip'),
+    ]);
+
     return JSON.stringify({
       path: targetRefPath,
       op,
@@ -2555,7 +2570,7 @@ export async function saveBasicStaffProfile(params: {
       userGate,
       existingGate,
       serverProbe,
-      probes: `r=${r1}/${r2}/${ru}/${rown}/${rvalid} u=${uTs}/${uActive}/${uOwn}/${uSchema}/${uCreatedAt}/${uCreatedBy}/${uUserSelf} sp=${sp1}/${sp2}/${sp3}/${sp4} m=${m1}/${m2}/${m3}`,
+      probes: `r=${r1}/${r2}/${ru}/${rown}/${rvalid} u=${uTs}/${uActive}/${uOwn}/${uSchema}/${uCreatedAt}/${uCreatedBy}/${uUserSelf} sp=${sp1}/${sp2}/${sp3}/${sp4} m=${m1}/${m2}/${m3} comb=${c1}/${c2}/${c3}/${c4}`,
     });
   };
 
@@ -6154,7 +6169,10 @@ export async function createExternalContribution(
   const contribId = (params.id || '').trim() || makeRecordId('EXT');
   const path = `external_contributions/${contribId}`;
   let resolvedStaffId = (params.staffId || '').trim();
-  const actorUserSnap = await getDoc(doc(db, 'users', actorUid)).catch(() => null);
+  const actorUserRef = doc(db, 'users', actorUid);
+  const actorUserSnap = await getDocFromServer(actorUserRef)
+    .catch(() => getDoc(actorUserRef))
+    .catch(() => null);
   const actorUserData =
     actorUserSnap && actorUserSnap.exists() ? (actorUserSnap.data() as Partial<UserAccount>) : null;
   if (actorUserData && !actorUserData.isAdmin && actorUserData.staffId) {
@@ -6165,11 +6183,12 @@ export async function createExternalContribution(
       'ID Staf bagi akaun anda belum ditetapkan. Sila hubungi Pentadbir Sistem untuk mengemas kini akaun anda.'
     );
   }
+  const resolvedUid = actorUserData && !actorUserData.isAdmin ? actorUid : params.uid || actorUid;
   const clean = sanitizeExternalContributionPayload({
     ...params,
     id: contribId,
     staffId: resolvedStaffId,
-    uid: params.uid || actorUid,
+    uid: resolvedUid,
   });
 
   const payload = {
@@ -6196,6 +6215,44 @@ export async function createExternalContribution(
       updatedBy: actorUid,
     };
   } catch (err) {
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    if (baseMsg.toLowerCase().includes('permission')) {
+      const probeUpd = async (id: string) => {
+        try {
+          await updateDoc(doc(db, '_rules_health', id), payload);
+          return 'ok';
+        } catch (e: unknown) {
+          const code = (e as { code?: string } | null)?.code;
+          if (code === 'not-found') return 'nf';
+          if (code === 'permission-denied') return 'pd';
+          return code || 'err';
+        }
+      };
+      const [c1, c2, c3, c4] = await Promise.all([
+        probeUpd('probe_ext_c1'),
+        probeUpd('probe_ext_c2'),
+        probeUpd('probe_ext_c3'),
+        probeUpd('probe_ext_c4'),
+      ]);
+      const diag = {
+        contribId,
+        staffId: clean.staffId,
+        userStaffId: actorUserData?.staffId ?? null,
+        userStatus: actorUserData?.status ?? null,
+        userIsAdmin: actorUserData?.isAdmin ?? null,
+        uidMatch: clean.uid === actorUid,
+        formsLen: clean.contributionForms.length,
+        startLen: clean.startDate.length,
+        endLen: clean.endDate.length,
+        durationDays: clean.durationDays,
+        year: clean.year,
+        evUrlLen: clean.evidenceUrl.length,
+        evDriveLen: clean.evidenceDriveFileId.length,
+        evSize: clean.evidenceFileSize,
+        probes: `${c1}/${c2}/${c3}/${c4}`,
+      };
+      handleFirestoreError(new Error(`${baseMsg} [extDiag:${JSON.stringify(diag)}]`), OperationType.CREATE, path);
+    }
     handleFirestoreError(err, OperationType.CREATE, path);
   }
 }
