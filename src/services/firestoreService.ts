@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocFromServer,
@@ -754,16 +755,21 @@ function buildBaselineStaffProfilePayload(params: {
   status: 'active' | 'inactive' | 'draft';
   actorUid: string;
 }): Record<string, unknown> {
-  const safeName = (params.fullName || params.officialEmail || params.staffId || 'Pegawai IAB')
-    .trim()
-    .slice(0, 160);
+  const safeName =
+    clipUtf8((params.fullName || params.officialEmail || params.staffId || 'Pegawai IAB').trim(), 160) ||
+    'Pegawai IAB';
   const rawEmail = (params.officialEmail || '').trim().toLowerCase();
-  const safeEmail = (rawEmail.length >= 3 ? rawEmail : `${params.staffId.toLowerCase()}@iab.edu.my`).slice(0, 200);
+  const safeEmail = clipUtf8(
+    rawEmail.length >= 3 ? rawEmail : `${params.staffId.toLowerCase()}@iab.moe.gov.my`,
+    200
+  );
   return {
-    id: params.staffId,
-    staffId: params.staffId,
-    uid: String(params.uid || '').slice(0, 128),
-    role: params.role,
+    id: clipUtf8(params.staffId, 128),
+    staffId: clipUtf8(params.staffId, 128),
+    uid: clipUtf8(params.uid || '', 128),
+    role: (['L0', 'L1', 'L2', 'L3', 'L4', 'L5'] as UserRole[]).includes(params.role)
+      ? params.role
+      : 'L5',
     fullName: safeName,
     officialEmail: safeEmail,
     position: '',
@@ -771,14 +777,14 @@ function buildBaselineStaffProfilePayload(params: {
     kupGrade: 'TIDAK BERKENAAN',
     scheme: '',
     isLecturer: isLecturerRole(params.role),
-    centerId: String(params.centerId || '').slice(0, 64),
-    centerName: String(params.centerName || '').trim().slice(0, 160),
-    departmentId: String(params.departmentId || '').slice(0, 64),
-    departmentName: String(params.departmentName || '').trim().slice(0, 160),
+    centerId: clipUtf8(params.centerId || '', 64),
+    centerName: clipUtf8((params.centerName || '').trim(), 160),
+    departmentId: clipUtf8(params.departmentId || '', 64),
+    departmentName: clipUtf8((params.departmentName || '').trim(), 160),
     unit: '',
     orgPosition: '',
-    headOfCenter: String(params.headOfCenter || '').trim().slice(0, 160),
-    headOfDepartment: String(params.headOfDepartment || '').trim().slice(0, 160),
+    headOfCenter: clipUtf8((params.headOfCenter || '').trim(), 160),
+    headOfDepartment: clipUtf8((params.headOfDepartment || '').trim(), 160),
     highestQualification: '',
     primaryExpertise: '',
     secondaryExpertise: '',
@@ -793,8 +799,8 @@ function buildBaselineStaffProfilePayload(params: {
     status: params.status,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-    createdBy: params.actorUid,
-    updatedBy: params.actorUid,
+    createdBy: clipUtf8(params.actorUid || 'system', 128) || 'system',
+    updatedBy: clipUtf8(params.actorUid || 'system', 128) || 'system',
   };
 }
 
@@ -911,15 +917,23 @@ async function migrateStaffProfileId(params: {
   }
 
   if (!newProfSnap || !newProfSnap.exists()) {
-    await setDoc(newProfRef, {
-      ...oldData,
-      id: newStaffId,
+    const cleanNum = (v: unknown, min: number, max: number) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : min;
+    };
+    const cleanList = (v: unknown, max: number) =>
+      Array.isArray(v)
+        ? v
+            .map((item) => clipUtf8(item, 160))
+            .filter(Boolean)
+            .slice(0, max)
+        : [];
+    const baseNew = buildBaselineStaffProfilePayload({
       staffId: newStaffId,
       uid: targetUid,
-      role: overrides.role,
       fullName: overrides.fullName,
       officialEmail: overrides.officialEmail,
-      isLecturer: isLecturerRole(overrides.role),
+      role: overrides.role,
       centerId: overrides.centerId,
       centerName: overrides.centerName,
       departmentId: overrides.departmentId,
@@ -927,10 +941,29 @@ async function migrateStaffProfileId(params: {
       headOfCenter: overrides.headOfCenter,
       headOfDepartment: overrides.headOfDepartment,
       status: overrides.status,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      createdBy: actorUid,
-      updatedBy: actorUid,
+      actorUid,
+    });
+    await setDoc(newProfRef, {
+      ...baseNew,
+      position: clipUtf8(oldData.position, 120),
+      grade: clipUtf8(oldData.grade, 40),
+      kupGrade: clipUtf8(oldData.kupGrade || 'TIDAK BERKENAAN', 40) || 'TIDAK BERKENAAN',
+      scheme: clipUtf8(oldData.scheme, 80),
+      isLecturer:
+        typeof oldData.isLecturer === 'boolean' ? oldData.isLecturer : isLecturerRole(overrides.role),
+      unit: clipUtf8(oldData.unit, 120),
+      orgPosition: clipUtf8(oldData.orgPosition, 120),
+      highestQualification: clipUtf8(oldData.highestQualification, 80),
+      primaryExpertise: clipUtf8(oldData.primaryExpertise, 160),
+      secondaryExpertise: clipUtf8(oldData.secondaryExpertise, 160),
+      digitalCompetencies: cleanList(oldData.digitalCompetencies, 60),
+      expertiseKeywords: cleanList(oldData.expertiseKeywords, 30),
+      completionPercent: cleanNum(oldData.completionPercent, 0, 100),
+      missingSections: cleanList(oldData.missingSections, 12),
+      hasPhoto: Boolean(oldData.hasPhoto),
+      photoDisplayUrl: clipUtf8(oldData.photoDisplayUrl, 500),
+      certificateCount: cleanNum(oldData.certificateCount, 0, 500),
+      publicationCount: cleanNum(oldData.publicationCount, 0, 500),
     });
   }
 
@@ -1050,38 +1083,165 @@ export async function adminUpdateUserAccount(
   actionType = 'UPDATE_USER_ACCOUNT'
 ): Promise<void> {
   const actorUid = auth.currentUser?.uid || 'system';
-  const path = `users/${targetUid}`;
+  let currentPath = `users/${targetUid}`;
+  let currentOp: OperationType = OperationType.UPDATE;
+  let diagContext: Record<string, unknown> = {};
   const effectiveUpdates = { ...updates };
   if (effectiveUpdates.role === 'L0') {
     effectiveUpdates.isAdmin = true;
   }
+
+  const allowedUserKeys = new Set([
+    'uid', 'email', 'displayName', 'role', 'isAdmin', 'status',
+    'centerId', 'departmentId', 'staffId', 'emailVerified',
+    'providers', 'invitationId', 'lastLoginAt', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+  ]);
+  const allowedProfileKeys = new Set([
+    'id', 'staffId', 'uid', 'role', 'fullName', 'officialEmail', 'position', 'grade', 'kupGrade', 'scheme',
+    'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
+    'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
+    'highestQualification', 'primaryExpertise', 'secondaryExpertise',
+    'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
+    'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
+    'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+  ]);
+  const validRoles: UserRole[] = ['L0', 'L1', 'L2', 'L3', 'L4', 'L5'];
+  const validAccountStatuses: AccountStatus[] = ['pending', 'active', 'suspended', 'inactive'];
+  const sanitizeStrList = (v: unknown, max: number) =>
+    Array.isArray(v)
+      ? v
+          .map((item) => clipUtf8(item, 160))
+          .filter(Boolean)
+          .slice(0, max)
+      : [];
+  const sanitizeNum = (v: unknown, min: number, max: number) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : min;
+  };
+
+  let lastProfileRef: ReturnType<typeof doc> | null = null;
+  let lastExistingProfileRaw: Record<string, unknown> | null = null;
+  let lastProfilePatch: Record<string, unknown> | null = null;
+  let lastProfileSnapSrc: 'server' | 'cache' | 'none' = 'none';
+  let lastNextStaffId = '';
+  const requiredProfileKeys = [
+    'id', 'staffId', 'uid', 'fullName', 'officialEmail', 'position', 'grade', 'scheme',
+    'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
+    'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
+    'highestQualification', 'primaryExpertise', 'secondaryExpertise',
+    'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
+    'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
+    'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+  ];
+
   try {
     const userRef = doc(db, 'users', targetUid);
-    const prevUserSnap = await getDoc(userRef).catch(() => null);
-    const prevUser =
-      prevUserSnap && prevUserSnap.exists() ? (prevUserSnap.data() as UserAccount) : null;
+    currentOp = OperationType.GET;
+    const prevUserSnap = await getDocFromServer(userRef).catch(() => getDoc(userRef));
+    const prevRaw =
+      prevUserSnap && prevUserSnap.exists() ? (prevUserSnap.data() as Record<string, unknown>) : null;
+    const prevUser = prevRaw as UserAccount | null;
 
-    await updateDoc(userRef, {
-      ...effectiveUpdates,
-      updatedAt: serverTimestamp(),
-      updatedBy: actorUid,
-    });
-
-    const nextDisplayName = (
-      effectiveUpdates.displayName ??
-      prevUser?.displayName ??
-      prevUser?.email ??
-      ''
-    )
-      .trim()
-      .slice(0, 160);
-    const nextEmail = (prevUser?.email || '').trim().toLowerCase().slice(0, 200);
-    const nextRole: UserRole = effectiveUpdates.role ?? prevUser?.role ?? 'L5';
-    const nextStatus: AccountStatus = effectiveUpdates.status ?? prevUser?.status ?? 'active';
-    const nextCenterId = (effectiveUpdates.centerId ?? prevUser?.centerId ?? '').slice(0, 64);
-    const nextDepartmentId = (effectiveUpdates.departmentId ?? prevUser?.departmentId ?? '').slice(0, 64);
+    const rawRole = (effectiveUpdates.role ?? prevUser?.role ?? 'L5') as UserRole;
+    const nextRole: UserRole = validRoles.includes(rawRole) ? rawRole : 'L5';
+    const rawStatus = (effectiveUpdates.status ?? prevUser?.status ?? 'active') as AccountStatus;
+    const nextStatus: AccountStatus = validAccountStatuses.includes(rawStatus) ? rawStatus : 'active';
     const oldStaffId = (prevUser?.staffId || '').trim();
-    const nextStaffId = (effectiveUpdates.staffId ?? prevUser?.staffId ?? '').trim();
+    const rawNextStaffId = (effectiveUpdates.staffId ?? prevUser?.staffId ?? '').trim();
+    const fallbackStaffId = `IAB-STF-${targetUid.slice(0, 6).toUpperCase().replace(/[^A-Z0-9_-]/g, 'X')}`;
+    const nextStaffId = clipUtf8(
+      rawNextStaffId && isValidFirestoreDocId(rawNextStaffId)
+        ? rawNextStaffId
+        : nextStatus === 'active'
+          ? fallbackStaffId
+          : rawNextStaffId,
+      64
+    );
+    lastNextStaffId = nextStaffId;
+    const nextDisplayName =
+      clipUtf8(
+        (
+          effectiveUpdates.displayName ??
+          prevUser?.displayName ??
+          prevUser?.email ??
+          nextStaffId ??
+          'Pegawai IAB'
+        ).trim(),
+        160
+      ) || 'Pegawai IAB';
+    const rawNextEmail = (prevUser?.email || '').trim().toLowerCase();
+    const nextEmail = clipUtf8(
+      rawNextEmail.length >= 3 ? rawNextEmail : `${(nextStaffId || targetUid).toLowerCase()}@iab.moe.gov.my`,
+      200
+    );
+    const nextCenterId = clipUtf8(effectiveUpdates.centerId ?? prevUser?.centerId ?? '', 64);
+    const nextDepartmentId = clipUtf8(effectiveUpdates.departmentId ?? prevUser?.departmentId ?? '', 64);
+    const nextIsAdmin =
+      nextRole === 'L0'
+        ? true
+        : typeof effectiveUpdates.isAdmin === 'boolean'
+          ? effectiveUpdates.isAdmin
+          : Boolean(prevRaw?.isAdmin);
+
+    const userPatch: Record<string, unknown> = {
+      ...effectiveUpdates,
+      displayName: nextDisplayName,
+      role: nextRole,
+      isAdmin: nextIsAdmin,
+      status: nextStatus,
+      centerId: nextCenterId,
+      departmentId: nextDepartmentId,
+      staffId: nextStaffId,
+      updatedAt: serverTimestamp(),
+      updatedBy: clipUtf8(actorUid, 128) || 'system',
+    };
+    if (prevRaw) {
+      // Remove any unexpected legacy keys that break hasOnly()
+      for (const k of Object.keys(prevRaw)) {
+        if (!allowedUserKeys.has(k)) {
+          userPatch[k] = deleteField();
+        }
+      }
+      // Heal missing/invalid required fields on legacy user docs
+      if (!('email' in prevRaw) || typeof prevRaw.email !== 'string' || prevRaw.email.trim().length < 3) {
+        userPatch.email = nextEmail;
+      }
+      if (!('emailVerified' in prevRaw) || typeof prevRaw.emailVerified !== 'boolean') {
+        userPatch.emailVerified = Boolean(prevRaw.emailVerified);
+      }
+      if (!('providers' in prevRaw) || !Array.isArray(prevRaw.providers)) {
+        userPatch.providers = ['google.com'];
+      } else {
+        userPatch.providers = sanitizeStrList(prevRaw.providers, 10);
+      }
+      if (!('invitationId' in prevRaw) || typeof prevRaw.invitationId !== 'string') {
+        userPatch.invitationId = '';
+      } else if (prevRaw.invitationId.length > 128) {
+        userPatch.invitationId = clipUtf8(prevRaw.invitationId, 128);
+      }
+      if (!('createdBy' in prevRaw) || typeof prevRaw.createdBy !== 'string' || !prevRaw.createdBy.trim()) {
+        userPatch.createdBy = clipUtf8(actorUid, 128) || 'system';
+      }
+      if (
+        !('createdAt' in prevRaw) ||
+        prevRaw.createdAt == null ||
+        typeof (prevRaw.createdAt as { toDate?: unknown }).toDate !== 'function'
+      ) {
+        userPatch.createdAt = serverTimestamp();
+      }
+    }
+
+    currentPath = `users/${targetUid}`;
+    currentOp = OperationType.UPDATE;
+    diagContext = {
+      step: 'update_user',
+      prevKeys: prevRaw ? Object.keys(prevRaw) : [],
+      extraKeys: prevRaw ? Object.keys(prevRaw).filter((k) => !allowedUserKeys.has(k)) : [],
+      hasCreatedAt: prevRaw ? 'createdAt' in prevRaw : false,
+      uidMatches: prevRaw ? prevRaw.uid === targetUid : null,
+      patchKeys: Object.keys(userPatch),
+    };
+    await updateDoc(userRef, userPatch);
 
     const [orgSnap, deptSnap] = await Promise.all([
       nextCenterId && isValidFirestoreDocId(nextCenterId)
@@ -1093,20 +1253,23 @@ export async function adminUpdateUserAccount(
     ]);
     const orgData = orgSnap && orgSnap.exists() ? (orgSnap.data() as Partial<OrganizationCenter>) : null;
     const deptData = deptSnap && deptSnap.exists() ? (deptSnap.data() as Partial<Department>) : null;
-    const centerName = String(orgData?.name || '').trim().slice(0, 160);
-    const departmentName = String(deptData?.name || '').trim().slice(0, 160);
-    const orgHeadName = String(orgData?.headName || '').trim().slice(0, 160);
-    const deptHeadName = String(deptData?.headName || '').trim().slice(0, 160);
+    const centerName = clipUtf8((orgData?.name || '').trim(), 160);
+    const departmentName = clipUtf8((deptData?.name || '').trim(), 160);
+    const orgHeadName = clipUtf8((orgData?.headName || '').trim(), 160);
+    const deptHeadName = clipUtf8((deptData?.headName || '').trim(), 160);
     const profileStatus = mapAccountStatusToProfileStatus(nextStatus);
 
-    if (oldStaffId && nextStaffId && oldStaffId !== nextStaffId) {
+    if (oldStaffId && nextStaffId && oldStaffId !== nextStaffId && isValidFirestoreDocId(oldStaffId)) {
+      currentPath = `staff_profiles/${nextStaffId}`;
+      currentOp = OperationType.CREATE;
+      diagContext = { step: 'migrate_staff_profile', oldStaffId, nextStaffId };
       await migrateStaffProfileId({
         oldStaffId,
         newStaffId: nextStaffId,
         targetUid,
         overrides: {
           fullName: nextDisplayName || nextEmail || nextStaffId,
-          officialEmail: nextEmail || `${nextStaffId.toLowerCase()}@iab.edu.my`,
+          officialEmail: nextEmail,
           role: nextRole,
           centerId: nextCenterId,
           centerName,
@@ -1122,36 +1285,103 @@ export async function adminUpdateUserAccount(
 
     if (nextStaffId && isValidFirestoreDocId(nextStaffId)) {
       const profileRef = doc(db, 'staff_profiles', nextStaffId);
-      const profileSnap = await getDoc(profileRef).catch(() => null);
+      lastProfileRef = profileRef;
+      currentPath = `staff_profiles/${nextStaffId}`;
+      currentOp = OperationType.GET;
+      let profileSnap = null;
+      try {
+        profileSnap = await getDocFromServer(profileRef);
+        lastProfileSnapSrc = 'server';
+      } catch {
+        profileSnap = await getDoc(profileRef);
+        lastProfileSnapSrc = 'cache';
+      }
       if (profileSnap && profileSnap.exists()) {
-        const existing = profileSnap.data() as StaffProfile;
+        const existingRaw = profileSnap.data() as Record<string, unknown>;
+        lastExistingProfileRaw = existingRaw;
+        const existing = existingRaw as Partial<StaffProfile>;
         const centerChanged = existing.centerId !== nextCenterId;
         const deptChanged = existing.departmentId !== nextDepartmentId;
-        await updateDoc(profileRef, {
-          uid: existing.uid || targetUid,
-          fullName: nextDisplayName || existing.fullName || nextEmail || nextStaffId,
-          officialEmail:
-            nextEmail.length >= 3
-              ? nextEmail
-              : existing.officialEmail || `${nextStaffId.toLowerCase()}@iab.edu.my`,
+        const safeEmailForProfile = clipUtf8(
+          rawNextEmail.length >= 3
+            ? rawNextEmail
+            : existing.officialEmail && existing.officialEmail.trim().length >= 3
+              ? existing.officialEmail.trim().toLowerCase()
+              : `${nextStaffId.toLowerCase()}@iab.moe.gov.my`,
+          200
+        );
+        const profilePatch: Record<string, unknown> = {
+          uid: clipUtf8(targetUid, 128),
           role: nextRole,
+          fullName:
+            clipUtf8((nextDisplayName || existing.fullName || nextEmail || nextStaffId).trim(), 160) ||
+            'Pegawai IAB',
+          officialEmail: safeEmailForProfile,
+          position: clipUtf8(existing.position, 120),
+          grade: clipUtf8(existing.grade, 40),
+          kupGrade: clipUtf8(existing.kupGrade || 'TIDAK BERKENAAN', 40) || 'TIDAK BERKENAAN',
+          scheme: clipUtf8(existing.scheme, 80),
           isLecturer:
             typeof existing.isLecturer === 'boolean' ? existing.isLecturer : isLecturerRole(nextRole),
           centerId: nextCenterId,
-          centerName: centerName || (centerChanged ? '' : existing.centerName || ''),
+          centerName: centerName || (centerChanged ? '' : clipUtf8(existing.centerName, 160)),
           departmentId: nextDepartmentId,
-          departmentName: departmentName || (deptChanged ? '' : existing.departmentName || ''),
-          headOfCenter: orgHeadName || (centerChanged ? '' : existing.headOfCenter || ''),
-          headOfDepartment: deptHeadName || (deptChanged ? '' : existing.headOfDepartment || ''),
+          departmentName: departmentName || (deptChanged ? '' : clipUtf8(existing.departmentName, 160)),
+          unit: clipUtf8(existing.unit, 120),
+          orgPosition: clipUtf8(existing.orgPosition, 120),
+          headOfCenter: orgHeadName || (centerChanged ? '' : clipUtf8(existing.headOfCenter, 160)),
+          headOfDepartment: deptHeadName || (deptChanged ? '' : clipUtf8(existing.headOfDepartment, 160)),
+          highestQualification: clipUtf8(existing.highestQualification, 80),
+          primaryExpertise: clipUtf8(existing.primaryExpertise, 160),
+          secondaryExpertise: clipUtf8(existing.secondaryExpertise, 160),
+          digitalCompetencies: sanitizeStrList(existingRaw.digitalCompetencies, 60),
+          expertiseKeywords: sanitizeStrList(existingRaw.expertiseKeywords, 30),
+          completionPercent: sanitizeNum(existingRaw.completionPercent, 0, 100),
+          missingSections: sanitizeStrList(existingRaw.missingSections, 12),
+          hasPhoto: Boolean(existingRaw.hasPhoto),
+          photoDisplayUrl: clipUtf8(existingRaw.photoDisplayUrl, 500),
+          certificateCount: sanitizeNum(existingRaw.certificateCount, 0, 500),
+          publicationCount: sanitizeNum(existingRaw.publicationCount, 0, 500),
           status: profileStatus,
           updatedAt: serverTimestamp(),
-          updatedBy: actorUid,
-        }).catch(() => {});
+          updatedBy: clipUtf8(actorUid, 128) || 'system',
+        };
+        if (!('id' in existingRaw)) profilePatch.id = nextStaffId;
+        if (!('staffId' in existingRaw)) profilePatch.staffId = nextStaffId;
+        if (!('createdBy' in existingRaw) || typeof existingRaw.createdBy !== 'string' || !existingRaw.createdBy.trim()) {
+          profilePatch.createdBy = clipUtf8(actorUid, 128) || 'system';
+        }
+        if (
+          !('createdAt' in existingRaw) ||
+          existingRaw.createdAt == null ||
+          typeof (existingRaw.createdAt as { toDate?: unknown }).toDate !== 'function'
+        ) {
+          profilePatch.createdAt = serverTimestamp();
+        }
+        for (const k of Object.keys(existingRaw)) {
+          if (!allowedProfileKeys.has(k)) {
+            profilePatch[k] = deleteField();
+          }
+        }
+        lastProfilePatch = profilePatch;
+
+        currentOp = OperationType.UPDATE;
+        diagContext = {
+          step: 'update_staff_profile',
+          snapSrc: lastProfileSnapSrc,
+          existingId: existingRaw.id,
+          existingStaffId: existingRaw.staffId,
+          extraKeys: Object.keys(existingRaw).filter((k) => !allowedProfileKeys.has(k)),
+          hasCreatedAt: 'createdAt' in existingRaw,
+        };
+        await updateDoc(profileRef, profilePatch);
 
         if (centerChanged || deptChanged || oldStaffId !== nextStaffId) {
           await syncStaffScopePlacement(nextStaffId, nextCenterId, nextDepartmentId, actorUid);
         }
-      } else if (nextRole !== 'L0') {
+      } else if (nextRole !== 'L0' || nextStatus === 'active') {
+        currentOp = OperationType.CREATE;
+        diagContext = { step: 'create_staff_profile', nextStaffId, nextRole, profileStatus };
         await setDoc(
           profileRef,
           buildBaselineStaffProfilePayload({
@@ -1169,7 +1399,7 @@ export async function adminUpdateUserAccount(
             status: profileStatus,
             actorUid,
           })
-        ).catch(() => {});
+        );
       }
     }
 
@@ -1216,7 +1446,162 @@ export async function adminUpdateUserAccount(
       details: `Kemas kini akaun (${JSON.stringify(effectiveUpdates)})`,
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    if (
+      baseMsg.toLowerCase().includes('permission') &&
+      diagContext.step === 'update_staff_profile' &&
+      lastExistingProfileRaw &&
+      lastProfilePatch &&
+      lastProfileRef
+    ) {
+      const merged: Record<string, unknown> = { ...lastExistingProfileRaw };
+      const deletedKeys: string[] = [];
+      for (const [k, v] of Object.entries(lastProfilePatch)) {
+        if (v && typeof v === 'object' && '_methodName' in (v as Record<string, unknown>) && (v as Record<string, unknown>)._methodName === 'deleteField') {
+          delete merged[k];
+          deletedKeys.push(k);
+        } else {
+          merged[k] = v;
+        }
+      }
+      const missingKeys = requiredProfileKeys.filter((k) => !(k in merged));
+      const extraAfterPatch = Object.keys(merged).filter((k) => !allowedProfileKeys.has(k));
+      const summarize = (v: unknown) => {
+        if (v === null) return 'null';
+        if (v === undefined) return 'undef';
+        if (typeof v === 'string') return `s:${v.length}`;
+        if (typeof v === 'boolean') return `b:${v}`;
+        if (typeof v === 'number') return `n:${v}:${Number.isInteger(v) ? 'i' : 'f'}`;
+        if (Array.isArray(v)) {
+          const first = v[0];
+          const fInfo = v.length === 0 ? '-' : typeof first === 'string' ? `s:${first.length}` : typeof first;
+          return `arr:${v.length}:${fInfo}`;
+        }
+        if (typeof v === 'object') {
+          const obj = v as Record<string, unknown>;
+          if (typeof obj.toDate === 'function') return 'ts';
+          if (typeof obj._methodName === 'string') return `fv:${obj._methodName}`;
+          return `obj:${Object.keys(obj).slice(0, 4).join(',')}`;
+        }
+        return typeof v;
+      };
+      const jsFailed: string[] = [];
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(lastNextStaffId)) jsFailed.push('staffIdRegex');
+      if (merged.id !== lastExistingProfileRaw.id) jsFailed.push('idMismatch');
+      if (merged.staffId !== lastExistingProfileRaw.staffId) jsFailed.push('staffIdMismatch');
+      const chkStr = (k: string, min: number, max: number) => {
+        const v = merged[k];
+        if (typeof v !== 'string' || v.length < min || v.length > max) jsFailed.push(`str:${k}:${summarize(v)}`);
+      };
+      const chkList = (k: string, max: number) => {
+        const v = merged[k];
+        if (!Array.isArray(v) || v.length > max || (v.length > 0 && (typeof v[0] !== 'string' || v[0].length > 160))) {
+          jsFailed.push(`list:${k}:${summarize(v)}`);
+        }
+      };
+      const chkNum = (k: string, min: number, max: number) => {
+        const v = merged[k];
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) jsFailed.push(`num:${k}:${summarize(v)}`);
+      };
+      chkStr('fullName', 1, 160);
+      chkStr('officialEmail', 3, 200);
+      chkStr('position', 0, 120);
+      chkStr('grade', 0, 40);
+      if ('kupGrade' in merged) chkStr('kupGrade', 0, 40);
+      chkStr('scheme', 0, 80);
+      if (typeof merged.isLecturer !== 'boolean') jsFailed.push(`bool:isLecturer:${summarize(merged.isLecturer)}`);
+      if (typeof merged.hasPhoto !== 'boolean') jsFailed.push(`bool:hasPhoto:${summarize(merged.hasPhoto)}`);
+      if (!['active', 'inactive', 'draft'].includes(String(merged.status))) jsFailed.push(`enum:status:${String(merged.status)}`);
+      if ('role' in merged && !['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5'].includes(String(merged.role))) {
+        jsFailed.push(`enum:role:${String(merged.role)}`);
+      }
+      chkList('digitalCompetencies', 60);
+      chkList('expertiseKeywords', 30);
+      chkList('missingSections', 12);
+      chkNum('completionPercent', 0, 100);
+      chkNum('certificateCount', 0, 500);
+      chkNum('publicationCount', 0, 500);
+      chkStr('photoDisplayUrl', 0, 500);
+      chkStr('updatedBy', 1, 128);
+
+      let minProbe = 'untested';
+      try {
+        await updateDoc(lastProfileRef, {
+          updatedAt: serverTimestamp(),
+          updatedBy: clipUtf8(actorUid, 128) || 'system',
+        });
+        minProbe = 'ok';
+      } catch (probeErr) {
+        minProbe = probeErr instanceof Error ? probeErr.message : String(probeErr);
+      }
+
+      let serverExists: boolean | string = 'unknown';
+      let serverKeys: number | null = null;
+      try {
+        const sSnap = await getDocFromServer(lastProfileRef);
+        serverExists = sSnap.exists();
+        serverKeys = sSnap.exists() ? Object.keys(sSnap.data() as Record<string, unknown>).length : 0;
+      } catch (sErr) {
+        serverExists = sErr instanceof Error ? sErr.message : String(sErr);
+      }
+
+      const diffKeys = Object.keys(lastProfilePatch).filter((k) => {
+        if (k === 'updatedAt' || k === 'updatedBy') return false;
+        return JSON.stringify(lastExistingProfileRaw?.[k]) !== JSON.stringify(merged[k]);
+      });
+
+      const runAdmProbe = async (probeId: string, body: Record<string, unknown>) => {
+        try {
+          await updateDoc(doc(db, '_rules_health', probeId), body);
+          return 'ok';
+        } catch (pErr) {
+          const code = (pErr as { code?: string })?.code || '';
+          const msg = pErr instanceof Error ? pErr.message : String(pErr);
+          if (code === 'not-found' || msg.includes('No document to update')) return 'ALLOW';
+          if (code === 'permission-denied' || msg.toLowerCase().includes('permission')) return 'DENY';
+          return code || msg.slice(0, 40);
+        }
+      };
+      const probeBase: Record<string, unknown> = { ...merged, updatedAt: serverTimestamp() };
+      const probeDiffBase: Record<string, unknown> = {
+        ...lastExistingProfileRaw,
+        updatedAt: serverTimestamp(),
+      };
+      const [pAdmin, pValidId, pSchema, pIds, pTs, pCatNull, pCatTs, pDiff] = await Promise.all([
+        runAdmProbe('probe_adm_is_admin', { updatedAt: serverTimestamp() }),
+        runAdmProbe('probe_adm_valid_id', { staffId: lastNextStaffId }),
+        runAdmProbe('probe_adm_sp_schema', probeBase),
+        runAdmProbe('probe_adm_sp_ids', { id: merged.id, staffId: merged.staffId }),
+        runAdmProbe('probe_adm_sp_ts', { updatedAt: serverTimestamp() }),
+        runAdmProbe('probe_adm_sp_cat_null', { staffId: lastNextStaffId }),
+        runAdmProbe('probe_adm_sp_cat_ts', { staffId: lastNextStaffId }),
+        runAdmProbe('probe_adm_sp_diff', probeDiffBase),
+      ]);
+
+      diagContext = {
+        ...diagContext,
+        missingKeys,
+        extraAfterPatch,
+        deletedKeys,
+        jsFailed,
+        minProbe,
+        serverExists,
+        serverKeys,
+        diffKeys,
+        createdAtType: summarize(lastExistingProfileRaw.createdAt),
+        updatedAtType: summarize(lastExistingProfileRaw.updatedAt),
+        createdByType: summarize(lastExistingProfileRaw.createdBy),
+        updatedByType: summarize(merged.updatedBy),
+        roleVal: merged.role,
+        statusVal: merged.status,
+        ruleProbes: { pAdmin, pValidId, pSchema, pIds, pTs, pCatNull, pCatTs, pDiff },
+      };
+    }
+    handleFirestoreError(
+      new Error(`${baseMsg} [ctx:${JSON.stringify(diagContext)}]`),
+      currentOp,
+      currentPath
+    );
   }
 }
 
@@ -2229,7 +2614,32 @@ export async function saveBasicStaffProfile(params: {
     if (existingProfile.exists()) {
       profileOp = OperationType.UPDATE;
       existingProfileData = existingProfile.data() as Record<string, unknown>;
-      const isClaimingUid = existingProfileData.uid === '' && Boolean(params.profile.uid);
+      const existingUid = typeof existingProfileData.uid === 'string' ? existingProfileData.uid : '';
+      const isOwnerSaving = isOwnStaffRecord || (Boolean(params.profile.uid) && params.profile.uid === actorUid);
+      const shouldClaimUid =
+        existingUid === '' || !('uid' in existingProfileData) || (isOwnerSaving && existingUid !== actorUid);
+      const claimedUid = String(params.profile.uid || actorUid).slice(0, 128);
+      const healMissing: Record<string, unknown> = {};
+      if (!('primaryExpertise' in existingProfileData)) {
+        healMissing.primaryExpertise = String(
+          currentExpertise?.primaryExpertise || params.profile.primaryExpertise || ''
+        )
+          .trim()
+          .slice(0, 160);
+      }
+      if (!('secondaryExpertise' in existingProfileData)) {
+        healMissing.secondaryExpertise = String(
+          currentExpertise?.secondaryExpertise || params.profile.secondaryExpertise || ''
+        )
+          .trim()
+          .slice(0, 160);
+      }
+      if (!('digitalCompetencies' in existingProfileData)) {
+        healMissing.digitalCompetencies = digitalCompNames;
+      }
+      if (!('expertiseKeywords' in existingProfileData)) {
+        healMissing.expertiseKeywords = safeKeywords;
+      }
       const adminOnlyOverrides: Record<string, unknown> = {};
       if (actorUserData?.isAdmin) {
         adminOnlyOverrides.status =
@@ -2241,7 +2651,8 @@ export async function saveBasicStaffProfile(params: {
         }
       }
       profileWritePayload = {
-        ...(isClaimingUid ? { uid: String(params.profile.uid).slice(0, 128) } : {}),
+        ...healMissing,
+        ...(shouldClaimUid ? { uid: claimedUid } : {}),
         ...basicUpdateFields,
         ...adminOnlyOverrides,
       };
@@ -2322,9 +2733,12 @@ export async function saveBasicStaffProfile(params: {
     if (existingPii.exists()) {
       piiOp = OperationType.UPDATE;
       existingPiiData = existingPii.data() as Record<string, unknown>;
-      const isClaimingUid = existingPiiData.uid === '' && Boolean(params.pii.uid);
-      piiWritePayload = isClaimingUid
-        ? { uid: String(params.pii.uid).slice(0, 128), ...piiMutableFields }
+      const existingUid = typeof existingPiiData.uid === 'string' ? existingPiiData.uid : '';
+      const isOwnerSaving = isOwnStaffRecord || (Boolean(params.pii.uid) && params.pii.uid === actorUid);
+      const shouldClaimUid =
+        existingUid === '' || !('uid' in existingPiiData) || (isOwnerSaving && existingUid !== actorUid);
+      piiWritePayload = shouldClaimUid
+        ? { uid: String(params.pii.uid || actorUid).slice(0, 128), ...piiMutableFields }
         : piiMutableFields;
       await updateDoc(piiRef, piiWritePayload);
     } else {
@@ -2523,7 +2937,7 @@ export async function saveStaffCompetencies(params: {
       await setDoc(compRef, {
         id: staffId,
         staffId,
-        uid: String(params.uid || '').slice(0, 128),
+        uid: String(params.uid || actorUid).slice(0, 128) || actorUid,
         ...compMutableFields,
         createdAt: serverTimestamp(),
         createdBy: actorUid,
@@ -3232,7 +3646,7 @@ export async function saveIabCompetencies(params: {
       updatedAt: serverTimestamp(),
       updatedBy: actorUid,
     };
-    let finalUid = String(params.uid || '').slice(0, 128);
+    let finalUid = String(params.uid || actorUid).slice(0, 128) || actorUid;
     if (existing.exists()) {
       op = OperationType.UPDATE;
       const existingData = existing.data() as Record<string, unknown>;
@@ -3293,7 +3707,7 @@ export async function addOrUpdateQualification(
   const safeQual = {
     id: String(qual.id || '').slice(0, 64),
     staffId: String(qual.staffId || '').slice(0, 64),
-    uid: String(qual.uid || '').slice(0, 128),
+    uid: String(qual.uid || uid).slice(0, 128) || uid,
     centerId: String(qual.centerId || '').slice(0, 64),
     departmentId: String(qual.departmentId || '').slice(0, 64),
     level: qual.level,
@@ -3372,7 +3786,7 @@ export async function addOrUpdatePublication(
   const safePub = {
     id: String(pub.id || '').slice(0, 64),
     staffId: String(pub.staffId || '').slice(0, 64),
-    uid: String(pub.uid || '').slice(0, 128),
+    uid: String(pub.uid || uid).slice(0, 128) || uid,
     centerId: String(pub.centerId || '').slice(0, 64),
     departmentId: String(pub.departmentId || '').slice(0, 64),
     type: pub.type,
@@ -3615,6 +4029,7 @@ export async function saveProfilePhotoMetadata(
     } else {
       await setDoc(doc(db, 'profile_photos', photo.id), {
         ...photo,
+        uid: String(photo.uid || uid).slice(0, 128) || uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         createdBy: uid,
@@ -3653,6 +4068,7 @@ export async function recordGeneratedProfile(
   try {
     await setDoc(doc(db, 'generated_profiles', gen.id), {
       ...gen,
+      uid: String(gen.uid || uid).slice(0, 128) || uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       createdBy: uid,
@@ -4024,7 +4440,7 @@ export async function saveStaffExpertise(params: {
   try {
     const expRef = doc(db, 'expertise', staffId);
     const existing = await getDocFromServer(expRef).catch(() => getDoc(expRef));
-    let finalUid = String(params.expertise.uid || '').slice(0, 128);
+    let finalUid = String(params.expertise.uid || actorUid).slice(0, 128) || actorUid;
     if (existing.exists()) {
       op = OperationType.UPDATE;
       const existingData = existing.data() as Record<string, unknown>;
@@ -4495,7 +4911,7 @@ export async function saveStaffFunctions(params: {
       updatedBy: actorUid,
     };
 
-    let finalUid = String(params.uid || '').slice(0, 128);
+    let finalUid = String(params.uid || actorUid).slice(0, 128) || actorUid;
     if (existing.exists()) {
       op = OperationType.UPDATE;
       const existingData = existing.data() as Record<string, unknown>;
@@ -4877,7 +5293,7 @@ export async function saveStaffAchievements(params: {
       updatedBy: actorUid,
     };
 
-    let finalUid = String(params.uid || '').slice(0, 128);
+    let finalUid = String(params.uid || actorUid).slice(0, 128) || actorUid;
     if (existing.exists()) {
       op = OperationType.UPDATE;
       const existingData = existing.data() as Record<string, unknown>;
@@ -4979,7 +5395,7 @@ export async function saveTeachingExperience(params: {
       updatedBy: actorUid,
     };
 
-    let finalUid = String(params.uid || '').slice(0, 128);
+    let finalUid = String(params.uid || actorUid).slice(0, 128) || actorUid;
     let writePayloadForDiag: Record<string, unknown> = mutableFields;
     if (existing.exists()) {
       op = OperationType.UPDATE;
@@ -5737,9 +6153,22 @@ export async function createExternalContribution(
   }
   const contribId = (params.id || '').trim() || makeRecordId('EXT');
   const path = `external_contributions/${contribId}`;
+  let resolvedStaffId = (params.staffId || '').trim();
+  const actorUserSnap = await getDoc(doc(db, 'users', actorUid)).catch(() => null);
+  const actorUserData =
+    actorUserSnap && actorUserSnap.exists() ? (actorUserSnap.data() as Partial<UserAccount>) : null;
+  if (actorUserData && !actorUserData.isAdmin && actorUserData.staffId) {
+    resolvedStaffId = actorUserData.staffId.trim();
+  }
+  if (!resolvedStaffId) {
+    throw new Error(
+      'ID Staf bagi akaun anda belum ditetapkan. Sila hubungi Pentadbir Sistem untuk mengemas kini akaun anda.'
+    );
+  }
   const clean = sanitizeExternalContributionPayload({
     ...params,
     id: contribId,
+    staffId: resolvedStaffId,
     uid: params.uid || actorUid,
   });
 

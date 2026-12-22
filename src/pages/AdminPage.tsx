@@ -36,11 +36,13 @@ import { DriveImage } from '../components/DriveImage';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  ALLOWED_LOGIN_EMAIL_DOMAIN,
   BOOTSTRAP_ADMIN_EMAIL,
   CERTIFICATE_CATEGORIES,
   ROLE_LABELS,
   ROLE_SHORT_LABELS,
   formatBytes,
+  isAllowedLoginEmail,
   isCountableStaff,
 } from '../lib/constants';
 import {
@@ -343,10 +345,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   // Handlers
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedEmail = inviteForm.email.trim().toLowerCase();
+    if (!isAllowedLoginEmail(trimmedEmail)) {
+      showToast(
+        'error',
+        `Hanya e-mel berdomain @${ALLOWED_LOGIN_EMAIL_DOMAIN} (atau e-mel pengecualian yang dibenarkan) boleh didaftarkan.`
+      );
+      return;
+    }
     const safeStaffId = sanitizeId(inviteForm.staffId, 'IAB-STF');
     try {
       await createInvitation({
-        email: inviteForm.email,
+        email: trimmedEmail,
         fullName: inviteForm.fullName,
         staffId: safeStaffId,
         role: inviteForm.role,
@@ -407,9 +417,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       variant: nextStatus === 'active' ? 'primary' : 'danger',
       confirmLabel: 'Teruskan',
       onConfirm: async () => {
+        const activationPayload: { status: AccountStatus; staffId?: string } = {
+          status: nextStatus,
+        };
+        if (nextStatus === 'active' && !(u.staffId || '').trim()) {
+          activationPayload.staffId = sanitizeId(
+            `IAB-STF-${u.uid.slice(0, 6).toUpperCase()}`,
+            'IAB-STF'
+          );
+        }
         await adminUpdateUserAccount(
           u.uid,
-          { status: nextStatus },
+          activationPayload,
           nextStatus === 'active' ? 'ACTIVATE_USER' : 'CHANGE_USER_STATUS'
         );
         showToast('success', `Status akaun ${u.displayName} dikemas kini kepada ${nextStatus}.`);
@@ -2519,7 +2538,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     required
                     value={inviteForm.email}
                     onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
-                    placeholder="pegawai@iab.edu.my"
+                    placeholder="pegawai@iab.moe.gov.my"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>

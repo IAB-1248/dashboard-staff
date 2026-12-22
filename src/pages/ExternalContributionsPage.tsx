@@ -292,7 +292,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
   const ownDeptId = ownProfile?.departmentId || userAccount.departmentId || '';
   const ownDeptName = ownProfile?.departmentName || deptMap.get(ownDeptId)?.name || '';
   const ownFullName = ownProfile?.fullName || userAccount.displayName || userAccount.email;
-  const ownStaffId = ownProfile?.staffId || userAccount.staffId || '';
+  const ownStaffId = userAccount.staffId || ownProfile?.staffId || '';
 
   const scopedDepartments = useMemo(() => {
     const active = departments.filter((d) => d.status === 'active');

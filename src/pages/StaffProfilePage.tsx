@@ -421,7 +421,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
     setSaving(true);
     try {
       const ownUid = firebaseUser?.uid || userAccount.uid;
-      const targetUid = profile?.uid || activeProfileStub?.uid || (isOwnProfile ? ownUid : '');
+      const targetUid = isOwnProfile ? ownUid : (profile?.uid || activeProfileStub?.uid || '');
       const centerName = selectedCenter?.name || profile?.centerName || '';
       const resolvedDeptId = isKetuaPusat ? '' : departmentId;
       const resolvedDeptName = isKetuaPusat ? '' : (selectedDept?.name || profile?.departmentName || '');

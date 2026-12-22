@@ -11,7 +11,7 @@ service cloud.firestore {
     // GLOBAL HARDENED PRIMITIVES (Phase 3)
     // =========================================================
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
     function incoming() {
@@ -33,7 +33,7 @@ service cloud.firestore {
     }
 
     function isAllowedAuthEmail() {
-      return authEmail().matches('^[^@]+@iab\\.moe\\.gov\\.my$')
+      return authEmail().matches('^[^@]+@iab[.]moe[.]gov[.]my$')
         || authEmail() in [
           'iab-1248@moe-dl.edu.my',
           'amantaro2027a@gmail.com',
@@ -173,7 +173,15 @@ service cloud.firestore {
     }
 
     function hasUpdatedTimestamps(data) {
-      return (!('createdAt' in existing()) || (('createdAt' in data) && !incoming().diff(existing()).affectedKeys().hasAny(['createdAt'])))
+      return (
+          !('createdAt' in existing())
+          || (('createdAt' in data) && !incoming().diff(existing()).affectedKeys().hasAny(['createdAt']))
+          || (
+            (existing().createdAt == null || !(existing().createdAt is timestamp))
+            && ('createdAt' in data)
+            && (data.createdAt == request.time || isServerTimestampWindow(data.createdAt))
+          )
+        )
         && (data.updatedAt == request.time || isServerTimestampWindow(data.updatedAt));
     }
 
@@ -311,7 +319,7 @@ service cloud.firestore {
       && isValidString(data.email, 3, 200)
       && isValidId(data.uid)
       && isValidString(data.staffId, 0, 64)
-      && data.staffId.matches('^[a-zA-Z0-9_\\-]*$')
+      && data.staffId.matches('^[a-zA-Z0-9_-]*$')
       && data.status in ['pending', 'active', 'suspended', 'inactive']
       && isValidString(data.createdBy, 1, 128)
       && isValidString(data.updatedBy, 1, 128);
@@ -1541,10 +1549,7 @@ service cloud.firestore {
           || (('role' in existing()) && ('role' in incoming()) && incoming().role == existing().role)
         )
         && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
-        && (
-          incoming().uid == existing().uid
-          || ((!('uid' in existing()) || existing().uid == '') && incoming().uid == request.auth.uid)
-        );
+        && isStaffOwnerClaimOrPreserveUid(staffId, true);
 
       allow delete: if isAdmin() && isValidId(staffId);
 
@@ -1582,10 +1587,7 @@ service cloud.firestore {
           && incoming().staffId == existing().staffId
           && incoming().updatedBy == request.auth.uid
           && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
-          && (
-            incoming().uid == existing().uid
-            || ((!('uid' in existing()) || existing().uid == '') && incoming().uid == request.auth.uid)
-          );
+          && isStaffOwnerClaimOrPreserveUid(staffId, true);
         allow delete: if isAdmin() && isValidId(staffId) && isValidId(docId);
       }
     }
@@ -1642,7 +1644,7 @@ service cloud.firestore {
         && incoming().updatedBy == request.auth.uid
         && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
         && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
-      allow delete: if isVerified() && isValidId(qualId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (existing().uid == '' && userHasAnyStaffId() && existing().staffId == userDoc().staffId))));
+      allow delete: if isVerified() && isValidId(qualId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId))));
     }
 
     // 7. expertise
@@ -2031,7 +2033,7 @@ service cloud.firestore {
         && incoming().updatedBy == request.auth.uid
         && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
         && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
-      allow delete: if isVerified() && isValidId(pubId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (existing().uid == '' && userHasAnyStaffId() && existing().staffId == userDoc().staffId))));
+      allow delete: if isVerified() && isValidId(pubId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId))));
     }
 
     // 10. certificates
@@ -2071,7 +2073,7 @@ service cloud.firestore {
         && incoming().updatedBy == request.auth.uid
         && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
         && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
-      allow delete: if isVerified() && isValidId(certId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (existing().uid == '' && userHasAnyStaffId() && existing().staffId == userDoc().staffId))));
+      allow delete: if isVerified() && isValidId(certId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId))));
     }
 
     // 11. profile_photos
@@ -2223,7 +2225,7 @@ service cloud.firestore {
         isAdmin()
         || (isActiveUser() && (
           existing().uid == request.auth.uid
-          || (existing().uid == '' && userHasAnyStaffId() && existing().staffId == userDoc().staffId)
+          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
         ))
       );
     }
@@ -2334,6 +2336,14 @@ service cloud.firestore {
           && isActiveUser()
           && isValidStaffProfileUpdate(incoming())
         )
+        || (probeId == 'probe_adm_is_admin' && isAdmin())
+        || (probeId == 'probe_adm_valid_id' && isAdmin() && isValidId(incoming().staffId))
+        || (probeId == 'probe_adm_sp_schema' && isAdmin() && isValidStaffProfileUpdate(incoming()))
+        || (probeId == 'probe_adm_sp_ids' && isAdmin() && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.id && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.staffId)
+        || (probeId == 'probe_adm_sp_ts' && isAdmin() && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
+        || (probeId == 'probe_adm_sp_cat_null' && isAdmin() && get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.createdAt == null)
+        || (probeId == 'probe_adm_sp_cat_ts' && isAdmin() && get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.createdAt is timestamp)
+        || (probeId == 'probe_adm_sp_diff' && isAdmin() && !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data).affectedKeys().hasAny(['createdAt']))
       );
       allow list, create, delete: if false;
     }
