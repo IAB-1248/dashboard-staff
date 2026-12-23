@@ -76,34 +76,51 @@ service cloud.firestore {
       return isUserDataActive(u) && (('isAdmin' in u && u.isAdmin == true) || ('role' in u && u.role == 'L0'));
     }
 
+    function isCurrentUserAdminDoc() {
+      let u = userDoc();
+      return 'status' in u && u.status == 'active'
+        && (('isAdmin' in u && u.isAdmin == true) || ('role' in u && u.role == 'L0'));
+    }
+
     function isActiveUser() {
+      let path = userDocPath(request.auth.uid);
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && hasUserDoc()
-        && isUserDataActive(userDoc());
+        && exists(path)
+        && get(path).data.status == 'active';
     }
 
     function isAdmin() {
       return isVerified() && (
         authEmail() == 'iab-1248@moe-dl.edu.my'
-        || (hasUserDoc() && isUserDataAdmin(userDoc()))
+        || (hasUserDoc() && isCurrentUserAdminDoc())
       );
     }
 
+    function hasL3OrL4Role(u) {
+      return 'role' in u && (u.role == 'L3' || u.role == 'L4');
+    }
+
     function isL3OrL4() {
-      return isActiveUser()
-        && 'role' in userDoc()
-        && (userDoc().role == 'L3' || userDoc().role == 'L4');
+      return isActiveUser() && hasL3OrL4Role(userDoc());
     }
 
     function hasUserStaffId(targetStaffId) {
+      let u = userDoc();
       return targetStaffId != ''
-        && 'staffId' in userDoc()
-        && userDoc().staffId == targetStaffId;
+        && 'staffId' in u
+        && u.staffId == targetStaffId;
+    }
+
+    function hasNonEmptyStaffId(u) {
+      return 'staffId' in u && u.staffId is string && u.staffId != '';
     }
 
     function userHasAnyStaffId() {
-      return hasUserDoc() && 'staffId' in userDoc() && userDoc().staffId is string && userDoc().staffId != '';
+      let path = userDocPath(request.auth.uid);
+      return isSignedIn()
+        && exists(path)
+        && hasNonEmptyStaffId(get(path).data);
     }
 
     function userCenterIdMatches(cid) {
@@ -243,9 +260,10 @@ service cloud.firestore {
             && canReadDirectoryOrScopedRecord(get(/databases/$(database)/documents/staff_profiles/$(staffId)).data));
     }
 
-    function canUserDataCreateOwnedStaffRecord(u, targetStaffId, data) {
+    function canCurrentUserDocCreateOwnedStaffRecord(targetStaffId, data) {
+      let u = userDoc();
       return isUserDataActive(u) && (
-        isUserDataAdmin(u)
+        (('isAdmin' in u && u.isAdmin == true) || ('role' in u && u.role == 'L0'))
         || (
           targetStaffId != ''
           && data.uid == request.auth.uid
@@ -259,19 +277,22 @@ service cloud.firestore {
     function canCreateOwnedStaffRecord(targetStaffId, data) {
       return isVerified() && (
         authEmail() == 'iab-1248@moe-dl.edu.my'
-        || (hasUserDoc() && canUserDataCreateOwnedStaffRecord(userDoc(), targetStaffId, data))
+        || (hasUserDoc() && canCurrentUserDocCreateOwnedStaffRecord(targetStaffId, data))
       );
+    }
+
+    function matchesUserStaffOwnership(ex, inc, targetStaffId, isSingletonDoc) {
+      let u = userDoc();
+      return hasNonEmptyStaffId(u)
+        && (!isSingletonDoc || targetStaffId == u.staffId)
+        && ('staffId' in ex)
+        && ex.staffId == u.staffId
+        && (inc.uid == request.auth.uid || (('uid' in ex) && inc.uid == ex.uid));
     }
 
     function isStaffOwnerClaimOrPreserveUid(targetStaffId, isSingletonDoc) {
       return (('uid' in existing()) && existing().uid == request.auth.uid && incoming().uid == existing().uid)
-        || (
-          userHasAnyStaffId()
-          && (!isSingletonDoc || targetStaffId == userDoc().staffId)
-          && ('staffId' in existing())
-          && existing().staffId == userDoc().staffId
-          && (incoming().uid == request.auth.uid || (('uid' in existing()) && incoming().uid == existing().uid))
-        );
+        || (hasUserDoc() && matchesUserStaffOwnership(existing(), incoming(), targetStaffId, isSingletonDoc));
     }
 
     function canActiveUserUpdateStaffDoc(targetStaffId, isSingletonDoc) {
@@ -281,13 +302,69 @@ service cloud.firestore {
         && preservesOrHealsCreatedBy()
       ) && (
         (('uid' in existing()) && existing().uid == request.auth.uid && incoming().uid == existing().uid)
+        || matchesUserStaffOwnership(existing(), incoming(), targetStaffId, isSingletonDoc)
+      );
+    }
+
+    function matchesComb4ByPath(p) {
+      let sp = get(p).data;
+      return ('uid' in sp)
+        && sp.uid == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().status == sp.status
+        && incoming().uid == sp.uid;
+    }
+
+    function isValidComb4ForStaff(staffId) {
+      let p = /databases/$(database)/documents/staff_profiles/$(staffId);
+      return exists(p) && matchesComb4ByPath(p);
+    }
+
+    function canUserDocCreateExternalContribution() {
+      let u = userDoc();
+      return isUserDataActive(u) && (
+        (('isAdmin' in u && u.isAdmin == true) || ('role' in u && u.role == 'L0'))
         || (
-          userHasAnyStaffId()
-          && (!isSingletonDoc || targetStaffId == userDoc().staffId)
-          && ('staffId' in existing())
-          && existing().staffId == userDoc().staffId
-          && (incoming().uid == request.auth.uid || (('uid' in existing()) && incoming().uid == existing().uid))
+          hasNonEmptyStaffId(u)
+          && incoming().staffId == u.staffId
+          && incoming().uid == request.auth.uid
+          && incoming().createdBy == request.auth.uid
+          && incoming().updatedBy == request.auth.uid
         )
+      );
+    }
+
+    function canCreateExternalContribution() {
+      return isVerified() && (
+        authEmail() == 'iab-1248@moe-dl.edu.my'
+        || (hasUserDoc() && canUserDocCreateExternalContribution())
+      );
+    }
+
+    function canUserDocUpdateExternalContribution() {
+      let u = userDoc();
+      return isUserDataActive(u) && (
+        (('isAdmin' in u && u.isAdmin == true) || ('role' in u && u.role == 'L0'))
+        || (
+          incoming().updatedBy == request.auth.uid
+          && preservesOrHealsCreatedBy()
+          && (
+            (('uid' in existing()) && existing().uid == request.auth.uid && incoming().uid == existing().uid)
+            || (
+              hasNonEmptyStaffId(u)
+              && ('staffId' in existing())
+              && existing().staffId == u.staffId
+              && (incoming().uid == request.auth.uid || (('uid' in existing()) && incoming().uid == existing().uid))
+            )
+          )
+        )
+      );
+    }
+
+    function canUpdateExternalContribution() {
+      return isVerified() && (
+        authEmail() == 'iab-1248@moe-dl.edu.my'
+        || (hasUserDoc() && canUserDocUpdateExternalContribution())
       );
     }
 
@@ -1672,21 +1749,28 @@ service cloud.firestore {
         && canCreateOwnedStaffRecord(staffId, incoming());
 
       allow update: if (
-        (isVerified() && isValidId(staffId))
+        (isAdmin() && isValidId(staffId))
         && (incoming().id == existing().id && incoming().staffId == existing().staffId)
       ) && (
         isValidStaffProfileUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      );
+
+      allow update: if (
+        (isActiveUser() && isValidId(staffId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
       ) && (
-        isAdmin()
-        || (
-          canActiveUserUpdateStaffDoc(staffId, true)
+        (isValidStaffProfileUpdate(incoming()) && hasUpdatedTimestamps(incoming()))
+        && (incoming().updatedBy == request.auth.uid && preservesOrHealsCreatedBy())
+      ) && (
+        (
+          incoming().status == existing().status
           && (
-            incoming().status == existing().status
-            && (
-              (!('role' in existing()) && !('role' in incoming()))
-              || (('role' in existing()) && ('role' in incoming()) && incoming().role == existing().role)
-            )
+            (!('role' in existing()) && !('role' in incoming()))
+            || (('role' in existing()) && ('role' in incoming()) && incoming().role == existing().role)
           )
+        ) && (
+          (('uid' in existing()) && existing().uid == request.auth.uid && incoming().uid == existing().uid)
+          || matchesUserStaffOwnership(existing(), incoming(), staffId, true)
         )
       );
 
@@ -1708,13 +1792,18 @@ service cloud.firestore {
           && incoming().staffId == staffId
           && canCreateOwnedStaffRecord(staffId, incoming());
         allow update: if (
-          (isVerified() && isValidId(staffId))
+          (isAdmin() && isValidId(staffId))
           && (isValidId(docId) && incoming().staffId == existing().staffId)
         ) && (
           isValidStaffPrivatePII(incoming()) && hasUpdatedTimestamps(incoming())
-        ) && (
-          isAdmin() || canActiveUserUpdateStaffDoc(staffId, true)
         );
+
+        allow update: if (
+          (isValidId(staffId) && isValidId(docId))
+          && incoming().staffId == existing().staffId
+        ) && (
+          isValidStaffPrivatePII(incoming()) && hasUpdatedTimestamps(incoming())
+        ) && canActiveUserUpdateStaffDoc(staffId, true);
         allow delete: if isAdmin() && isValidId(staffId) && isValidId(docId);
       }
     }
@@ -2234,44 +2323,17 @@ service cloud.firestore {
           || userCenterIdMatches(resource.data.centerId)
           || userDepartmentIdMatches(resource.data.departmentId)
         ));
-      allow create: if (
-        isVerified()
-        && isValidId(contribId)
+      allow create: if isValidId(contribId)
         && incoming().id == contribId
+        && isValidExternalContribution(incoming())
         && hasCreatedTimestamps(incoming())
-      ) && (
-        isValidExternalContribution(incoming())
-        && (
-          authEmail() == 'iab-1248@moe-dl.edu.my'
-          || (
-            hasUserDoc()
-            && isUserDataActive(userDoc())
-            && (
-              isUserDataAdmin(userDoc())
-              || (
-                userHasAnyStaffId()
-                && incoming().staffId == userDoc().staffId
-                && incoming().uid == request.auth.uid
-                && incoming().createdBy == request.auth.uid
-                && incoming().updatedBy == request.auth.uid
-              )
-            )
-          )
-        )
-      );
-      allow update: if (
-        (isAdmin() && isValidId(contribId))
-        && ((!('id' in existing()) || incoming().id == existing().id) && incoming().staffId == existing().staffId)
-      ) && (
-        isValidExternalContributionUpdate(incoming()) && hasUpdatedTimestamps(incoming())
-      );
-
-      allow update: if (
-        isValidId(contribId)
-        && ((!('id' in existing()) || incoming().id == existing().id) && incoming().staffId == existing().staffId)
-      ) && (
-        isValidExternalContributionUpdate(incoming()) && hasUpdatedTimestamps(incoming())
-      ) && canActiveUserUpdateStaffDoc('', false);
+        && canCreateExternalContribution();
+      allow update: if isValidId(contribId)
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && incoming().staffId == existing().staffId
+        && isValidExternalContributionUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && canUpdateExternalContribution();
       allow delete: if isVerified() && isValidId(contribId) && (
         isAdmin()
         || (isActiveUser() && (
@@ -2320,10 +2382,18 @@ service cloud.firestore {
                 && incoming().createdBy == request.auth.uid
                 && incoming().updatedBy == request.auth.uid
               ) || (
-                probeId == 'probe_ext_c4'
-                && isValidId(incoming().id)
-                && isValidExternalContribution(incoming())
-                && hasCreatedTimestamps(incoming())
+                (
+                  probeId == 'probe_ext_c4'
+                  && isValidId(incoming().id)
+                  && isValidExternalContribution(incoming())
+                  && hasCreatedTimestamps(incoming())
+                ) || (
+                  probeId == 'probe_ext_c5'
+                  && isValidId(incoming().id)
+                  && isValidExternalContribution(incoming())
+                  && hasCreatedTimestamps(incoming())
+                  && canCreateExternalContribution()
+                )
               )
             )
           ) || (
@@ -2451,39 +2521,43 @@ service cloud.firestore {
           ) || (
             (
               (
-                probeId == 'probe_sp_comb1'
-                && isActiveUser()
-                && isValidId(incoming().staffId)
-                && isValidStaffProfileUpdate(incoming())
-                && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
+                (probeId == 'probe_sp_comb1' && isActiveUser())
+                && (
+                  (isValidId(incoming().staffId) && isValidStaffProfileUpdate(incoming()))
+                  && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
+                )
               ) || (
-                probeId == 'probe_sp_comb2'
-                && isActiveUser()
-                && isValidStaffProfileUpdate(incoming())
-                && userHasAnyStaffId()
-                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-                && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
-                && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.staffId
+                (probeId == 'probe_sp_comb2' && isActiveUser())
+                && (
+                  isValidStaffProfileUpdate(incoming())
+                  && (
+                    (userHasAnyStaffId() && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)))
+                    && (
+                      incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
+                      && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.staffId
+                    )
+                  )
+                )
               )
             ) || (
               (
-                probeId == 'probe_sp_comb3'
-                && isActiveUser()
-                && isValidStaffProfileUpdate(incoming())
-                && userHasAnyStaffId()
-                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-                && !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data).affectedKeys().hasAny(['createdAt'])
-                && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
+                (probeId == 'probe_sp_comb3' && isActiveUser())
+                && (
+                  isValidStaffProfileUpdate(incoming())
+                  && (
+                    (userHasAnyStaffId() && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)))
+                    && (
+                      !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data).affectedKeys().hasAny(['createdAt'])
+                      && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
+                    )
+                  )
+                )
               ) || (
-                probeId == 'probe_sp_comb4'
-                && isActiveUser()
-                && isValidStaffProfileUpdate(incoming())
-                && userHasAnyStaffId()
-                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-                && (('uid' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) && get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid == request.auth.uid)
-                && incoming().updatedBy == request.auth.uid
-                && incoming().status == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.status
-                && incoming().uid == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid
+                (probeId == 'probe_sp_comb4' && isActiveUser())
+                && (
+                  isValidStaffProfileUpdate(incoming())
+                  && (userHasAnyStaffId() && isValidComb4ForStaff(userDoc().staffId))
+                )
               )
             ) || (
               (

@@ -6844,11 +6844,12 @@ export async function createExternalContribution(
           return code || 'err';
         }
       };
-      const [c1, c2, c3, c4] = await Promise.all([
+      const [c1, c2, c3, c4, c5] = await Promise.all([
         probeUpd('probe_ext_c1'),
         probeUpd('probe_ext_c2'),
         probeUpd('probe_ext_c3'),
         probeUpd('probe_ext_c4'),
+        probeUpd('probe_ext_c5'),
       ]);
       const jsFail: string[] = [];
       if (!/^[a-zA-Z0-9_-]+$/.test(clean.id)) jsFail.push('id');
@@ -6883,7 +6884,7 @@ export async function createExternalContribution(
         evDriveLen: clean.evidenceDriveFileId.length,
         evSize: clean.evidenceFileSize,
         jsFail,
-        probes: `${c1}/${c2}/${c3}/${c4}`,
+        probes: `${c1}/${c2}/${c3}/${c4}/${c5}`,
       };
       handleFirestoreError(new Error(`${baseMsg} [extDiag:${JSON.stringify(diag)}]`), OperationType.CREATE, path);
     }
