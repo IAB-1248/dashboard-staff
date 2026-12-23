@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Edit3, Save, Settings, Trash2, X } from 'lucide-react';
 
 export interface CatalogTabConfig {
@@ -35,24 +35,50 @@ export const AdminCatalogModal: React.FC<AdminCatalogModalProps> = ({
   const [editingVal, setEditingVal] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
+  const wasOpenRef = useRef(false);
+  const prevTitleRef = useRef('');
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current && prevTitleRef.current === title) {
+      return;
+    }
+    wasOpenRef.current = true;
+    prevTitleRef.current = title;
+    const currentTabs = tabsRef.current;
     const initial: Record<string, string[]> = {};
-    for (const t of tabs) {
+    for (const t of currentTabs) {
       initial[t.key] = [...t.items];
     }
     setDraftMap(initial);
-    setActiveTabKey(tabs[0]?.key || '');
+    setActiveTabKey(currentTabs[0]?.key || '');
     setNewItemText('');
     setEditingIdx(null);
     setEditingVal('');
     setErrorMsg('');
-  }, [open, tabs]);
+  }, [open, title]);
 
   if (!open || tabs.length === 0) return null;
 
   const activeTab = tabs.find((t) => t.key === activeTabKey) || tabs[0];
   const currentList = draftMap[activeTab.key] || [];
+
+  const getCommittedDraftMap = (): Record<string, string[]> => {
+    if (editingIdx === null) return draftMap;
+    const v = editingVal.trim();
+    if (!v) return draftMap;
+    return {
+      ...draftMap,
+      [activeTab.key]: (draftMap[activeTab.key] || []).map((x, i) =>
+        i === editingIdx ? v : x
+      ),
+    };
+  };
 
   const handleAddItem = () => {
     const val = newItemText.trim();
@@ -92,10 +118,16 @@ export const AdminCatalogModal: React.FC<AdminCatalogModalProps> = ({
   };
 
   const handleSubmit = async () => {
+    const committedMap = getCommittedDraftMap();
+    if (editingIdx !== null) {
+      setDraftMap(committedMap);
+      setEditingIdx(null);
+      setEditingVal('');
+    }
     const cleanedMap: Record<string, string[]> = {};
     for (const t of tabs) {
       const cleaned = Array.from(
-        new Set((draftMap[t.key] || []).map((s) => s.trim()).filter(Boolean))
+        new Set((committedMap[t.key] || []).map((s) => s.trim()).filter(Boolean))
       );
       const minRequired = t.minItems ?? 1;
       if (cleaned.length < minRequired) {
@@ -144,6 +176,10 @@ export const AdminCatalogModal: React.FC<AdminCatalogModalProps> = ({
                 key={t.key}
                 type="button"
                 onClick={() => {
+                  const committedMap = getCommittedDraftMap();
+                  if (committedMap !== draftMap) {
+                    setDraftMap(committedMap);
+                  }
                   setActiveTabKey(t.key);
                   setEditingIdx(null);
                   setEditingVal('');

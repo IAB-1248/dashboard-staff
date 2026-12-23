@@ -229,7 +229,7 @@ export interface CompetencyItem {
   categoryId: string;
   categoryName: string;
   skillType?: CompetencySkillType;
-  level: 'Asas' | 'Pertengahan' | 'Lanjutan' | 'Pakar';
+  level: string;
   years: number;
   notes: string;
   hasCertificate?: boolean;
@@ -443,6 +443,8 @@ export interface SystemSetting {
   competencyCategories: string[];
   applicationSkillCategories?: string[];
   knowledgeSkillCategories?: string[];
+  applicationCompetencyLevels?: string[];
+  knowledgeCompetencyLevels?: string[];
   digitalExpertiseTaxonomy?: DigitalExpertiseCategoryConfig[];
   qualificationLevelCategories?: string[];
   institutionCategories?: string[];

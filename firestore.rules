@@ -798,13 +798,14 @@ service cloud.firestore {
       && isValidString(data.updatedBy, 1, 128);
     }
 
-    function isValidSystemSetting(data) {
+    function isValidSystemSettingCore(data) {
       return data.keys().hasAll([
         'id', 'systemName', 'institutionName', 'expertiseCategories', 'competencyCategories',
         'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
       ]) && data.keys().hasOnly([
         'id', 'systemName', 'institutionName', 'expertiseCategories', 'competencyCategories',
         'applicationSkillCategories', 'knowledgeSkillCategories',
+        'applicationCompetencyLevels', 'knowledgeCompetencyLevels',
         'institutionCategories', 'publicationYears', 'iabModules',
         'positionCategories', 'gradeCategories', 'serviceSchemeCategories', 'serviceStatusCategories',
         'iabTeachingTypeCategories', 'schoolSubjectCategories', 'externalTeachingTypeCategories',
@@ -818,56 +819,88 @@ service cloud.firestore {
         'externalContributionTypes', 'externalContributionRoles', 'externalContributionLevels',
         'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
       ])
-      && isValidId(data.id)
-      && isValidString(data.systemName, 1, 160)
-      && isValidString(data.institutionName, 1, 160)
-      && isValidStringList(data.expertiseCategories, 60)
-      && isValidStringList(data.competencyCategories, 120)
-      && (!('applicationSkillCategories' in data) || isValidStringList(data.applicationSkillCategories, 60))
-      && (!('knowledgeSkillCategories' in data) || isValidStringList(data.knowledgeSkillCategories, 60))
-      && (!('institutionCategories' in data) || isValidStringList(data.institutionCategories, 120))
-      && (!('publicationYears' in data) || isValidStringList(data.publicationYears, 40))
-      && (!('iabModules' in data) || isValidStringList(data.iabModules, 100))
-      && (!('positionCategories' in data) || isValidStringList(data.positionCategories, 60))
-      && (!('gradeCategories' in data) || isValidStringList(data.gradeCategories, 60))
-      && (!('serviceSchemeCategories' in data) || isValidStringList(data.serviceSchemeCategories, 60))
-      && (!('serviceStatusCategories' in data) || isValidStringList(data.serviceStatusCategories, 40))
-      && (!('iabTeachingTypeCategories' in data) || isValidStringList(data.iabTeachingTypeCategories, 60))
-      && (!('schoolSubjectCategories' in data) || isValidStringList(data.schoolSubjectCategories, 100))
-      && (!('externalTeachingTypeCategories' in data) || isValidStringList(data.externalTeachingTypeCategories, 60))
-      && (!('apcAwardCategories' in data) || isValidStringList(data.apcAwardCategories, 40))
-      && (!('innovationTypeCategories' in data) || isValidStringList(data.innovationTypeCategories, 40))
-      && (!('innovationRoleCategories' in data) || isValidStringList(data.innovationRoleCategories, 40))
-      && (!('innovationLevelCategories' in data) || isValidStringList(data.innovationLevelCategories, 40))
-      && (!('qualificationLevelCategories' in data) || isValidStringList(data.qualificationLevelCategories, 40))
-      && (!('digitalExpertiseTaxonomy' in data) || (
-        data.digitalExpertiseTaxonomy is list
-        && data.digitalExpertiseTaxonomy.size() >= 1
-        && data.digitalExpertiseTaxonomy.size() <= 40
-        && data.digitalExpertiseTaxonomy[0] is map
-        && data.digitalExpertiseTaxonomy[0].keys().hasOnly(['code', 'name', 'domains'])
-        && isValidString(data.digitalExpertiseTaxonomy[0].code, 1, 24)
-        && isValidString(data.digitalExpertiseTaxonomy[0].name, 1, 240)
-        && data.digitalExpertiseTaxonomy[0].domains is list
-        && data.digitalExpertiseTaxonomy[0].domains.size() <= 40
-      ))
-      && (!('trainingRoleCategories' in data) || isValidStringList(data.trainingRoleCategories, 40))
-      && (!('programManagementRoleCategories' in data) || isValidStringList(data.programManagementRoleCategories, 40))
-      && (!('consultationTypeCategories' in data) || isValidStringList(data.consultationTypeCategories, 40))
-      && (!('consultationRoleCategories' in data) || isValidStringList(data.consultationRoleCategories, 60))
-      && (!('researchCategoryCategories' in data) || isValidStringList(data.researchCategoryCategories, 40))
-      && (!('writingCategoryCategories' in data) || isValidStringList(data.writingCategoryCategories, 40))
-      && (!('programEvaluationCenterCategories' in data) || isValidStringList(data.programEvaluationCenterCategories, 60))
-      && (!('evaluationRoleCategories' in data) || isValidStringList(data.evaluationRoleCategories, 40))
-      && (!('thinkTankLevelCategories' in data) || isValidStringList(data.thinkTankLevelCategories, 40))
-      && (!('thinkTankRoleCategories' in data) || isValidStringList(data.thinkTankRoleCategories, 40))
-      && (!('thinkTankStatusCategories' in data) || isValidStringList(data.thinkTankStatusCategories, 20))
-      && (!('externalContributionTypes' in data) || isValidStringList(data.externalContributionTypes, 40))
-      && (!('externalContributionRoles' in data) || isValidStringList(data.externalContributionRoles, 60))
-      && (!('externalContributionLevels' in data) || isValidStringList(data.externalContributionLevels, 40))
+      && data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_-]+$')
+      && data.systemName is string && data.systemName.size() >= 1 && data.systemName.size() <= 160
+      && data.institutionName is string && data.institutionName.size() >= 1 && data.institutionName.size() <= 160
+      && data.expertiseCategories is list && data.expertiseCategories.size() <= 60 && (data.expertiseCategories.size() == 0 || (data.expertiseCategories[0] is string && data.expertiseCategories[0].size() <= 160))
+      && data.competencyCategories is list && data.competencyCategories.size() <= 120 && (data.competencyCategories.size() == 0 || (data.competencyCategories[0] is string && data.competencyCategories[0].size() <= 160))
       && data.status == 'active'
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+      && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidSystemSettingOpt1(data) {
+      return (
+        (
+          ((!('applicationSkillCategories' in data) || (data.applicationSkillCategories is list && data.applicationSkillCategories.size() <= 60))
+            && (!('knowledgeSkillCategories' in data) || (data.knowledgeSkillCategories is list && data.knowledgeSkillCategories.size() <= 60)))
+          && ((!('institutionCategories' in data) || (data.institutionCategories is list && data.institutionCategories.size() <= 120))
+            && (!('publicationYears' in data) || (data.publicationYears is list && data.publicationYears.size() <= 40)))
+        ) && (
+          ((!('iabModules' in data) || (data.iabModules is list && data.iabModules.size() <= 100))
+            && (!('positionCategories' in data) || (data.positionCategories is list && data.positionCategories.size() <= 60)))
+          && ((!('gradeCategories' in data) || (data.gradeCategories is list && data.gradeCategories.size() <= 60))
+            && (!('serviceSchemeCategories' in data) || (data.serviceSchemeCategories is list && data.serviceSchemeCategories.size() <= 60)))
+        )
+      ) && (
+        (
+          ((!('serviceStatusCategories' in data) || (data.serviceStatusCategories is list && data.serviceStatusCategories.size() <= 40))
+            && (!('iabTeachingTypeCategories' in data) || (data.iabTeachingTypeCategories is list && data.iabTeachingTypeCategories.size() <= 60)))
+          && ((!('schoolSubjectCategories' in data) || (data.schoolSubjectCategories is list && data.schoolSubjectCategories.size() <= 100))
+            && (!('externalTeachingTypeCategories' in data) || (data.externalTeachingTypeCategories is list && data.externalTeachingTypeCategories.size() <= 60)))
+        ) && (
+          ((!('apcAwardCategories' in data) || (data.apcAwardCategories is list && data.apcAwardCategories.size() <= 40))
+            && (!('innovationTypeCategories' in data) || (data.innovationTypeCategories is list && data.innovationTypeCategories.size() <= 40)))
+          && ((!('innovationRoleCategories' in data) || (data.innovationRoleCategories is list && data.innovationRoleCategories.size() <= 40))
+            && (!('innovationLevelCategories' in data) || (data.innovationLevelCategories is list && data.innovationLevelCategories.size() <= 40)))
+        )
+      ) && (!('applicationCompetencyLevels' in data) || (data.applicationCompetencyLevels is list && data.applicationCompetencyLevels.size() <= 20));
+    }
+
+    function isValidSystemSettingOpt2(data) {
+      return (
+        (
+          ((!('qualificationLevelCategories' in data) || (data.qualificationLevelCategories is list && data.qualificationLevelCategories.size() <= 40))
+            && (!('digitalExpertiseTaxonomy' in data) || (
+              data.digitalExpertiseTaxonomy is list
+              && data.digitalExpertiseTaxonomy.size() >= 1
+              && data.digitalExpertiseTaxonomy.size() <= 40
+              && data.digitalExpertiseTaxonomy[0] is map
+              && data.digitalExpertiseTaxonomy[0].keys().hasOnly(['code', 'name', 'domains'])
+              && data.digitalExpertiseTaxonomy[0].code is string && data.digitalExpertiseTaxonomy[0].code.size() >= 1 && data.digitalExpertiseTaxonomy[0].code.size() <= 24
+              && data.digitalExpertiseTaxonomy[0].name is string && data.digitalExpertiseTaxonomy[0].name.size() >= 1 && data.digitalExpertiseTaxonomy[0].name.size() <= 240
+              && data.digitalExpertiseTaxonomy[0].domains is list
+              && data.digitalExpertiseTaxonomy[0].domains.size() <= 40
+            )))
+          && ((!('trainingRoleCategories' in data) || (data.trainingRoleCategories is list && data.trainingRoleCategories.size() <= 40))
+            && (!('programManagementRoleCategories' in data) || (data.programManagementRoleCategories is list && data.programManagementRoleCategories.size() <= 40)))
+        ) && (
+          ((!('consultationTypeCategories' in data) || (data.consultationTypeCategories is list && data.consultationTypeCategories.size() <= 40))
+            && (!('consultationRoleCategories' in data) || (data.consultationRoleCategories is list && data.consultationRoleCategories.size() <= 60)))
+          && ((!('researchCategoryCategories' in data) || (data.researchCategoryCategories is list && data.researchCategoryCategories.size() <= 40))
+            && (!('writingCategoryCategories' in data) || (data.writingCategoryCategories is list && data.writingCategoryCategories.size() <= 40)))
+        )
+      ) && (
+        (
+          ((!('programEvaluationCenterCategories' in data) || (data.programEvaluationCenterCategories is list && data.programEvaluationCenterCategories.size() <= 60))
+            && (!('evaluationRoleCategories' in data) || (data.evaluationRoleCategories is list && data.evaluationRoleCategories.size() <= 40)))
+          && ((!('thinkTankLevelCategories' in data) || (data.thinkTankLevelCategories is list && data.thinkTankLevelCategories.size() <= 40))
+            && (!('thinkTankRoleCategories' in data) || (data.thinkTankRoleCategories is list && data.thinkTankRoleCategories.size() <= 40)))
+        ) && (
+          ((!('thinkTankStatusCategories' in data) || (data.thinkTankStatusCategories is list && data.thinkTankStatusCategories.size() <= 20))
+            && (!('externalContributionTypes' in data) || (data.externalContributionTypes is list && data.externalContributionTypes.size() <= 40)))
+          && ((!('externalContributionRoles' in data) || (data.externalContributionRoles is list && data.externalContributionRoles.size() <= 60))
+            && (!('externalContributionLevels' in data) || (data.externalContributionLevels is list && data.externalContributionLevels.size() <= 40)))
+        )
+      ) && (!('knowledgeCompetencyLevels' in data) || (data.knowledgeCompetencyLevels is list && data.knowledgeCompetencyLevels.size() <= 20));
+    }
+
+    function isValidSystemSettingOptional(data) {
+      return isValidSystemSettingOpt1(data) && isValidSystemSettingOpt2(data);
+    }
+
+    function isValidSystemSetting(data) {
+      return isValidSystemSettingCore(data) && isValidSystemSettingOptional(data);
     }
 
     function isValidStaffFunctions(data) {
@@ -2207,7 +2240,7 @@ service cloud.firestore {
       allow get: if (isAdmin() || isActiveUser()) && isValidId(settingId);
       allow list: if isAdmin() || isActiveUser();
       allow create: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == settingId;
-      allow update: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == settingId && (!('id' in existing()) || incoming().id == existing().id);
+      allow update: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == settingId;
       allow delete: if false;
     }
 
@@ -2455,6 +2488,15 @@ service cloud.firestore {
           && incoming().staffId == userDoc().staffId
           && incoming().uid == request.auth.uid
         )
+        || (probeId == 'probe_sys_adm' && isAdmin())
+        || (probeId == 'probe_sys_val' && isAdmin() && isValidSystemSetting(incoming()))
+        || (probeId == 'probe_sys_req' && isAdmin() && isValidSystemSettingCore(incoming()))
+        || (probeId == 'probe_sys_opt' && isAdmin() && isValidSystemSettingOptional(incoming()))
+        || (probeId == 'probe_sys_ts' && isAdmin() && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
+        || (probeId == 'probe_sys_cat' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && ('createdAt' in get(/databases/$(database)/documents/system_settings/main).data) && (get(/databases/$(database)/documents/system_settings/main).data.createdAt is timestamp))
+        || (probeId == 'probe_sys_exval' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSetting(get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_exreq' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingCore(get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_exopt' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOptional(get(/databases/$(database)/documents/system_settings/main).data))
       );
       allow list, create, delete: if false;
     }

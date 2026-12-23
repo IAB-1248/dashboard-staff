@@ -407,6 +407,8 @@
         "competencyCategories": { "type": "array" },
         "applicationSkillCategories": { "type": "array" },
         "knowledgeSkillCategories": { "type": "array" },
+        "applicationCompetencyLevels": { "type": "array" },
+        "knowledgeCompetencyLevels": { "type": "array" },
         "institutionCategories": { "type": "array" },
         "publicationYears": { "type": "array" },
         "iabModules": { "type": "array" },

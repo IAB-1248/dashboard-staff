@@ -13,6 +13,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { AdminCatalogModal } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DigitalExpertiseSection } from '../components/DigitalExpertiseSection';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
@@ -23,11 +24,7 @@ import { useToast } from '../components/Toast';
 import {
   COMPETENCY_LEVELS,
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
-  DEFAULT_EXPERTISE_CATEGORIES,
-  DEFAULT_IAB_MODULES,
-  DEFAULT_INSTITUTION_CATEGORIES,
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
-  DEFAULT_PUBLICATION_YEARS,
   buildSafeDriveFilePrefix,
   formatKemaskiniTimestamp,
 } from '../lib/constants';
@@ -182,10 +179,6 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
 
   // Admin droplist modal
   const [adminEditListType, setAdminEditListType] = useState<CompetencySkillType | null>(null);
-  const [adminDraftList, setAdminDraftList] = useState<string[]>([]);
-  const [adminNewSkillOption, setAdminNewSkillOption] = useState('');
-  const [adminEditingIdx, setAdminEditingIdx] = useState<number | null>(null);
-  const [adminEditingText, setAdminEditingText] = useState('');
   const [savingAdminList, setSavingAdminList] = useState(false);
 
   // Cert preview modal
@@ -232,6 +225,22 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
         ? sysSettings.knowledgeSkillCategories
         : DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
     [sysSettings?.knowledgeSkillCategories]
+  );
+
+  const applicationLevelOptions = useMemo(
+    () =>
+      sysSettings?.applicationCompetencyLevels?.length
+        ? sysSettings.applicationCompetencyLevels
+        : [...COMPETENCY_LEVELS],
+    [sysSettings?.applicationCompetencyLevels]
+  );
+
+  const knowledgeLevelOptions = useMemo(
+    () =>
+      sysSettings?.knowledgeCompetencyLevels?.length
+        ? sysSettings.knowledgeCompetencyLevels
+        : [...COMPETENCY_LEVELS],
+    [sysSettings?.knowledgeCompetencyLevels]
   );
 
   const getEffectiveSkillType = (item: CompetencyItem): CompetencySkillType => {
@@ -322,10 +331,11 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
   const openAddCompetencyForm = (type: CompetencySkillType) => {
     if (!canEdit) return;
     const options = type === 'aplikasi' ? applicationSkillOptions : knowledgeSkillOptions;
+    const levelOpts = type === 'aplikasi' ? applicationLevelOptions : knowledgeLevelOptions;
     setCompFormType(type);
     setEditingCompIndex(null);
     setCCategoryName(options[0] || '');
-    setCLevel('Pertengahan');
+    setCLevel(levelOpts.includes('Pertengahan') ? 'Pertengahan' : levelOpts[0] || 'Pertengahan');
     setCYears(1);
     setCNotes('');
     setCHasCert(false);
@@ -576,47 +586,36 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
 
   const openAdminDroplistEditor = (type: CompetencySkillType) => {
     if (!userAccount.isAdmin) return;
-    const baseList = type === 'aplikasi' ? applicationSkillOptions : knowledgeSkillOptions;
     setAdminEditListType(type);
-    setAdminDraftList([...baseList]);
-    setAdminNewSkillOption('');
-    setAdminEditingIdx(null);
-    setAdminEditingText('');
   };
 
-  const handleSaveAdminDroplist = async () => {
+  const handleSaveAdminDroplist = async (updatedByKey: Record<string, string[]>) => {
     if (!userAccount.isAdmin || !adminEditListType) return;
-    const cleaned = Array.from(new Set(adminDraftList.map((s) => s.trim()).filter(Boolean)));
-    if (cleaned.length === 0) {
+    const nextSkills = (updatedByKey.skills || []).map((s) => s.trim()).filter(Boolean);
+    const nextLevels = (updatedByKey.levels || []).map((s) => s.trim()).filter(Boolean);
+    if (nextSkills.length === 0 || nextLevels.length === 0) {
       showToast('error', 'Senarai pilihan mesti mengandungi sekurang-kurangnya satu item.');
       return;
     }
     setSavingAdminList(true);
     try {
-      const nextApp = adminEditListType === 'aplikasi' ? cleaned : applicationSkillOptions;
-      const nextKnow = adminEditListType === 'pengetahuan' ? cleaned : knowledgeSkillOptions;
-      await saveSystemSettings({
-        systemName:
-          sysSettings?.systemName || 'Sistem Pengurusan Modal Insan dan Kepakaran IAB',
-        institutionName:
-          sysSettings?.institutionName ||
-          'Institut Aminuddin Baki (IAB), Kementerian Pendidikan',
-        expertiseCategories: sysSettings?.expertiseCategories?.length
-          ? sysSettings.expertiseCategories
-          : DEFAULT_EXPERTISE_CATEGORIES,
-        competencyCategories: Array.from(new Set([...nextApp, ...nextKnow])),
-        applicationSkillCategories: nextApp,
-        knowledgeSkillCategories: nextKnow,
-        institutionCategories: sysSettings?.institutionCategories?.length
-          ? sysSettings.institutionCategories
-          : DEFAULT_INSTITUTION_CATEGORIES,
-        publicationYears: sysSettings?.publicationYears?.length
-          ? sysSettings.publicationYears
-          : DEFAULT_PUBLICATION_YEARS,
-        iabModules: sysSettings?.iabModules?.length
-          ? sysSettings.iabModules
-          : DEFAULT_IAB_MODULES,
-      });
+      const payload =
+        adminEditListType === 'aplikasi'
+          ? {
+              applicationSkillCategories: nextSkills,
+              competencyCategories: Array.from(
+                new Set([...nextSkills, ...knowledgeSkillOptions])
+              ),
+              applicationCompetencyLevels: nextLevels,
+            }
+          : {
+              knowledgeSkillCategories: nextSkills,
+              competencyCategories: Array.from(
+                new Set([...applicationSkillOptions, ...nextSkills])
+              ),
+              knowledgeCompetencyLevels: nextLevels,
+            };
+      await saveSystemSettings(payload);
       const updatedSettings = await getSystemSettings().catch(() => null);
       if (updatedSettings) setSysSettings(updatedSettings);
       await onSystemSettingsUpdated?.();
@@ -1143,10 +1142,17 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                   </label>
                   <select
                     value={cLevel}
-                    onChange={(e) => setCLevel(e.target.value as CompetencyItem['level'])}
+                    onChange={(e) => setCLevel(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
                   >
-                    {COMPETENCY_LEVELS.map((lvl) => (
+                    {Array.from(
+                      new Set([
+                        ...(compFormType === 'aplikasi'
+                          ? applicationLevelOptions
+                          : knowledgeLevelOptions),
+                        ...(cLevel ? [cLevel] : []),
+                      ])
+                    ).map((lvl) => (
                       <option key={lvl} value={lvl}>
                         {lvl}
                       </option>
@@ -1449,146 +1455,49 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
 
       {/* Admin Droplist Editor */}
       {userAccount.isAdmin && adminEditListType && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => {
-            if (!savingAdminList) setAdminEditListType(null);
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200"
-          >
-            <div className="px-5 py-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-2">
-              <div>
-                <h4 className="text-sm font-bold text-[#0B1F3B]">
-                  Urus Senarai Pilihan (Admin Sahaja) —{' '}
-                  {adminEditListType === 'aplikasi'
-                    ? 'KEMAHIRAN APLIKASI'
-                    : 'KEMAHIRAN PENGETAHUAN'}
-                </h4>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  Hanya pentadbir sistem dibenarkan menambah, mengubah atau memadam pilihan dalam droplist ini.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={savingAdminList}
-                onClick={() => setAdminEditListType(null)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg"
-                aria-label="Tutup editor senarai pilihan"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-3">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={adminNewSkillOption}
-                  onChange={(e) => setAdminNewSkillOption(e.target.value)}
-                  placeholder={
-                    adminEditListType === 'aplikasi'
-                      ? 'Tambah aplikasi AI baharu (cth: Perplexity AI)...'
-                      : 'Tambah kemahiran pengetahuan baharu...'
-                  }
-                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const v = adminNewSkillOption.trim();
-                    if (!v || adminDraftList.includes(v)) return;
-                    setAdminDraftList([...adminDraftList, v]);
-                    setAdminNewSkillOption('');
-                  }}
-                  className="px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                >
-                  Tambah Pilihan
-                </button>
-              </div>
-
-              <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                {adminDraftList.map((opt, i) => (
-                  <div
-                    key={`${opt}-${i}`}
-                    className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                  >
-                    {adminEditingIdx === i ? (
-                      <div className="flex-1 flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={adminEditingText}
-                          onChange={(e) => setAdminEditingText(e.target.value)}
-                          className="flex-1 px-2 py-1 text-xs bg-white border border-slate-300 rounded"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const v = adminEditingText.trim();
-                            if (!v) return;
-                            setAdminDraftList(adminDraftList.map((x, idx) => (idx === i ? v : x)));
-                            setAdminEditingIdx(null);
-                          }}
-                          className="p-1 text-emerald-700 hover:text-emerald-900"
-                          title="Simpan"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="font-medium text-slate-800">{opt}</span>
-                    )}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAdminEditingIdx(i);
-                          setAdminEditingText(opt);
-                        }}
-                        className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                        title="Edit"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAdminDraftList(adminDraftList.filter((_, idx) => idx !== i))}
-                        className="p-1 text-red-600 hover:text-red-800"
-                        title="Padam"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={savingAdminList}
-                onClick={() => setAdminEditListType(null)}
-                className="px-3.5 py-2 text-xs text-slate-600 hover:text-slate-900"
-              >
-                Tutup
-              </button>
-              <button
-                type="button"
-                disabled={savingAdminList}
-                onClick={handleSaveAdminDroplist}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {savingAdminList ? 'Menyimpan...' : 'Simpan Senarai Pilihan'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <AdminCatalogModal
+          open={Boolean(adminEditListType)}
+          title={
+            adminEditListType === 'aplikasi'
+              ? 'Urus Senarai Pilihan (Admin) — KEMAHIRAN APLIKASI'
+              : 'Urus Senarai Pilihan (Admin) — KEMAHIRAN PENGETAHUAN'
+          }
+          description="Tambah, sunting atau padam pilihan kemahiran dan tahap penguasaan."
+          saving={savingAdminList}
+          tabs={
+            adminEditListType === 'aplikasi'
+              ? [
+                  {
+                    key: 'skills',
+                    label: 'Kemahiran Aplikasi',
+                    placeholder: 'Tambah aplikasi AI baharu (cth: Perplexity AI)...',
+                    items: applicationSkillOptions,
+                  },
+                  {
+                    key: 'levels',
+                    label: 'Tahap Penguasaan',
+                    placeholder: 'Tambah tahap penguasaan baharu...',
+                    items: applicationLevelOptions,
+                  },
+                ]
+              : [
+                  {
+                    key: 'skills',
+                    label: 'Kemahiran Pengetahuan',
+                    placeholder: 'Tambah kemahiran pengetahuan baharu...',
+                    items: knowledgeSkillOptions,
+                  },
+                  {
+                    key: 'levels',
+                    label: 'Tahap Penguasaan',
+                    placeholder: 'Tambah tahap penguasaan baharu...',
+                    items: knowledgeLevelOptions,
+                  },
+                ]
+          }
+          onClose={() => !savingAdminList && setAdminEditListType(null)}
+          onSave={handleSaveAdminDroplist}
+        />
       )}
 
       {/* Certificate preview modal */}

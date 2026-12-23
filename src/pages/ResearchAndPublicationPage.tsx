@@ -140,10 +140,12 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   const currentYear = String(new Date().getFullYear());
 
   const pubYearOptions = useMemo(() => {
-    const base = sysSettings?.publicationYears?.length
-      ? sysSettings.publicationYears
-      : DEFAULT_PUBLICATION_YEARS;
-    return base.includes(currentYear) ? base : [...base, currentYear];
+    if (sysSettings?.publicationYears?.length) {
+      return sysSettings.publicationYears;
+    }
+    return DEFAULT_PUBLICATION_YEARS.includes(currentYear)
+      ? DEFAULT_PUBLICATION_YEARS
+      : [...DEFAULT_PUBLICATION_YEARS, currentYear];
   }, [sysSettings?.publicationYears, currentYear]);
 
   const filteredPublications = useMemo(() => {
@@ -738,6 +740,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
               if (updated) setSysSettings(updated);
               await onSystemSettingsUpdated?.();
               showToast('success', 'Senarai pilihan berjaya dikemas kini.');
+              setAdminCatalogOpen(false);
             } catch (err: any) {
               showToast('error', err?.message || 'Gagal menyimpan senarai pilihan.');
               throw err;

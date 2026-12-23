@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Award,
   BookOpen,
+  Check,
   CheckCircle2,
   Edit3,
   Eye,
@@ -139,6 +140,8 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
   // Admin module list editor modal
   const [showAdminListModal, setShowAdminListModal] = useState(false);
   const [newAdminModule, setNewAdminModule] = useState('');
+  const [editingAdminModIdx, setEditingAdminModIdx] = useState<number | null>(null);
+  const [editingAdminModVal, setEditingAdminModVal] = useState('');
   const [savingAdminList, setSavingAdminList] = useState(false);
 
   useEffect(() => {
@@ -161,11 +164,12 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
       : DEFAULT_IAB_MODULES;
 
   const yearOptions = useMemo(() => {
-    const base =
-      sysSettings?.publicationYears && sysSettings.publicationYears.length > 0
-        ? sysSettings.publicationYears
-        : DEFAULT_PUBLICATION_YEARS;
-    return base.includes(currentYear) ? base : [...base, currentYear].sort();
+    if (sysSettings?.publicationYears && sysSettings.publicationYears.length > 0) {
+      return sysSettings.publicationYears;
+    }
+    return DEFAULT_PUBLICATION_YEARS.includes(currentYear)
+      ? DEFAULT_PUBLICATION_YEARS
+      : [...DEFAULT_PUBLICATION_YEARS, currentYear].sort();
   }, [sysSettings?.publicationYears, currentYear]);
 
   const recordUpdatedAt = record?.updatedAt || record?.createdAt || null;
@@ -538,25 +542,24 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
     await persistRecord(certs, nextModules, 'Rekod modul telah dipadam.');
   };
 
-  const handleUpdateAdminModules = async (updatedList: string[]) => {
-    if (!isAdmin || !sysSettings) return;
+  const handleUpdateAdminModules = async (updatedList: string[]): Promise<boolean> => {
+    if (!isAdmin) return false;
+    const cleaned = Array.from(new Set(updatedList.map((s) => s.trim()).filter(Boolean)));
+    if (cleaned.length === 0) {
+      showToast('error', 'Senarai Modul IAB mesti mengandungi sekurang-kurangnya satu modul.');
+      return false;
+    }
     setSavingAdminList(true);
     try {
       await saveSystemSettings({
-        systemName: sysSettings.systemName,
-        institutionName: sysSettings.institutionName,
-        expertiseCategories: sysSettings.expertiseCategories || [],
-        competencyCategories: sysSettings.competencyCategories || [],
-        applicationSkillCategories: sysSettings.applicationSkillCategories,
-        knowledgeSkillCategories: sysSettings.knowledgeSkillCategories,
-        institutionCategories: sysSettings.institutionCategories,
-        publicationYears: sysSettings.publicationYears,
-        iabModules: updatedList,
+        iabModules: cleaned,
       });
       await onSystemSettingsUpdated?.();
       showToast('success', 'Senarai Modul IAB berjaya dikemas kini.');
+      return true;
     } catch (err: any) {
       showToast('error', err?.message || 'Gagal mengemas kini senarai Modul IAB.');
+      return false;
     } finally {
       setSavingAdminList(false);
     }
@@ -959,7 +962,12 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
               <h3 className="text-sm font-bold">Urus Senarai Modul IAB (Admin)</h3>
               <button
                 type="button"
-                onClick={() => setShowAdminListModal(false)}
+                disabled={savingAdminList}
+                onClick={() => {
+                  setShowAdminListModal(false);
+                  setEditingAdminModIdx(null);
+                  setEditingAdminModVal('');
+                }}
                 className="p-1 text-slate-300 hover:text-white rounded"
               >
                 <X className="w-4 h-4" />
@@ -971,6 +979,19 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                   type="text"
                   value={newAdminModule}
                   onChange={(e) => setNewAdminModule(e.target.value)}
+                  onKeyDown={async (e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const val = newAdminModule.trim();
+                      if (!val || savingAdminList) return;
+                      if (moduleOptions.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                        showToast('error', `"${val}" sudah wujud dalam senarai modul.`);
+                        return;
+                      }
+                      const ok = await handleUpdateAdminModules([...moduleOptions, val]);
+                      if (ok) setNewAdminModule('');
+                    }
+                  }}
                   placeholder="Nama modul baharu (cth: Modul AI)"
                   className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
                 />
@@ -980,9 +1001,12 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                   onClick={async () => {
                     const val = newAdminModule.trim();
                     if (!val) return;
-                    const next = Array.from(new Set([...moduleOptions, val]));
-                    await handleUpdateAdminModules(next);
-                    setNewAdminModule('');
+                    if (moduleOptions.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                      showToast('error', `"${val}" sudah wujud dalam senarai modul.`);
+                      return;
+                    }
+                    const ok = await handleUpdateAdminModules([...moduleOptions, val]);
+                    if (ok) setNewAdminModule('');
                   }}
                   className="px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
                 >
@@ -991,17 +1015,102 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
               </div>
 
               <div className="max-h-64 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
-                {moduleOptions.map((item) => (
-                  <div key={item} className="px-3 py-2 flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-800">{item}</span>
-                    <button
-                      type="button"
-                      disabled={savingAdminList}
-                      onClick={() => handleUpdateAdminModules(moduleOptions.filter((x) => x !== item))}
-                      className="text-red-600 hover:text-red-800 font-semibold"
-                    >
-                      Padam
-                    </button>
+                {moduleOptions.map((item, idx) => (
+                  <div
+                    key={`${idx}-${item}`}
+                    className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                  >
+                    {editingAdminModIdx === idx ? (
+                      <div className="flex-1 flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={editingAdminModVal}
+                          onChange={(e) => setEditingAdminModVal(e.target.value)}
+                          onKeyDown={async (e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const val = editingAdminModVal.trim();
+                              if (!val) {
+                                showToast('error', 'Nama modul tidak boleh kosong.');
+                                return;
+                              }
+                              const next = moduleOptions.map((x, i) => (i === idx ? val : x));
+                              const ok = await handleUpdateAdminModules(next);
+                              if (ok) {
+                                setEditingAdminModIdx(null);
+                                setEditingAdminModVal('');
+                              }
+                            } else if (e.key === 'Escape') {
+                              setEditingAdminModIdx(null);
+                              setEditingAdminModVal('');
+                            }
+                          }}
+                          className="flex-1 px-2 py-1 text-xs bg-white border border-slate-300 rounded"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingAdminList}
+                          onClick={async () => {
+                            const val = editingAdminModVal.trim();
+                            if (!val) {
+                              showToast('error', 'Nama modul tidak boleh kosong.');
+                              return;
+                            }
+                            const next = moduleOptions.map((x, i) => (i === idx ? val : x));
+                            const ok = await handleUpdateAdminModules(next);
+                            if (ok) {
+                              setEditingAdminModIdx(null);
+                              setEditingAdminModVal('');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-emerald-700 hover:text-emerald-900 font-semibold"
+                          title="Simpan"
+                        >
+                          <Check className="w-3.5 h-3.5" /> Simpan
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingAdminList}
+                          onClick={() => {
+                            setEditingAdminModIdx(null);
+                            setEditingAdminModVal('');
+                          }}
+                          className="p-1 text-slate-500 hover:text-slate-800"
+                          title="Batal"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="font-medium text-slate-800 break-words flex-1">{item}</span>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={savingAdminList}
+                            onClick={() => {
+                              setEditingAdminModIdx(idx);
+                              setEditingAdminModVal(item);
+                            }}
+                            className="inline-flex items-center gap-1 text-[#0B1F3B] hover:text-[#14325C] font-semibold"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingAdminList}
+                            onClick={async () => {
+                              await handleUpdateAdminModules(
+                                moduleOptions.filter((_, i) => i !== idx)
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 text-red-600 hover:text-red-800 font-semibold"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Padam
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1009,7 +1118,12 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={() => setShowAdminListModal(false)}
+                  disabled={savingAdminList}
+                  onClick={() => {
+                    setShowAdminListModal(false);
+                    setEditingAdminModIdx(null);
+                    setEditingAdminModVal('');
+                  }}
                   className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg"
                 >
                   Tutup

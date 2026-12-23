@@ -173,6 +173,8 @@ export async function saveSystemSettings(data: {
   competencyCategories?: string[];
   applicationSkillCategories?: string[];
   knowledgeSkillCategories?: string[];
+  applicationCompetencyLevels?: string[];
+  knowledgeCompetencyLevels?: string[];
   digitalExpertiseTaxonomy?: DigitalExpertiseCategoryConfig[];
   qualificationLevelCategories?: string[];
   institutionCategories?: string[];
@@ -234,6 +236,12 @@ export async function saveSystemSettings(data: {
     : undefined;
   const safeKnow = data.knowledgeSkillCategories
     ? cleanList(data.knowledgeSkillCategories, 60)
+    : undefined;
+  const safeAppLevels = data.applicationCompetencyLevels
+    ? cleanList(data.applicationCompetencyLevels, 20)
+    : undefined;
+  const safeKnowLevels = data.knowledgeCompetencyLevels
+    ? cleanList(data.knowledgeCompetencyLevels, 20)
     : undefined;
   const safeTaxonomy = cleanTaxonomy(data.digitalExpertiseTaxonomy);
   const safeQualLevels = data.qualificationLevelCategories
@@ -360,9 +368,14 @@ export async function saveSystemSettings(data: {
   if (safeInvRoles) optionalPayload.innovationRoleCategories = safeInvRoles;
   if (safeInvLevels) optionalPayload.innovationLevelCategories = safeInvLevels;
 
+  if (safeAppLevels) optionalPayload.applicationCompetencyLevels = safeAppLevels;
+  if (safeKnowLevels) optionalPayload.knowledgeCompetencyLevels = safeKnowLevels;
+
   const SYSTEM_SETTING_OPTIONAL_LIST_MAX: Record<string, number> = {
     applicationSkillCategories: 60,
     knowledgeSkillCategories: 60,
+    applicationCompetencyLevels: 20,
+    knowledgeCompetencyLevels: 20,
     institutionCategories: 120,
     publicationYears: 40,
     iabModules: 100,
@@ -413,16 +426,21 @@ export async function saveSystemSettings(data: {
     Boolean(
       val &&
         typeof val === 'object' &&
-        'seconds' in val &&
-        'nanoseconds' in val &&
-        typeof (val as { toMillis?: unknown }).toMillis === 'function'
+        (typeof (val as { toMillis?: unknown }).toMillis === 'function' ||
+          ('seconds' in val && 'nanoseconds' in val))
     );
+
+  let diagStep = 'read';
+  let existingDataForDiag: Record<string, unknown> | null = null;
+  let mergedPreviewForDiag: Record<string, unknown> | null = null;
 
   try {
     const sysRef = doc(db, 'system_settings', 'main');
     const existing = await getDocFromServer(sysRef).catch(() => getDoc(sysRef));
     if (existing.exists()) {
+      diagStep = 'update';
       const ex = existing.data() as Record<string, unknown>;
+      existingDataForDiag = ex;
       const updatePayload: Record<string, unknown> = {
         updatedAt: serverTimestamp(),
         updatedBy: clipUtf8(uid, 128) || 'system',
@@ -439,8 +457,9 @@ export async function saveSystemSettings(data: {
       // Repair missing or malformed required fields on existing document
       if (ex.id !== 'main') updatePayload.id = 'main';
       if (ex.status !== 'active') updatePayload.status = 'active';
-      if (typeof ex.createdBy !== 'string' || !clipUtf8(ex.createdBy, 128)) {
-        updatePayload.createdBy = clipUtf8(uid, 128) || 'system';
+      const clippedCreatedBy = typeof ex.createdBy === 'string' ? clipUtf8(ex.createdBy, 128) : '';
+      if (!clippedCreatedBy || clippedCreatedBy !== ex.createdBy) {
+        updatePayload.createdBy = clippedCreatedBy || clipUtf8(uid, 128) || 'system';
       }
       if (!isFirestoreTimestamp(ex.createdAt)) {
         updatePayload.createdAt = serverTimestamp();
@@ -503,7 +522,10 @@ export async function saveSystemSettings(data: {
             val.map((x) => String(x)),
             maxItems
           );
-          if (cleanedExisting.length !== val.length || cleanedExisting[0] !== val[0]) {
+          const needsClean =
+            cleanedExisting.length !== val.length ||
+            val.some((x, idx) => typeof x !== 'string' || x !== cleanedExisting[idx]);
+          if (needsClean) {
             updatePayload[key] = cleanedExisting;
           }
         }
@@ -523,8 +545,30 @@ export async function saveSystemSettings(data: {
         }
       }
 
+      const mergedPreview: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(ex)) {
+        if (ALLOWED_SYSTEM_SETTING_KEYS.has(k)) mergedPreview[k] = v;
+      }
+      for (const [k, v] of Object.entries(updatePayload)) {
+        if (ALLOWED_SYSTEM_SETTING_KEYS.has(k) && v !== undefined) {
+          const isDeleteSentinel =
+            typeof v === 'object' &&
+            v !== null &&
+            String((v as { _methodName?: string })._methodName || '').includes('deleteField');
+          if (isDeleteSentinel) {
+            delete mergedPreview[k];
+          } else {
+            mergedPreview[k] = v;
+          }
+        }
+      }
+      if (!mergedPreview.createdAt) mergedPreview.createdAt = serverTimestamp();
+      mergedPreview.updatedAt = serverTimestamp();
+      mergedPreviewForDiag = mergedPreview;
+
       await updateDoc(sysRef, updatePayload);
     } else {
+      diagStep = 'create';
       const createPayload: Record<string, unknown> = {
         id: 'main',
         systemName:
@@ -549,6 +593,7 @@ export async function saveSystemSettings(data: {
         createdBy: clipUtf8(uid, 128) || 'system',
         updatedBy: clipUtf8(uid, 128) || 'system',
       };
+      mergedPreviewForDiag = createPayload;
       await setDoc(sysRef, createPayload);
     }
 
@@ -560,6 +605,131 @@ export async function saveSystemSettings(data: {
       details: 'Mengemas kini tetapan sistem dan katalog kategori.',
     });
   } catch (err) {
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    if (baseMsg.toLowerCase().includes('permission')) {
+      const probeUpd = async (id: string, body: Record<string, unknown>) => {
+        try {
+          await updateDoc(doc(db, '_rules_health', id), body);
+          return 'ok';
+        } catch (e: unknown) {
+          const code = (e as { code?: string } | null)?.code;
+          if (code === 'not-found') return 'nf';
+          if (code === 'permission-denied') return 'pd';
+          return code || 'err';
+        }
+      };
+      const testBody = mergedPreviewForDiag || { updatedAt: serverTimestamp() };
+      const [pAdm, pVal, pReq, pOpt, pTs, pCat, pExVal, pExReq, pExOpt] = await Promise.all([
+        probeUpd('probe_sys_adm', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_val', testBody),
+        probeUpd('probe_sys_req', testBody),
+        probeUpd('probe_sys_opt', testBody),
+        probeUpd('probe_sys_ts', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_cat', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_exval', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_exreq', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_exopt', { updatedAt: serverTimestamp() }),
+      ]);
+      const checkFieldFailures = (obj: Record<string, unknown> | null): string[] => {
+        if (!obj) return ['null_obj'];
+        const fails: string[] = [];
+        const reqKeys = [
+          'id',
+          'systemName',
+          'institutionName',
+          'expertiseCategories',
+          'competencyCategories',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'createdBy',
+          'updatedBy',
+        ];
+        for (const rk of reqKeys) {
+          if (!(rk in obj)) fails.push(`miss:${rk}`);
+        }
+        for (const k of Object.keys(obj)) {
+          if (!ALLOWED_SYSTEM_SETTING_KEYS.has(k)) fails.push(`extra:${k}`);
+        }
+        if (typeof obj.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(obj.id)) {
+          fails.push(`bad:id:${typeof obj.id}`);
+        }
+        if (typeof obj.systemName !== 'string' || obj.systemName.length < 1 || obj.systemName.length > 160) {
+          fails.push(`bad:systemName:${typeof obj.systemName}:${String(obj.systemName || '').length}`);
+        }
+        if (
+          typeof obj.institutionName !== 'string' ||
+          obj.institutionName.length < 1 ||
+          obj.institutionName.length > 160
+        ) {
+          fails.push(
+            `bad:institutionName:${typeof obj.institutionName}:${String(obj.institutionName || '').length}`
+          );
+        }
+        if (obj.status !== 'active') fails.push(`bad:status:${String(obj.status)}`);
+        if (typeof obj.createdBy !== 'string' || obj.createdBy.length < 1 || obj.createdBy.length > 128) {
+          fails.push(`bad:createdBy:${typeof obj.createdBy}:${String(obj.createdBy || '').length}`);
+        }
+        if (typeof obj.updatedBy !== 'string' || obj.updatedBy.length < 1 || obj.updatedBy.length > 128) {
+          fails.push(`bad:updatedBy:${typeof obj.updatedBy}:${String(obj.updatedBy || '').length}`);
+        }
+        const checkListField = (k: string, max: number) => {
+          if (!(k in obj)) return;
+          const v = obj[k];
+          if (!Array.isArray(v)) {
+            fails.push(`badList:${k}:notArr:${typeof v}`);
+            return;
+          }
+          if (v.length > max) {
+            fails.push(`badList:${k}:len=${v.length}>${max}`);
+            return;
+          }
+          if (v.length > 0 && (typeof v[0] !== 'string' || v[0].length > 160)) {
+            fails.push(`badList:${k}:[0]=${typeof v[0]}:${String(v[0] || '').length}`);
+          }
+        };
+        checkListField('expertiseCategories', 60);
+        checkListField('competencyCategories', 120);
+        for (const [ok, omax] of Object.entries(SYSTEM_SETTING_OPTIONAL_LIST_MAX)) {
+          checkListField(ok, omax);
+        }
+        if ('digitalExpertiseTaxonomy' in obj) {
+          const t = obj.digitalExpertiseTaxonomy;
+          if (!Array.isArray(t) || t.length < 1 || t.length > 40) {
+            fails.push(`bad:tax:arr:${Array.isArray(t) ? t.length : typeof t}`);
+          }
+        }
+        return fails;
+      };
+      const exKeys = existingDataForDiag ? Object.keys(existingDataForDiag) : [];
+      const extraExKeys = exKeys.filter((k) => !ALLOWED_SYSTEM_SETTING_KEYS.has(k));
+      const diag = {
+        step: diagStep,
+        exExists: Boolean(existingDataForDiag),
+        exId: existingDataForDiag?.id ?? null,
+        exStatus: existingDataForDiag?.status ?? null,
+        exCreatedAtType: existingDataForDiag
+          ? existingDataForDiag.createdAt === null
+            ? 'null'
+            : isFirestoreTimestamp(existingDataForDiag.createdAt)
+              ? 'ts'
+              : typeof existingDataForDiag.createdAt
+          : 'none',
+        exKeys,
+        extraExKeys,
+        exFail: checkFieldFailures(existingDataForDiag),
+        newFail: checkFieldFailures(mergedPreviewForDiag),
+        taxLen: Array.isArray(mergedPreviewForDiag?.digitalExpertiseTaxonomy)
+          ? (mergedPreviewForDiag?.digitalExpertiseTaxonomy as unknown[]).length
+          : null,
+        probes: `${pAdm}/${pVal}/${pReq}/${pOpt}/${pTs}/${pCat}/${pExVal}/${pExReq}/${pExOpt}`,
+      };
+      handleFirestoreError(
+        new Error(`${baseMsg} [sysDiag:${JSON.stringify(diag)}]`),
+        OperationType.WRITE,
+        path
+      );
+    }
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
@@ -3128,9 +3298,7 @@ export function sanitizeCompetencyItems(items: CompetencyItem[]): CompetencyItem
         categoryId: String(item.categoryId || '').trim().slice(0, 80) || makeRecordId('CMP'),
         categoryName: String(item.categoryName || '').trim().slice(0, 160),
         skillType,
-        level: (['Asas', 'Pertengahan', 'Lanjutan', 'Pakar'].includes(item.level)
-          ? item.level
-          : 'Pertengahan') as CompetencyItem['level'],
+        level: String(item.level || '').trim().slice(0, 80) || 'Pertengahan',
         years: Math.max(0, Math.min(60, Math.round(Number(item.years) || 0))),
         notes: String(item.notes || '').trim().slice(0, 300),
         hasCertificate: hasCert,

@@ -765,7 +765,13 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                 >
                   <option value="ALL">Semua Tahap Penguasaan</option>
-                  {COMPETENCY_LEVELS.map((lvl) => (
+                  {Array.from(
+                    new Set([
+                      ...COMPETENCY_LEVELS,
+                      ...(sysSettings?.applicationCompetencyLevels || []),
+                      ...(sysSettings?.knowledgeCompetencyLevels || []),
+                    ])
+                  ).map((lvl) => (
                     <option key={lvl} value={lvl}>
                       {lvl}
                     </option>

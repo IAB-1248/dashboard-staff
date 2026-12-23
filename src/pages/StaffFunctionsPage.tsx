@@ -206,10 +206,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const currentYear = String(new Date().getFullYear());
 
   const yearOptions = useMemo(() => {
-    const base = sysSettings?.publicationYears?.length
-      ? sysSettings.publicationYears
-      : DEFAULT_PUBLICATION_YEARS;
-    return base.includes(currentYear) ? base : [...base, currentYear];
+    if (sysSettings?.publicationYears?.length) {
+      return sysSettings.publicationYears;
+    }
+    return DEFAULT_PUBLICATION_YEARS.includes(currentYear)
+      ? DEFAULT_PUBLICATION_YEARS
+      : [...DEFAULT_PUBLICATION_YEARS, currentYear];
   }, [sysSettings?.publicationYears, currentYear]);
 
   const moduleOptions = useMemo(
@@ -2405,6 +2407,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
               if (latest) setSysSettings(latest);
               await onSystemSettingsUpdated?.();
               showToast('success', 'Senarai pilihan berjaya dikemas kini.');
+              setAdminCatalogKind(null);
             } catch (err: any) {
               showToast('error', err?.message || 'Gagal menyimpan senarai pilihan.');
               throw err;

@@ -61,7 +61,7 @@ interface CapacityAnalysisPageProps {
 const IAB_CERT_COLORS = ['#4F46E5', '#7C3AED', '#0284C7', '#0D9488', '#059669', '#D97706'];
 const FUNCTION_COLORS = ['#0284C7', '#0D9488', '#7C3AED', '#D97706', '#059669', '#E11D48'];
 const QUAL_COLORS = ['#0B1F3B', '#0284C7', '#0D9488', '#D97706', '#7C3AED', '#E11D48', '#64748B'];
-const LEVEL_COLORS: Record<CompetencyItem['level'], string> = {
+const LEVEL_COLORS: Record<string, string> = {
   Asas: '#F59E0B',
   Pertengahan: '#8B5CF6',
   Lanjutan: '#0284C7',
@@ -375,7 +375,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     let staffCertified = 0;
     let aplikasiEntries = 0;
     let pengetahuanEntries = 0;
-    const levelCounts: Record<CompetencyItem['level'], number> = {
+    const levelCounts: Record<string, number> = {
       Asas: 0,
       Pertengahan: 0,
       Lanjutan: 0,
@@ -511,9 +511,9 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             (skillTypeView === 'ALL' || i.skillType === skillTypeView)
         );
         if (matched.length > 0) {
-          const priority = { Pakar: 4, Lanjutan: 3, Pertengahan: 2, Asas: 1 };
+          const priority: Record<string, number> = { Pakar: 4, Lanjutan: 3, Pertengahan: 2, Asas: 1 };
           const best = matched.reduce((acc, cur) =>
-            priority[cur.level] > priority[acc.level] ? cur : acc
+            (priority[cur.level] ?? 0) > (priority[acc.level] ?? 0) ? cur : acc
           );
           if (best.level === 'Pakar') pakar += 1;
           else if (best.level === 'Lanjutan') lanjutan += 1;

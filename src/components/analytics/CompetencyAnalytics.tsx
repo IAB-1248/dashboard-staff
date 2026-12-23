@@ -563,7 +563,15 @@ export const DigitalCompetencyAnalyticsView: React.FC<{
       }));
 
     const allSkillItems = [...filteredAppItems, ...filteredKnowItems];
-    const byLevel = COMPETENCY_LEVELS.map((lvl, idx) => ({
+    const chartLevels = Array.from(
+      new Set([
+        ...COMPETENCY_LEVELS,
+        ...(sysSettings?.applicationCompetencyLevels || []),
+        ...(sysSettings?.knowledgeCompetencyLevels || []),
+        ...allSkillItems.map((x) => x.item.level).filter(Boolean),
+      ])
+    );
+    const byLevel = chartLevels.map((lvl, idx) => ({
       label: lvl,
       count: allSkillItems.filter((x) => x.item.level === lvl).length,
       color: ANALYTICS_PALETTE[idx % ANALYTICS_PALETTE.length],
@@ -634,6 +642,8 @@ export const DigitalCompetencyAnalyticsView: React.FC<{
     profileMap,
     departments,
     appSkillOptions,
+    sysSettings?.applicationCompetencyLevels,
+    sysSettings?.knowledgeCompetencyLevels,
   ]);
 
   if (!compLoaded || !expLoaded) {
@@ -686,7 +696,13 @@ export const DigitalCompetencyAnalyticsView: React.FC<{
           className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
         >
           <option value="ALL">Semua Tahap Kemahiran</option>
-          {COMPETENCY_LEVELS.map((lvl) => (
+          {Array.from(
+            new Set([
+              ...COMPETENCY_LEVELS,
+              ...(sysSettings?.applicationCompetencyLevels || []),
+              ...(sysSettings?.knowledgeCompetencyLevels || []),
+            ])
+          ).map((lvl) => (
             <option key={lvl} value={lvl}>
               {lvl}
             </option>
