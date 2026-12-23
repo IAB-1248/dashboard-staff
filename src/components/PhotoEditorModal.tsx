@@ -61,7 +61,12 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSelectedFile(null);
+      setErrorMsg(null);
+      setLoadingOriginal(false);
+      return;
+    }
     setErrorMsg(null);
     setZoom(existingPhoto?.zoom || 1);
     setCropX(existingPhoto?.cropX || 0);
@@ -246,6 +251,10 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
       const originalFileName =
         uploadResult.original?.fileName || existingPhoto?.originalFileName || uploadResult.display.fileName;
 
+      const clampedCropX = Math.max(-10000, Math.min(10000, Math.round(cropX)));
+      const clampedCropY = Math.max(-10000, Math.min(10000, Math.round(cropY)));
+      const clampedZoom = Math.max(0.5, Math.min(5, Number(zoom.toFixed(2))));
+
       await saveProfilePhotoMetadata({
         id: staffId,
         staffId,
@@ -256,14 +265,14 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
         displayDriveFileId: uploadResult.display.fileId,
         originalFileName,
         displayFileName: uploadResult.display.fileName,
-        cropX: Math.round(cropX),
-        cropY: Math.round(cropY),
-        zoom: Number(zoom.toFixed(2)),
+        cropX: clampedCropX,
+        cropY: clampedCropY,
+        zoom: clampedZoom,
         alignX,
         alignY,
         aspectRatio: '1:1',
-        mimeType: selectedFile?.type || 'image/png',
-        fileSize: selectedFile?.size || displayBlob.size,
+        mimeType: selectedFile?.type || existingPhoto?.mimeType || 'image/png',
+        fileSize: selectedFile?.size || existingPhoto?.fileSize || displayBlob.size,
         status: 'active',
       });
 

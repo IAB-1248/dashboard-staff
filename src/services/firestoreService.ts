@@ -4164,10 +4164,23 @@ export async function addOrUpdateQualification(
 ): Promise<void> {
   const uid = auth.currentUser?.uid || 'system';
   const path = `qualifications/${qual.id}`;
+  let resolvedActorIsAdmin = false;
+  let resolvedActorStaffId = '';
+  if (auth.currentUser?.uid) {
+    const actorSnap = await getDoc(doc(db, 'users', auth.currentUser.uid)).catch(() => null);
+    if (actorSnap && actorSnap.exists()) {
+      const actorData = actorSnap.data() as Partial<UserAccount>;
+      resolvedActorIsAdmin = Boolean(actorData.isAdmin || actorData.role === 'L0');
+      resolvedActorStaffId = String(actorData.staffId || '').trim();
+    }
+  }
+  const resolvedStaffId =
+    !resolvedActorIsAdmin && resolvedActorStaffId ? resolvedActorStaffId : String(qual.staffId || '').slice(0, 64);
+  const resolvedUid = !resolvedActorIsAdmin ? uid : String(qual.uid || uid).slice(0, 128) || uid;
   const safeQual = {
     id: String(qual.id || '').slice(0, 64),
-    staffId: String(qual.staffId || '').slice(0, 64),
-    uid: String(qual.uid || uid).slice(0, 128) || uid,
+    staffId: resolvedStaffId,
+    uid: resolvedUid,
     centerId: String(qual.centerId || '').slice(0, 64),
     departmentId: String(qual.departmentId || '').slice(0, 64),
     level: qual.level,
@@ -4243,10 +4256,23 @@ export async function addOrUpdatePublication(
 ): Promise<void> {
   const uid = auth.currentUser?.uid || 'system';
   const path = `publications/${pub.id}`;
+  let resolvedActorIsAdmin = false;
+  let resolvedActorStaffId = '';
+  if (auth.currentUser?.uid) {
+    const actorSnap = await getDoc(doc(db, 'users', auth.currentUser.uid)).catch(() => null);
+    if (actorSnap && actorSnap.exists()) {
+      const actorData = actorSnap.data() as Partial<UserAccount>;
+      resolvedActorIsAdmin = Boolean(actorData.isAdmin || actorData.role === 'L0');
+      resolvedActorStaffId = String(actorData.staffId || '').trim();
+    }
+  }
+  const resolvedStaffId =
+    !resolvedActorIsAdmin && resolvedActorStaffId ? resolvedActorStaffId : String(pub.staffId || '').slice(0, 64);
+  const resolvedUid = !resolvedActorIsAdmin ? uid : String(pub.uid || uid).slice(0, 128) || uid;
   const safePub = {
     id: String(pub.id || '').slice(0, 64),
-    staffId: String(pub.staffId || '').slice(0, 64),
-    uid: String(pub.uid || uid).slice(0, 128) || uid,
+    staffId: resolvedStaffId,
+    uid: resolvedUid,
     centerId: String(pub.centerId || '').slice(0, 64),
     departmentId: String(pub.departmentId || '').slice(0, 64),
     type: pub.type,
@@ -4464,32 +4490,131 @@ export async function deleteCertificateMetadata(certId: string, staffId: string,
   }
 }
 
+const ALLOWED_PROFILE_PHOTO_KEYS = new Set([
+  'id',
+  'staffId',
+  'uid',
+  'centerId',
+  'departmentId',
+  'originalDriveFileId',
+  'displayDriveFileId',
+  'originalFileName',
+  'displayFileName',
+  'cropX',
+  'cropY',
+  'zoom',
+  'alignX',
+  'alignY',
+  'aspectRatio',
+  'mimeType',
+  'fileSize',
+  'status',
+  'createdAt',
+  'updatedAt',
+  'createdBy',
+  'updatedBy',
+]);
+
 export async function saveProfilePhotoMetadata(
   photo: Omit<ProfilePhoto, 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'>
 ): Promise<void> {
-  const uid = auth.currentUser?.uid || 'system';
-  const path = `profile_photos/${photo.id}`;
+  const uid = auth.currentUser?.uid;
+  if (!uid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula sebelum menyimpan gambar profil.');
+  }
+  const actorUserRef = doc(db, 'users', uid);
+  const actorUserSnap = await getDocFromServer(actorUserRef)
+    .catch(() => getDoc(actorUserRef))
+    .catch(() => null);
+  const actorUserData =
+    actorUserSnap && actorUserSnap.exists() ? (actorUserSnap.data() as Partial<UserAccount>) : null;
+  const actorIsAdmin = Boolean(actorUserData?.isAdmin || actorUserData?.role === 'L0');
+
+  let resolvedStaffId = clipUtf8(photo.staffId || photo.id, 128);
+  if (!actorIsAdmin && actorUserData?.staffId) {
+    resolvedStaffId = clipUtf8(actorUserData.staffId, 128);
+  }
+  const photoId = resolvedStaffId || clipUtf8(photo.id, 128);
+  const path = `profile_photos/${photoId}`;
+
+  const safePhoto = {
+    id: photoId,
+    staffId: resolvedStaffId,
+    centerId: clipUtf8(photo.centerId, 64),
+    departmentId: clipUtf8(photo.departmentId, 64),
+    originalDriveFileId: clipUtf8(photo.originalDriveFileId || photo.displayDriveFileId, 200),
+    displayDriveFileId: clipUtf8(photo.displayDriveFileId, 200),
+    originalFileName: clipUtf8(photo.originalFileName, 255) || 'original_photo.png',
+    displayFileName: clipUtf8(photo.displayFileName, 255) || 'display_photo.png',
+    cropX: Math.max(-10000, Math.min(10000, Math.round(Number(photo.cropX) || 0))),
+    cropY: Math.max(-10000, Math.min(10000, Math.round(Number(photo.cropY) || 0))),
+    zoom: Math.max(0.5, Math.min(5, Number((Number(photo.zoom) || 1).toFixed(2)))),
+    alignX: (photo.alignX === 'left' || photo.alignX === 'right' ? photo.alignX : 'center') as
+      | 'left'
+      | 'center'
+      | 'right',
+    alignY: (photo.alignY === 'top' || photo.alignY === 'bottom' ? photo.alignY : 'center') as
+      | 'top'
+      | 'center'
+      | 'bottom',
+    aspectRatio: '1:1' as const,
+    mimeType: clipUtf8(photo.mimeType, 64) || 'image/png',
+    fileSize: Math.max(0, Math.min(20971520, Math.round(Number(photo.fileSize) || 0))),
+    status: (photo.status === 'replaced' || photo.status === 'deleted' ? photo.status : 'active') as
+      | 'active'
+      | 'replaced'
+      | 'deleted',
+  };
+
   try {
-    const existing = await getDoc(doc(db, 'profile_photos', photo.id));
+    const photoRef = doc(db, 'profile_photos', photoId);
+    const existing = await getDocFromServer(photoRef).catch(() => getDoc(photoRef));
     if (existing.exists()) {
-      await updateDoc(doc(db, 'profile_photos', photo.id), {
-        centerId: photo.centerId,
-        departmentId: photo.departmentId,
-        displayDriveFileId: photo.displayDriveFileId,
-        displayFileName: photo.displayFileName,
-        cropX: photo.cropX,
-        cropY: photo.cropY,
-        zoom: photo.zoom,
-        alignX: photo.alignX,
-        alignY: photo.alignY,
-        status: photo.status,
+      const existingData = existing.data() as Record<string, unknown>;
+      const existingUid = typeof existingData.uid === 'string' ? existingData.uid.trim() : '';
+      const resolvedUid = actorIsAdmin
+        ? clipUtf8(existingUid || photo.uid || uid, 128) || uid
+        : uid;
+      const updatePayload: Record<string, unknown> = {
+        id: photoId,
+        staffId: resolvedStaffId,
+        uid: resolvedUid,
+        centerId: safePhoto.centerId,
+        departmentId: safePhoto.departmentId,
+        originalDriveFileId: safePhoto.originalDriveFileId,
+        displayDriveFileId: safePhoto.displayDriveFileId,
+        originalFileName: safePhoto.originalFileName,
+        displayFileName: safePhoto.displayFileName,
+        cropX: safePhoto.cropX,
+        cropY: safePhoto.cropY,
+        zoom: safePhoto.zoom,
+        alignX: safePhoto.alignX,
+        alignY: safePhoto.alignY,
+        aspectRatio: safePhoto.aspectRatio,
+        mimeType: safePhoto.mimeType,
+        fileSize: safePhoto.fileSize,
+        status: safePhoto.status,
         updatedAt: serverTimestamp(),
         updatedBy: uid,
-      });
+      };
+      const existingCreatedAt = existingData.createdAt as { toDate?: unknown } | undefined;
+      if (!existingCreatedAt || typeof existingCreatedAt.toDate !== 'function') {
+        updatePayload.createdAt = serverTimestamp();
+      }
+      if (typeof existingData.createdBy !== 'string' || !existingData.createdBy.trim()) {
+        updatePayload.createdBy = uid;
+      }
+      for (const extraKey of Object.keys(existingData)) {
+        if (!ALLOWED_PROFILE_PHOTO_KEYS.has(extraKey)) {
+          updatePayload[extraKey] = deleteField();
+        }
+      }
+      await updateDoc(photoRef, updatePayload);
     } else {
-      await setDoc(doc(db, 'profile_photos', photo.id), {
-        ...photo,
-        uid: String(photo.uid || uid).slice(0, 128) || uid,
+      const resolvedUid = actorIsAdmin ? clipUtf8(photo.uid || uid, 128) || uid : uid;
+      await setDoc(photoRef, {
+        ...safePhoto,
+        uid: resolvedUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         createdBy: uid,
@@ -4497,9 +4622,9 @@ export async function saveProfilePhotoMetadata(
       });
     }
 
-    await updateDoc(doc(db, 'staff_profiles', photo.staffId), {
+    await updateDoc(doc(db, 'staff_profiles', resolvedStaffId), {
       hasPhoto: true,
-      photoDisplayUrl: photo.displayDriveFileId,
+      photoDisplayUrl: safePhoto.displayDriveFileId,
       updatedAt: serverTimestamp(),
       updatedBy: uid,
     }).catch(() => {});
@@ -4507,12 +4632,29 @@ export async function saveProfilePhotoMetadata(
     await logAudit({
       actionType: existing.exists() ? 'UPDATE_PROFILE_PHOTO' : 'UPLOAD_PROFILE_PHOTO',
       targetType: 'profile_photos',
-      targetId: photo.id,
-      staffId: photo.staffId,
+      targetId: photoId,
+      staffId: resolvedStaffId,
       outcome: 'success',
-      details: `Kemas kini gambar profil 1:1 (zoom ${photo.zoom.toFixed(2)}x, align ${photo.alignX}/${photo.alignY})`,
+      details: `Kemas kini gambar profil 1:1 (zoom ${safePhoto.zoom.toFixed(2)}x, align ${safePhoto.alignX}/${safePhoto.alignY})`,
     });
   } catch (err) {
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    if (baseMsg.toLowerCase().includes('permission')) {
+      const diag = JSON.stringify({
+        photoId,
+        staffId: resolvedStaffId,
+        userStatus: actorUserData?.status ?? null,
+        userIsAdmin: actorUserData?.isAdmin ?? null,
+        userStaffId: actorUserData?.staffId ?? null,
+        origIdLen: safePhoto.originalDriveFileId.length,
+        dispIdLen: safePhoto.displayDriveFileId.length,
+        origNameLen: safePhoto.originalFileName.length,
+        dispNameLen: safePhoto.displayFileName.length,
+        zoom: safePhoto.zoom,
+        fileSize: safePhoto.fileSize,
+      });
+      handleFirestoreError(new Error(`${baseMsg} [photoDiag:${diag}]`), OperationType.WRITE, path);
+    }
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
@@ -6732,6 +6874,38 @@ export async function createExternalContribution(
   }
 }
 
+const ALLOWED_EXTERNAL_CONTRIBUTION_KEYS = new Set([
+  'id',
+  'staffId',
+  'uid',
+  'staffName',
+  'centerId',
+  'centerName',
+  'departmentId',
+  'departmentName',
+  'activityName',
+  'contributionType',
+  'role',
+  'level',
+  'startDate',
+  'endDate',
+  'durationDays',
+  'dateOrDuration',
+  'year',
+  'contributionForms',
+  'notes',
+  'evidenceUrl',
+  'evidenceDriveFileId',
+  'evidenceFileName',
+  'evidenceMimeType',
+  'evidenceFileSize',
+  'status',
+  'createdAt',
+  'updatedAt',
+  'createdBy',
+  'updatedBy',
+]);
+
 export async function updateExternalContribution(
   existing: ExternalContributionRecord,
   updates: {
@@ -6761,10 +6935,34 @@ export async function updateExternalContribution(
   }
   const contribId = existing.id;
   const path = `external_contributions/${contribId}`;
+  const contribRef = doc(db, 'external_contributions', contribId);
+
+  const actorUserRef = doc(db, 'users', actorUid);
+  const actorUserSnap = await getDocFromServer(actorUserRef)
+    .catch(() => getDoc(actorUserRef))
+    .catch(() => null);
+  const actorUserData =
+    actorUserSnap && actorUserSnap.exists() ? (actorUserSnap.data() as Partial<UserAccount>) : null;
+  const actorIsAdmin = Boolean(actorUserData?.isAdmin || actorUserData?.role === 'L0');
+
+  const existingSnap = await getDocFromServer(contribRef)
+    .catch(() => getDoc(contribRef))
+    .catch(() => null);
+  const existingData =
+    existingSnap && existingSnap.exists() ? (existingSnap.data() as Record<string, unknown>) : null;
+
+  const serverStaffId =
+    existingData && typeof existingData.staffId === 'string' && existingData.staffId.trim()
+      ? existingData.staffId.trim()
+      : existing.staffId;
+  const existingUid =
+    existingData && typeof existingData.uid === 'string' ? existingData.uid.trim() : existing.uid || '';
+  const resolvedUid = actorIsAdmin ? existingUid || actorUid : actorUid;
+
   const clean = sanitizeExternalContributionPayload({
     id: contribId,
-    staffId: existing.staffId,
-    uid: existing.uid || actorUid,
+    staffId: serverStaffId,
+    uid: resolvedUid,
     staffName: updates.staffName ?? existing.staffName,
     centerId: updates.centerId ?? existing.centerId,
     centerName: updates.centerName ?? existing.centerName,
@@ -6786,21 +6984,58 @@ export async function updateExternalContribution(
     status: existing.status || 'active',
   });
 
+  const updatePayload: Record<string, unknown> = {
+    ...clean,
+    updatedBy: actorUid,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (existingData) {
+    const existingCreatedAt = existingData.createdAt as { toDate?: unknown } | undefined;
+    if (!existingCreatedAt || typeof existingCreatedAt.toDate !== 'function') {
+      updatePayload.createdAt = serverTimestamp();
+    }
+    if (typeof existingData.createdBy !== 'string' || !existingData.createdBy.trim()) {
+      updatePayload.createdBy = existingUid || actorUid;
+    }
+    for (const extraKey of Object.keys(existingData)) {
+      if (!ALLOWED_EXTERNAL_CONTRIBUTION_KEYS.has(extraKey)) {
+        updatePayload[extraKey] = deleteField();
+      }
+    }
+  }
+
   try {
-    await updateDoc(doc(db, 'external_contributions', contribId), {
-      ...clean,
-      updatedBy: actorUid,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(contribRef, updatePayload);
     await logAudit({
       actionType: 'UPDATE_EXTERNAL_CONTRIBUTION',
       targetType: 'external_contributions',
       targetId: contribId,
-      staffId: existing.staffId,
+      staffId: serverStaffId,
       outcome: 'success',
       details: `Mengemas kini rekod Sumbangan Luar "${clean.activityName}" (${contribId}).`,
     });
   } catch (err) {
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    if (baseMsg.toLowerCase().includes('permission')) {
+      const diag = JSON.stringify({
+        contribId,
+        staffId: serverStaffId,
+        userStaffId: actorUserData?.staffId ?? null,
+        userStatus: actorUserData?.status ?? null,
+        userIsAdmin: actorUserData?.isAdmin ?? null,
+        uidMatch: clean.uid === actorUid,
+        formsLen: clean.contributionForms.length,
+        startLen: clean.startDate.length,
+        endLen: clean.endDate.length,
+        durationDays: clean.durationDays,
+        evUrlLen: clean.evidenceUrl.length,
+        evDriveLen: clean.evidenceDriveFileId.length,
+        evSize: clean.evidenceFileSize,
+        hasExDoc: Boolean(existingData),
+      });
+      handleFirestoreError(new Error(`${baseMsg} [extDiag:${diag}]`), OperationType.UPDATE, path);
+    }
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
 }

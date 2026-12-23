@@ -45,7 +45,7 @@ service cloud.firestore {
     function isVerified() {
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && isAllowedAuthEmail();
+        && (isAllowedAuthEmail() || hasUserDoc() || exists(/databases/$(database)/documents/invitations/$(authEmailHash())));
     }
 
     function authEmailHash() {
@@ -188,6 +188,13 @@ service cloud.firestore {
           )
         )
         && (data.updatedAt == request.time || isServerTimestampWindow(data.updatedAt));
+    }
+
+    function preservesOrHealsCreatedBy() {
+      return !('createdBy' in existing())
+        || !(existing().createdBy is string)
+        || existing().createdBy == ''
+        || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy);
     }
 
     function canReadScopedRecord(data) {
@@ -695,37 +702,38 @@ service cloud.firestore {
     }
 
     function isValidProfilePhoto(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'originalDriveFileId',
-        'displayDriveFileId', 'originalFileName', 'displayFileName', 'cropX', 'cropY',
-        'zoom', 'alignX', 'alignY', 'aspectRatio', 'mimeType', 'fileSize', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'originalDriveFileId',
-        'displayDriveFileId', 'originalFileName', 'displayFileName', 'cropX', 'cropY',
-        'zoom', 'alignX', 'alignY', 'aspectRatio', 'mimeType', 'fileSize', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 1, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.originalDriveFileId, 1, 200)
-      && isValidString(data.displayDriveFileId, 1, 200)
-      && isValidString(data.originalFileName, 1, 255)
-      && isValidString(data.displayFileName, 1, 255)
-      && isValidNumberRange(data.cropX, -10000, 10000, -10000.0, 10000.0)
-      && isValidNumberRange(data.cropY, -10000, 10000, -10000.0, 10000.0)
-      && isValidNumberRange(data.zoom, 1, 5, 0.5, 5.0)
-      && data.alignX in ['left', 'center', 'right']
-      && data.alignY in ['top', 'center', 'bottom']
-      && data.aspectRatio == '1:1'
-      && isValidString(data.mimeType, 1, 64)
-      && isValidNumberRange(data.fileSize, 0, 20971520, 0.0, 20971520.0)
-      && data.status in ['active', 'replaced', 'deleted']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'originalDriveFileId',
+          'displayDriveFileId', 'originalFileName', 'displayFileName', 'cropX', 'cropY',
+          'zoom', 'alignX', 'alignY', 'aspectRatio', 'mimeType', 'fileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'originalDriveFileId',
+          'displayDriveFileId', 'originalFileName', 'displayFileName', 'cropX', 'cropY',
+          'zoom', 'alignX', 'alignY', 'aspectRatio', 'mimeType', 'fileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.id) && isValidId(data.staffId))
+          && ((data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128) && (data.centerId is string && data.centerId.size() <= 64))
+        ) && (
+          ((data.departmentId is string && data.departmentId.size() <= 64) && (data.originalDriveFileId is string && data.originalDriveFileId.size() >= 1 && data.originalDriveFileId.size() <= 200))
+          && ((data.displayDriveFileId is string && data.displayDriveFileId.size() >= 1 && data.displayDriveFileId.size() <= 200) && (data.originalFileName is string && data.originalFileName.size() >= 1 && data.originalFileName.size() <= 255))
+        )
+      ) && (
+        (
+          ((data.displayFileName is string && data.displayFileName.size() >= 1 && data.displayFileName.size() <= 255) && ((data.cropX is int && data.cropX >= -10000 && data.cropX <= 10000) || (data.cropX is float && data.cropX >= -10000.0 && data.cropX <= 10000.0)))
+          && (((data.cropY is int && data.cropY >= -10000 && data.cropY <= 10000) || (data.cropY is float && data.cropY >= -10000.0 && data.cropY <= 10000.0)) && ((data.zoom is int && data.zoom >= 1 && data.zoom <= 5) || (data.zoom is float && data.zoom >= 0.5 && data.zoom <= 5.0)))
+        ) && (
+          ((data.alignX in ['left', 'center', 'right'] && data.alignY in ['top', 'center', 'bottom']) && (data.aspectRatio == '1:1' && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 64))
+          && (((data.fileSize is int && data.fileSize >= 0 && data.fileSize <= 20971520) || (data.fileSize is float && data.fileSize >= 0.0 && data.fileSize <= 20971520.0)) && (data.status in ['active', 'replaced', 'deleted']))
+        ) && (
+          (data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128)
+          && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
+        )
+      );
     }
 
     function isValidDriveSetting(data) {
@@ -1489,10 +1497,13 @@ service cloud.firestore {
 
     // 1. users
     match /users/{uid} {
-      allow get: if isSignedIn() && isAllowedAuthEmail() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(uid) && (
+        (request.auth.uid == uid && (isAllowedAuthEmail() || exists(/databases/$(database)/documents/users/$(uid))))
+        || isAdmin()
+      );
       allow list: if isAdmin();
 
-      allow create: if isSignedIn() && isAllowedAuthEmail() && isValidId(uid) && isValidUserAccount(incoming())
+      allow create: if isSignedIn() && isValidId(uid) && isValidUserAccount(incoming())
         && hasCreatedTimestamps(incoming())
         && (
           (isBootstrapAdmin() && request.auth.uid == uid && incoming().uid == uid && incoming().isAdmin == true && incoming().status == 'active')
@@ -1512,7 +1523,7 @@ service cloud.firestore {
             && incoming().status == 'active'
           )
           || (
-            isVerified() && request.auth.uid == uid && incoming().uid == uid
+            isAllowedAuthEmail() && isVerified() && request.auth.uid == uid && incoming().uid == uid
             && incoming().email.lower() == authEmail()
             && incoming().status == 'pending'
             && incoming().isAdmin == false
@@ -1523,7 +1534,7 @@ service cloud.firestore {
           )
         );
 
-      allow update: if isSignedIn() && isAllowedAuthEmail() && isValidId(uid) && isValidUserAccount(incoming())
+      allow update: if isSignedIn() && (isAllowedAuthEmail() || (request.auth.uid == uid && hasUserDoc())) && isValidId(uid) && isValidUserAccount(incoming())
         && hasUpdatedTimestamps(incoming())
         && incoming().uid == existing().uid
         && (
@@ -1659,7 +1670,7 @@ service cloud.firestore {
               (!('role' in existing()) && !('role' in incoming()))
               || (('role' in existing()) && ('role' in incoming()) && incoming().role == existing().role)
             )
-            && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+            && preservesOrHealsCreatedBy()
             && isStaffOwnerClaimOrPreserveUid(staffId, true)
           )
         );
@@ -1697,7 +1708,7 @@ service cloud.firestore {
                 || (userHasAnyStaffId() && staffId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
               )
               && incoming().updatedBy == request.auth.uid
-              && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+              && preservesOrHealsCreatedBy()
               && isStaffOwnerClaimOrPreserveUid(staffId, true)
             )
           );
@@ -1755,7 +1766,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
       allow delete: if isVerified() && isValidId(qualId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId))));
     }
@@ -1794,7 +1805,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
     }
@@ -1833,7 +1844,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(compId, true);
       allow delete: if isAdmin() && isValidId(compId);
     }
@@ -1872,7 +1883,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
     }
@@ -1915,7 +1926,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
       allow delete: if isVerified() && isValidId(entryId) && (
         isAdmin()
@@ -1951,7 +1962,17 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && (existing().status == 'pending' || incoming().status == existing().status);
-      allow delete: if isAdmin() && isValidId(proposalId);
+      allow delete: if isVerified() && isValidId(proposalId) && (
+        isAdmin()
+        || (
+          isActiveUser()
+          && existing().status == 'pending'
+          && (
+            (('uid' in existing()) && existing().uid == request.auth.uid)
+            || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+          )
+        )
+      );
     }
 
     // 8b. iab_competencies
@@ -1988,7 +2009,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(compId, true);
       allow delete: if isAdmin() && isValidId(compId);
     }
@@ -2027,7 +2048,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(fnId, true);
       allow delete: if isAdmin() && isValidId(fnId);
     }
@@ -2066,7 +2087,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(achId, true);
       allow delete: if isAdmin() && isValidId(achId);
     }
@@ -2105,7 +2126,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
     }
@@ -2144,7 +2165,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
       allow delete: if isVerified() && isValidId(pubId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId))));
     }
@@ -2170,7 +2191,7 @@ service cloud.firestore {
         && hasUpdatedTimestamps(incoming())
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
-        && incoming().uploadedBy == existing().uploadedBy;
+        && (!('uploadedBy' in existing()) || !(existing().uploadedBy is string) || existing().uploadedBy == '' || incoming().uploadedBy == existing().uploadedBy);
 
       allow update: if isActiveUser()
         && isValidId(certId)
@@ -2182,9 +2203,9 @@ service cloud.firestore {
         && hasUpdatedTimestamps(incoming())
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
-        && incoming().uploadedBy == existing().uploadedBy
+        && (!('uploadedBy' in existing()) || !(existing().uploadedBy is string) || existing().uploadedBy == '' || incoming().uploadedBy == existing().uploadedBy)
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
+        && preservesOrHealsCreatedBy()
         && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
       allow delete: if isVerified() && isValidId(certId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId))));
     }
@@ -2205,37 +2226,38 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(photoId) && isValidProfilePhoto(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == photoId
         && canCreateOwnedStaffRecord(photoId, incoming());
-      allow update: if isAdmin()
+      allow update: if (
+        isAdmin()
         && isValidId(photoId)
         && isValidProfilePhoto(incoming())
         && hasUpdatedTimestamps(incoming())
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
-        && incoming().originalDriveFileId == existing().originalDriveFileId
-        && incoming().originalFileName == existing().originalFileName
-        && incoming().aspectRatio == existing().aspectRatio
-        && incoming().mimeType == existing().mimeType
-        && incoming().fileSize == existing().fileSize;
+      );
 
-      allow update: if isActiveUser()
+      allow update: if (
+        isActiveUser()
         && isValidId(photoId)
         && (
           (('uid' in existing()) && existing().uid == request.auth.uid)
           || (userHasAnyStaffId() && photoId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
         )
-        && isValidProfilePhoto(incoming())
+      ) && (
+        isValidProfilePhoto(incoming())
         && hasUpdatedTimestamps(incoming())
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
-        && incoming().originalDriveFileId == existing().originalDriveFileId
-        && incoming().originalFileName == existing().originalFileName
-        && incoming().aspectRatio == existing().aspectRatio
-        && incoming().mimeType == existing().mimeType
-        && incoming().fileSize == existing().fileSize
         && incoming().updatedBy == request.auth.uid
-        && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
-        && isStaffOwnerClaimOrPreserveUid(photoId, true);
-      allow delete: if isAdmin() && isValidId(photoId);
+        && preservesOrHealsCreatedBy()
+        && isStaffOwnerClaimOrPreserveUid(photoId, true)
+      );
+      allow delete: if isVerified() && isValidId(photoId) && (
+        isAdmin()
+        || (isActiveUser() && (
+          (('uid' in existing()) && existing().uid == request.auth.uid)
+          || (userHasAnyStaffId() && photoId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        ))
+      );
     }
 
     // 12. drive_settings
@@ -2323,26 +2345,28 @@ service cloud.firestore {
           )
         )
       );
-      allow update: if isVerified()
+      allow update: if (
+        isVerified()
         && isValidId(contribId)
-        && isValidExternalContributionUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
         && incoming().id == existing().id
         && incoming().staffId == existing().staffId
-        && (
-          isAdmin()
-          || (
-            hasUserDoc()
-            && isUserDataActive(userDoc())
-            && (
-              (('uid' in existing()) && existing().uid == request.auth.uid)
-              || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-            )
-            && incoming().updatedBy == request.auth.uid
-            && (!('createdBy' in existing()) || (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy))
-            && isStaffOwnerClaimOrPreserveUid(existing().staffId, false)
+      ) && (
+        isValidExternalContributionUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+      ) && (
+        isAdmin()
+        || (
+          hasUserDoc()
+          && isUserDataActive(userDoc())
+          && (
+            (('uid' in existing()) && existing().uid == request.auth.uid)
+            || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
           )
-        );
+          && incoming().updatedBy == request.auth.uid
+          && preservesOrHealsCreatedBy()
+          && isStaffOwnerClaimOrPreserveUid(existing().staffId, false)
+        )
+      );
       allow delete: if isVerified() && isValidId(contribId) && (
         isAdmin()
         || (isActiveUser() && (

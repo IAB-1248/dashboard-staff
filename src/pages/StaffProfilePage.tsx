@@ -1607,7 +1607,11 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
         staffId={effectiveStaffId}
         staffName={fullName || userAccount?.displayName || ''}
         staffEmail={officialEmail || userAccount?.email || ''}
-        uid={profile?.uid || userAccount?.uid || ''}
+        uid={
+          userAccount && (!userAccount.isAdmin || userAccount.staffId === effectiveStaffId)
+            ? userAccount.uid
+            : profile?.uid || userAccount?.uid || ''
+        }
         centerId={centerId}
         departmentId={departmentId}
         existingPhoto={photo}
