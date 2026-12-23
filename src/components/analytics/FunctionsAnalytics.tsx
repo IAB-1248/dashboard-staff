@@ -23,8 +23,10 @@ import type {
   Publication,
   StaffFunctionsRecord,
   StaffProfile,
+  SystemSetting,
   UserAccount,
 } from '../../types/iab';
+
 
 function getErrorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -710,8 +712,9 @@ export const ResearchPublicationAnalyticsView: React.FC<{
   profiles: StaffProfile[];
   organizations: OrganizationCenter[];
   departments: Department[];
+  sysSettings?: SystemSetting | null;
   onSelectStaff: (staffId: string) => void;
-}> = ({ mode, userAccount, profiles, organizations, departments, onSelectStaff }) => {
+}> = ({ mode, userAccount, profiles, organizations, departments, sysSettings, onSelectStaff }) => {
   const [records, setRecords] = useState<Publication[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -723,8 +726,16 @@ export const ResearchPublicationAnalyticsView: React.FC<{
   const [achFilter, setAchFilter] = useState<'ALL' | 'WITH_ACH'>('ALL');
 
   const currentYear = String(new Date().getFullYear());
-  const allowedTypes =
-    mode === 'penyelidikan' ? RESEARCH_PUBLICATION_TYPES : WRITING_PUBLICATION_TYPES;
+  const allowedTypes = useMemo(() => {
+    if (mode === 'penyelidikan') {
+      return sysSettings?.researchCategoryCategories?.length
+        ? sysSettings.researchCategoryCategories
+        : [...RESEARCH_PUBLICATION_TYPES];
+    }
+    return sysSettings?.writingCategoryCategories?.length
+      ? sysSettings.writingCategoryCategories
+      : [...WRITING_PUBLICATION_TYPES];
+  }, [mode, sysSettings?.researchCategoryCategories, sysSettings?.writingCategoryCategories]);
 
   useEffect(() => {
     setYearFilter('ALL');

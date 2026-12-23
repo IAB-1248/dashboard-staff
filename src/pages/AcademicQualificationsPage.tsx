@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Edit3, Eye, GraduationCap, Loader2, Plus, Save, Settings, Trash2, X, Check } from 'lucide-react';
+import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { AcademicQualificationsAnalyticsView } from '../components/analytics/ProfileAndCareerAnalytics';
@@ -8,6 +9,7 @@ import { useToast } from '../components/Toast';
 import {
   DEFAULT_INSTITUTION_CATEGORIES,
   QUALIFICATION_LEVELS,
+  formatKemaskiniTimestamp,
   sortQualificationsHighestFirst,
 } from '../lib/constants';
 import {
@@ -68,13 +70,9 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
   const [savingQual, setSavingQual] = useState(false);
   const [deletingQual, setDeletingQual] = useState<Qualification | null>(null);
 
-  // Admin Institution Catalog Modal
-  const [instModalOpen, setInstModalOpen] = useState(false);
-  const [instDraft, setInstDraft] = useState<string[]>([]);
-  const [newInstText, setNewInstText] = useState('');
-  const [editInstIdx, setEditInstIdx] = useState<number | null>(null);
-  const [editInstText, setEditInstText] = useState('');
-  const [savingInstList, setSavingInstList] = useState(false);
+  // Admin Catalog Modal (Tahap & Institusi)
+  const [catalogModalKind, setCatalogModalKind] = useState<null | 'level' | 'institution'>(null);
+  const [savingCatalog, setSavingCatalog] = useState(false);
 
   useEffect(() => {
     setSysSettings(initialSettings);
@@ -96,6 +94,14 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
     profiles.find((p) => p.staffId === selectedStaffId) || targetProfile;
   const isOwnRecord = selectedStaffId === userAccount.staffId;
   const canEdit = isOwnRecord || (userAccount.isAdmin && adminEditMode);
+
+  const qualificationLevelOptions = useMemo(
+    () =>
+      sysSettings?.qualificationLevelCategories?.length
+        ? sysSettings.qualificationLevelCategories
+        : QUALIFICATION_LEVELS,
+    [sysSettings?.qualificationLevelCategories]
+  );
 
   const institutionOptions = useMemo(
     () =>
@@ -177,36 +183,66 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
     }
   };
 
-  const openInstitutionEditor = () => {
-    if (!userAccount.isAdmin) return;
-    setInstDraft([...institutionOptions]);
-    setNewInstText('');
-    setEditInstIdx(null);
-    setEditInstText('');
-    setInstModalOpen(true);
-  };
-
-  const handleSaveInstitutionList = async () => {
-    if (!userAccount.isAdmin) return;
-    const cleaned = Array.from(new Set(instDraft.map((s) => s.trim()).filter(Boolean)));
-    if (cleaned.length === 0) {
-      showToast('error', 'Senarai institusi mesti mengandungi sekurang-kurangnya satu pilihan.');
-      return;
+  const catalogModalConfig = useMemo((): {
+    title: string;
+    description: string;
+    tabs: CatalogTabConfig[];
+  } => {
+    if (catalogModalKind === 'level') {
+      return {
+        title: 'Urus Pilihan Tahap Kelayakan Akademik (Admin)',
+        description: 'Tambah, sunting atau padam pilihan Tahap kelayakan akademik.',
+        tabs: [
+          {
+            key: 'level',
+            label: 'Tahap Kelayakan',
+            placeholder: 'Contoh: Sijil Profesional / Pasca Doktoral',
+            items: qualificationLevelOptions,
+          },
+        ],
+      };
     }
-    setSavingInstList(true);
+    return {
+      title: 'Urus Senarai Pilihan Institusi (Admin)',
+      description: 'Tambah, sunting atau padam pilihan institusi pengajian tinggi.',
+      tabs: [
+        {
+          key: 'institution',
+          label: 'Senarai Institusi',
+          placeholder: 'Contoh: UMP / Universiti Luar Negara',
+          items: institutionOptions,
+        },
+      ],
+    };
+  }, [catalogModalKind, qualificationLevelOptions, institutionOptions]);
+
+  const handleSaveCatalogModal = async (updatedByKey: Record<string, string[]>) => {
+    if (!userAccount.isAdmin || !catalogModalKind) return;
+    setSavingCatalog(true);
     try {
-      await saveSystemSettings({
-        institutionCategories: cleaned,
-      });
+      if (catalogModalKind === 'level') {
+        await saveSystemSettings({
+          qualificationLevelCategories: updatedByKey.level || [],
+        });
+      } else {
+        await saveSystemSettings({
+          institutionCategories: updatedByKey.institution || [],
+        });
+      }
       const updated = await getSystemSettings().catch(() => null);
       if (updated) setSysSettings(updated);
       await onSystemSettingsUpdated?.();
-      showToast('success', 'Senarai Institusi berjaya dikemas kini.');
-      setInstModalOpen(false);
+      showToast(
+        'success',
+        catalogModalKind === 'level'
+          ? 'Senarai Tahap berjaya dikemas kini.'
+          : 'Senarai Institusi berjaya dikemas kini.'
+      );
+      setCatalogModalKind(null);
     } catch (err: any) {
-      showToast('error', err?.message || 'Gagal menyimpan senarai institusi.');
+      showToast('error', err?.message || 'Gagal menyimpan senarai pilihan.');
     } finally {
-      setSavingInstList(false);
+      setSavingCatalog(false);
     }
   };
 
@@ -297,20 +333,29 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
 
           <div className="flex flex-wrap items-center gap-2">
             {userAccount.isAdmin && canEdit && (
-              <button
-                type="button"
-                onClick={openInstitutionEditor}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
-              >
-                <Settings className="w-3.5 h-3.5" /> Edit Senarai Institusi (Admin)
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setCatalogModalKind('level')}
+                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                >
+                  <Settings className="w-3.5 h-3.5" /> Edit Tahap (Admin)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCatalogModalKind('institution')}
+                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                >
+                  <Settings className="w-3.5 h-3.5" /> Edit Senarai Institusi (Admin)
+                </button>
+              </>
             )}
             {canEdit && (
               <button
                 type="button"
                 onClick={() => {
                   setEditingQualId(null);
-                  setQLevel('PhD');
+                  setQLevel(qualificationLevelOptions[0] || 'PhD');
                   setQInst(institutionOptions[0] || '');
                   setQField('');
                   setQYear('');
@@ -346,6 +391,7 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
                     <th className="py-2.5 px-4">INSTITUSI</th>
                     <th className="py-2.5 px-4">BIDANG PENGAJIAN</th>
                     <th className="py-2.5 px-4 w-32">TAHUN TAMAT</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">KEMASKINI</th>
                     {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
                   </tr>
                 </thead>
@@ -367,6 +413,9 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
                       </td>
                       <td className="py-3 px-4 font-mono-tabular text-slate-700 whitespace-nowrap align-top">
                         {q.graduationYear}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap align-top">
+                        {formatKemaskiniTimestamp(q.updatedAt || q.createdAt) || '-'}
                       </td>
                       {canEdit && (
                         <td className="py-3 px-4 text-right align-top">
@@ -458,7 +507,10 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
                     onChange={(e) => setQLevel(e.target.value as QualificationLevel)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    {QUALIFICATION_LEVELS.map((l) => (
+                    {qLevel && !qualificationLevelOptions.includes(qLevel) && (
+                      <option value={qLevel}>{qLevel}</option>
+                    )}
+                    {qualificationLevelOptions.map((l) => (
                       <option key={l} value={l}>
                         {l}
                       </option>
@@ -540,140 +592,16 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
         </div>
       )}
 
-      {userAccount.isAdmin && instModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => {
-            if (!savingInstList) setInstModalOpen(false);
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200"
-          >
-            <div className="px-5 py-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-2">
-              <div>
-                <h4 className="text-sm font-bold text-[#0B1F3B]">
-                  Urus Senarai Pilihan (Admin Sahaja) — SENARAI INSTITUSI
-                </h4>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  Hanya pentadbir sistem dibenarkan menambah, mengubah atau memadam pilihan institusi.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={savingInstList}
-                onClick={() => setInstModalOpen(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg"
-                aria-label="Tutup editor institusi"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-3">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newInstText}
-                  onChange={(e) => setNewInstText(e.target.value)}
-                  placeholder="Tambah nama institusi baharu (cth: UMP / Universiti Luar Negara)..."
-                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const v = newInstText.trim();
-                    if (!v || instDraft.includes(v)) return;
-                    setInstDraft([...instDraft, v]);
-                    setNewInstText('');
-                  }}
-                  className="px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                >
-                  Tambah Pilihan
-                </button>
-              </div>
-
-              <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                {instDraft.map((opt, i) => (
-                  <div
-                    key={`${opt}-${i}`}
-                    className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                  >
-                    {editInstIdx === i ? (
-                      <div className="flex-1 flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={editInstText}
-                          onChange={(e) => setEditInstText(e.target.value)}
-                          className="flex-1 px-2 py-1 text-xs bg-white border border-slate-300 rounded"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const v = editInstText.trim();
-                            if (!v) return;
-                            setInstDraft(instDraft.map((x, idx) => (idx === i ? v : x)));
-                            setEditInstIdx(null);
-                          }}
-                          className="p-1 text-emerald-700 hover:text-emerald-900"
-                          title="Simpan"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="font-medium text-slate-800">{opt}</span>
-                    )}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditInstIdx(i);
-                          setEditInstText(opt);
-                        }}
-                        className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                        title="Edit"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setInstDraft(instDraft.filter((_, idx) => idx !== i))}
-                        className="p-1 text-red-600 hover:text-red-800"
-                        title="Padam"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={savingInstList}
-                onClick={() => setInstModalOpen(false)}
-                className="px-3.5 py-2 text-xs text-slate-600 hover:text-slate-900"
-              >
-                Tutup
-              </button>
-              <button
-                type="button"
-                disabled={savingInstList}
-                onClick={handleSaveInstitutionList}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {savingInstList ? 'Menyimpan...' : 'Simpan Senarai Pilihan'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {userAccount.isAdmin && (
+        <AdminCatalogModal
+          open={Boolean(catalogModalKind)}
+          title={catalogModalConfig.title}
+          description={catalogModalConfig.description}
+          tabs={catalogModalConfig.tabs}
+          saving={savingCatalog}
+          onClose={() => setCatalogModalKind(null)}
+          onSave={handleSaveCatalogModal}
+        />
       )}
     </div>
   );

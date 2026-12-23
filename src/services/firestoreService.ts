@@ -80,6 +80,7 @@ import type {
   StaffProfile,
   SubkepakaranProposal,
   SystemSetting,
+  DigitalExpertiseCategoryConfig,
   TeachingExperienceRecord,
   TeachingExternalEntry,
   TeachingIabEntry,
@@ -90,6 +91,7 @@ import type {
   UserInvitation,
   UserRole,
 } from '../types/iab';
+import { parseTimestampToDate } from '../lib/constants';
 
 export async function sha256Hex(input: string): Promise<string> {
   const data = new TextEncoder().encode(input.trim().toLowerCase());
@@ -171,9 +173,25 @@ export async function saveSystemSettings(data: {
   competencyCategories?: string[];
   applicationSkillCategories?: string[];
   knowledgeSkillCategories?: string[];
+  digitalExpertiseTaxonomy?: DigitalExpertiseCategoryConfig[];
+  qualificationLevelCategories?: string[];
   institutionCategories?: string[];
   publicationYears?: string[];
   iabModules?: string[];
+  trainingRoleCategories?: string[];
+  programManagementRoleCategories?: string[];
+  consultationTypeCategories?: string[];
+  consultationRoleCategories?: string[];
+  researchCategoryCategories?: string[];
+  writingCategoryCategories?: string[];
+  programEvaluationCenterCategories?: string[];
+  evaluationRoleCategories?: string[];
+  thinkTankLevelCategories?: string[];
+  thinkTankRoleCategories?: string[];
+  thinkTankStatusCategories?: string[];
+  externalContributionTypes?: string[];
+  externalContributionRoles?: string[];
+  externalContributionLevels?: string[];
   positionCategories?: string[];
   gradeCategories?: string[];
   serviceSchemeCategories?: string[];
@@ -189,7 +207,26 @@ export async function saveSystemSettings(data: {
   const uid = auth.currentUser?.uid || 'system';
   const path = 'system_settings/main';
   const cleanList = (arr: string[] | undefined, max: number) =>
-    Array.from(new Set((arr || []).map((s) => String(s).trim().slice(0, 160)).filter(Boolean))).slice(0, max);
+    Array.from(new Set((arr || []).map((s) => clipUtf8(s, 160)).filter(Boolean))).slice(0, max);
+
+  const cleanTaxonomy = (tax: DigitalExpertiseCategoryConfig[] | undefined) => {
+    if (!tax) return undefined;
+    return tax
+      .slice(0, 40)
+      .map((cat) => ({
+        code: clipUtf8(cat.code, 24),
+        name: clipUtf8(cat.name, 240),
+        domains: (cat.domains || [])
+          .slice(0, 40)
+          .map((dom) => ({
+            code: clipUtf8(dom.code, 32),
+            name: clipUtf8(dom.name, 240),
+            subExpertise: cleanList(dom.subExpertise, 60),
+          }))
+          .filter((dom) => dom.code.length > 0 && dom.name.length > 0),
+      }))
+      .filter((cat) => cat.code.length > 0 && cat.name.length > 0);
+  };
 
   const safeExp = data.expertiseCategories ? cleanList(data.expertiseCategories, 60) : undefined;
   const safeApp = data.applicationSkillCategories
@@ -197,6 +234,10 @@ export async function saveSystemSettings(data: {
     : undefined;
   const safeKnow = data.knowledgeSkillCategories
     ? cleanList(data.knowledgeSkillCategories, 60)
+    : undefined;
+  const safeTaxonomy = cleanTaxonomy(data.digitalExpertiseTaxonomy);
+  const safeQualLevels = data.qualificationLevelCategories
+    ? cleanList(data.qualificationLevelCategories, 40)
     : undefined;
   const safeInst = data.institutionCategories
     ? cleanList(data.institutionCategories, 120)
@@ -206,6 +247,48 @@ export async function saveSystemSettings(data: {
     : undefined;
   const safeIabModules = data.iabModules
     ? cleanList(data.iabModules, 100)
+    : undefined;
+  const safeTrainRoles = data.trainingRoleCategories
+    ? cleanList(data.trainingRoleCategories, 40)
+    : undefined;
+  const safeProgMgmtRoles = data.programManagementRoleCategories
+    ? cleanList(data.programManagementRoleCategories, 40)
+    : undefined;
+  const safeConsultTypes = data.consultationTypeCategories
+    ? cleanList(data.consultationTypeCategories, 40)
+    : undefined;
+  const safeConsultRoles = data.consultationRoleCategories
+    ? cleanList(data.consultationRoleCategories, 60)
+    : undefined;
+  const safeResearchCats = data.researchCategoryCategories
+    ? cleanList(data.researchCategoryCategories, 40)
+    : undefined;
+  const safeWritingCats = data.writingCategoryCategories
+    ? cleanList(data.writingCategoryCategories, 40)
+    : undefined;
+  const safeEvalCenters = data.programEvaluationCenterCategories
+    ? cleanList(data.programEvaluationCenterCategories, 60)
+    : undefined;
+  const safeEvalRoles = data.evaluationRoleCategories
+    ? cleanList(data.evaluationRoleCategories, 40)
+    : undefined;
+  const safeThinkLevels = data.thinkTankLevelCategories
+    ? cleanList(data.thinkTankLevelCategories, 40)
+    : undefined;
+  const safeThinkRoles = data.thinkTankRoleCategories
+    ? cleanList(data.thinkTankRoleCategories, 40)
+    : undefined;
+  const safeThinkStatuses = data.thinkTankStatusCategories
+    ? cleanList(data.thinkTankStatusCategories, 20)
+    : undefined;
+  const safeExtTypes = data.externalContributionTypes
+    ? cleanList(data.externalContributionTypes, 40)
+    : undefined;
+  const safeExtRoles = data.externalContributionRoles
+    ? cleanList(data.externalContributionRoles, 60)
+    : undefined;
+  const safeExtLevels = data.externalContributionLevels
+    ? cleanList(data.externalContributionLevels, 40)
     : undefined;
   const safePositions = data.positionCategories
     ? cleanList(data.positionCategories, 60)
@@ -248,41 +331,210 @@ export async function saveSystemSettings(data: {
         ? cleanList(data.competencyCategories, 120)
         : undefined;
 
+  const optionalPayload: Record<string, unknown> = {};
+  if (safeTaxonomy && safeTaxonomy.length > 0) optionalPayload.digitalExpertiseTaxonomy = safeTaxonomy;
+  if (safeQualLevels) optionalPayload.qualificationLevelCategories = safeQualLevels;
+  if (safeTrainRoles) optionalPayload.trainingRoleCategories = safeTrainRoles;
+  if (safeProgMgmtRoles) optionalPayload.programManagementRoleCategories = safeProgMgmtRoles;
+  if (safeConsultTypes) optionalPayload.consultationTypeCategories = safeConsultTypes;
+  if (safeConsultRoles) optionalPayload.consultationRoleCategories = safeConsultRoles;
+  if (safeResearchCats) optionalPayload.researchCategoryCategories = safeResearchCats;
+  if (safeWritingCats) optionalPayload.writingCategoryCategories = safeWritingCats;
+  if (safeEvalCenters) optionalPayload.programEvaluationCenterCategories = safeEvalCenters;
+  if (safeEvalRoles) optionalPayload.evaluationRoleCategories = safeEvalRoles;
+  if (safeThinkLevels) optionalPayload.thinkTankLevelCategories = safeThinkLevels;
+  if (safeThinkRoles) optionalPayload.thinkTankRoleCategories = safeThinkRoles;
+  if (safeThinkStatuses) optionalPayload.thinkTankStatusCategories = safeThinkStatuses;
+  if (safeExtTypes) optionalPayload.externalContributionTypes = safeExtTypes;
+  if (safeExtRoles) optionalPayload.externalContributionRoles = safeExtRoles;
+  if (safeExtLevels) optionalPayload.externalContributionLevels = safeExtLevels;
+  if (safePositions) optionalPayload.positionCategories = safePositions;
+  if (safeGrades) optionalPayload.gradeCategories = safeGrades;
+  if (safeSchemes) optionalPayload.serviceSchemeCategories = safeSchemes;
+  if (safeStatuses) optionalPayload.serviceStatusCategories = safeStatuses;
+  if (safeIabTeachTypes) optionalPayload.iabTeachingTypeCategories = safeIabTeachTypes;
+  if (safeSchoolSubjects) optionalPayload.schoolSubjectCategories = safeSchoolSubjects;
+  if (safeExtTeachTypes) optionalPayload.externalTeachingTypeCategories = safeExtTeachTypes;
+  if (safeApc) optionalPayload.apcAwardCategories = safeApc;
+  if (safeInvTypes) optionalPayload.innovationTypeCategories = safeInvTypes;
+  if (safeInvRoles) optionalPayload.innovationRoleCategories = safeInvRoles;
+  if (safeInvLevels) optionalPayload.innovationLevelCategories = safeInvLevels;
+
+  const SYSTEM_SETTING_OPTIONAL_LIST_MAX: Record<string, number> = {
+    applicationSkillCategories: 60,
+    knowledgeSkillCategories: 60,
+    institutionCategories: 120,
+    publicationYears: 40,
+    iabModules: 100,
+    positionCategories: 60,
+    gradeCategories: 60,
+    serviceSchemeCategories: 60,
+    serviceStatusCategories: 40,
+    iabTeachingTypeCategories: 60,
+    schoolSubjectCategories: 100,
+    externalTeachingTypeCategories: 60,
+    apcAwardCategories: 40,
+    innovationTypeCategories: 40,
+    innovationRoleCategories: 40,
+    innovationLevelCategories: 40,
+    qualificationLevelCategories: 40,
+    trainingRoleCategories: 40,
+    programManagementRoleCategories: 40,
+    consultationTypeCategories: 40,
+    consultationRoleCategories: 60,
+    researchCategoryCategories: 40,
+    writingCategoryCategories: 40,
+    programEvaluationCenterCategories: 60,
+    evaluationRoleCategories: 40,
+    thinkTankLevelCategories: 40,
+    thinkTankRoleCategories: 40,
+    thinkTankStatusCategories: 20,
+    externalContributionTypes: 40,
+    externalContributionRoles: 60,
+    externalContributionLevels: 40,
+  };
+
+  const ALLOWED_SYSTEM_SETTING_KEYS = new Set<string>([
+    'id',
+    'systemName',
+    'institutionName',
+    'expertiseCategories',
+    'competencyCategories',
+    'digitalExpertiseTaxonomy',
+    'status',
+    'createdAt',
+    'updatedAt',
+    'createdBy',
+    'updatedBy',
+    ...Object.keys(SYSTEM_SETTING_OPTIONAL_LIST_MAX),
+  ]);
+
+  const isFirestoreTimestamp = (val: unknown): boolean =>
+    Boolean(
+      val &&
+        typeof val === 'object' &&
+        'seconds' in val &&
+        'nanoseconds' in val &&
+        typeof (val as { toMillis?: unknown }).toMillis === 'function'
+    );
+
   try {
-    const existing = await getDoc(doc(db, 'system_settings', 'main'));
+    const sysRef = doc(db, 'system_settings', 'main');
+    const existing = await getDocFromServer(sysRef).catch(() => getDoc(sysRef));
     if (existing.exists()) {
+      const ex = existing.data() as Record<string, unknown>;
       const updatePayload: Record<string, unknown> = {
         updatedAt: serverTimestamp(),
-        updatedBy: uid,
+        updatedBy: clipUtf8(uid, 128) || 'system',
+        ...optionalPayload,
       };
-      if (data.systemName !== undefined) updatePayload.systemName = data.systemName.slice(0, 160);
-      if (data.institutionName !== undefined) updatePayload.institutionName = data.institutionName.slice(0, 160);
-      if (safeExp) updatePayload.expertiseCategories = safeExp;
-      if (mergedComp) updatePayload.competencyCategories = mergedComp;
+
+      // Remove any unknown legacy keys that would trip hasOnly in security rules
+      for (const k of Object.keys(ex)) {
+        if (!ALLOWED_SYSTEM_SETTING_KEYS.has(k)) {
+          updatePayload[k] = deleteField();
+        }
+      }
+
+      // Repair missing or malformed required fields on existing document
+      if (ex.id !== 'main') updatePayload.id = 'main';
+      if (ex.status !== 'active') updatePayload.status = 'active';
+      if (typeof ex.createdBy !== 'string' || !clipUtf8(ex.createdBy, 128)) {
+        updatePayload.createdBy = clipUtf8(uid, 128) || 'system';
+      }
+      if (!isFirestoreTimestamp(ex.createdAt)) {
+        updatePayload.createdAt = serverTimestamp();
+      }
+
+      const nextSystemName = clipUtf8(data.systemName, 160);
+      if (nextSystemName) {
+        updatePayload.systemName = nextSystemName;
+      } else if (typeof ex.systemName !== 'string' || !clipUtf8(ex.systemName, 160)) {
+        updatePayload.systemName = 'Sistem Pengurusan Modal Insan dan Kepakaran IAB';
+      } else if (clipUtf8(ex.systemName, 160) !== ex.systemName) {
+        updatePayload.systemName = clipUtf8(ex.systemName, 160);
+      }
+
+      const nextInstitutionName = clipUtf8(data.institutionName, 160);
+      if (nextInstitutionName) {
+        updatePayload.institutionName = nextInstitutionName;
+      } else if (typeof ex.institutionName !== 'string' || !clipUtf8(ex.institutionName, 160)) {
+        updatePayload.institutionName = 'Institut Aminuddin Baki (IAB), Kementerian Pendidikan';
+      } else if (clipUtf8(ex.institutionName, 160) !== ex.institutionName) {
+        updatePayload.institutionName = clipUtf8(ex.institutionName, 160);
+      }
+
+      if (safeExp) {
+        updatePayload.expertiseCategories = safeExp;
+      } else if (!Array.isArray(ex.expertiseCategories)) {
+        updatePayload.expertiseCategories = DEFAULT_EXPERTISE_CATEGORIES;
+      } else {
+        updatePayload.expertiseCategories = cleanList(
+          ex.expertiseCategories.map((x) => String(x)),
+          60
+        );
+      }
+
+      if (mergedComp) {
+        updatePayload.competencyCategories = mergedComp;
+      } else if (!Array.isArray(ex.competencyCategories)) {
+        updatePayload.competencyCategories = DEFAULT_COMPETENCY_CATEGORIES;
+      } else {
+        updatePayload.competencyCategories = cleanList(
+          ex.competencyCategories.map((x) => String(x)),
+          120
+        );
+      }
+
       if (safeApp) updatePayload.applicationSkillCategories = safeApp;
       if (safeKnow) updatePayload.knowledgeSkillCategories = safeKnow;
       if (safeInst) updatePayload.institutionCategories = safeInst;
       if (safeYears) updatePayload.publicationYears = safeYears;
       if (safeIabModules) updatePayload.iabModules = safeIabModules;
-      if (safePositions) updatePayload.positionCategories = safePositions;
-      if (safeGrades) updatePayload.gradeCategories = safeGrades;
-      if (safeSchemes) updatePayload.serviceSchemeCategories = safeSchemes;
-      if (safeStatuses) updatePayload.serviceStatusCategories = safeStatuses;
-      if (safeIabTeachTypes) updatePayload.iabTeachingTypeCategories = safeIabTeachTypes;
-      if (safeSchoolSubjects) updatePayload.schoolSubjectCategories = safeSchoolSubjects;
-      if (safeExtTeachTypes) updatePayload.externalTeachingTypeCategories = safeExtTeachTypes;
-      if (safeApc) updatePayload.apcAwardCategories = safeApc;
-      if (safeInvTypes) updatePayload.innovationTypeCategories = safeInvTypes;
-      if (safeInvRoles) updatePayload.innovationRoleCategories = safeInvRoles;
-      if (safeInvLevels) updatePayload.innovationLevelCategories = safeInvLevels;
-      await updateDoc(doc(db, 'system_settings', 'main'), updatePayload);
+
+      // Sanitize or remove any malformed optional fields remaining on existing doc
+      for (const [key, maxItems] of Object.entries(SYSTEM_SETTING_OPTIONAL_LIST_MAX)) {
+        if (key in updatePayload || !(key in ex)) continue;
+        const val = ex[key];
+        if (!Array.isArray(val)) {
+          updatePayload[key] = deleteField();
+        } else {
+          const cleanedExisting = cleanList(
+            val.map((x) => String(x)),
+            maxItems
+          );
+          if (cleanedExisting.length !== val.length || cleanedExisting[0] !== val[0]) {
+            updatePayload[key] = cleanedExisting;
+          }
+        }
+      }
+
+      if (!('digitalExpertiseTaxonomy' in updatePayload) && 'digitalExpertiseTaxonomy' in ex) {
+        const rawTax = ex.digitalExpertiseTaxonomy;
+        if (!Array.isArray(rawTax) || rawTax.length === 0) {
+          updatePayload.digitalExpertiseTaxonomy = deleteField();
+        } else {
+          const cleanedTax = cleanTaxonomy(rawTax as DigitalExpertiseCategoryConfig[]) || [];
+          if (cleanedTax.length === 0) {
+            updatePayload.digitalExpertiseTaxonomy = deleteField();
+          } else {
+            updatePayload.digitalExpertiseTaxonomy = cleanedTax;
+          }
+        }
+      }
+
+      await updateDoc(sysRef, updatePayload);
     } else {
       const createPayload: Record<string, unknown> = {
         id: 'main',
-        systemName: (data.systemName || 'Sistem Pengurusan Modal Insan dan Kepakaran IAB').slice(0, 160),
-        institutionName: (
-          data.institutionName || 'Institut Aminuddin Baki (IAB), Kementerian Pendidikan'
-        ).slice(0, 160),
+        systemName:
+          clipUtf8(data.systemName || 'Sistem Pengurusan Modal Insan dan Kepakaran IAB', 160) ||
+          'Sistem Pengurusan Modal Insan dan Kepakaran IAB',
+        institutionName:
+          clipUtf8(
+            data.institutionName || 'Institut Aminuddin Baki (IAB), Kementerian Pendidikan',
+            160
+          ) || 'Institut Aminuddin Baki (IAB), Kementerian Pendidikan',
         expertiseCategories: safeExp || DEFAULT_EXPERTISE_CATEGORIES,
         competencyCategories: mergedComp || DEFAULT_COMPETENCY_CATEGORIES,
         applicationSkillCategories: safeApp || DEFAULT_APPLICATION_SKILL_CATEGORIES,
@@ -290,24 +542,14 @@ export async function saveSystemSettings(data: {
         institutionCategories: safeInst || DEFAULT_INSTITUTION_CATEGORIES,
         publicationYears: safeYears || DEFAULT_PUBLICATION_YEARS,
         iabModules: safeIabModules || DEFAULT_IAB_MODULES,
+        ...optionalPayload,
         status: 'active',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        createdBy: uid,
-        updatedBy: uid,
+        createdBy: clipUtf8(uid, 128) || 'system',
+        updatedBy: clipUtf8(uid, 128) || 'system',
       };
-      if (safePositions) createPayload.positionCategories = safePositions;
-      if (safeGrades) createPayload.gradeCategories = safeGrades;
-      if (safeSchemes) createPayload.serviceSchemeCategories = safeSchemes;
-      if (safeStatuses) createPayload.serviceStatusCategories = safeStatuses;
-      if (safeIabTeachTypes) createPayload.iabTeachingTypeCategories = safeIabTeachTypes;
-      if (safeSchoolSubjects) createPayload.schoolSubjectCategories = safeSchoolSubjects;
-      if (safeExtTeachTypes) createPayload.externalTeachingTypeCategories = safeExtTeachTypes;
-      if (safeApc) createPayload.apcAwardCategories = safeApc;
-      if (safeInvTypes) createPayload.innovationTypeCategories = safeInvTypes;
-      if (safeInvRoles) createPayload.innovationRoleCategories = safeInvRoles;
-      if (safeInvLevels) createPayload.innovationLevelCategories = safeInvLevels;
-      await setDoc(doc(db, 'system_settings', 'main'), createPayload);
+      await setDoc(sysRef, createPayload);
     }
 
     await logAudit({
@@ -1843,6 +2085,7 @@ function buildScopedStaffSubQuery(
 }
 
 function toPlainDigitalExpertiseEntry(rec: DigitalExpertiseEntryRecord): DigitalExpertiseEntry {
+  const dt = parseTimestampToDate(rec.updatedAt ?? rec.createdAt);
   return {
     id: rec.id,
     categoryCode: rec.categoryCode,
@@ -1854,6 +2097,7 @@ function toPlainDigitalExpertiseEntry(rec: DigitalExpertiseEntryRecord): Digital
     customProposalId: rec.customProposalId || '',
     details: rec.details,
     evidences: Array.isArray(rec.evidences) ? rec.evidences : [],
+    ...(dt ? { updatedAt: dt.toISOString() } : {}),
   };
 }
 
@@ -2901,6 +3145,7 @@ export function sanitizeCompetencyItems(items: CompetencyItem[]): CompetencyItem
           : skillType === 'aplikasi'
           ? 'TIDAK BERKENAAN'
           : '',
+        ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
       };
     })
     .filter((i) => i.categoryName.length > 0);
@@ -3027,6 +3272,7 @@ export function sanitizeDigitalExpertiseEntries(
       customProposalId: clipUtf8(entry.customProposalId, 64),
       details: clipUtf8(entry.details, 3000),
       evidences: sanitizeDigitalEvidenceItems(entry.evidences || []),
+      ...(entry.updatedAt ? { updatedAt: clipUtf8(entry.updatedAt, 48) } : {}),
     }))
     .filter(
       (entry) =>
@@ -3311,7 +3557,10 @@ export async function saveSingleDigitalExpertiseEntry(params: {
       details: `Menyimpan rekod Kepakaran Utama Digital dan AI (${safeEntry.domainCode}: ${safeEntry.subExpertise}).`,
     });
 
-    return safeEntry;
+    return {
+      ...safeEntry,
+      updatedAt: new Date().toISOString(),
+    };
   } catch (err) {
     handleFirestoreError(err, op, path);
   }
@@ -3572,6 +3821,7 @@ export function sanitizeIabCertifications(certs: IabCertItem[]): IabCertItem[] {
       fileName: status === 'Ada' ? String(raw?.fileName || '').trim().slice(0, 255) : '',
       mimeType: status === 'Ada' ? String(raw?.mimeType || '').trim().slice(0, 120) : '',
       certificateId: status === 'Ada' ? String(raw?.certificateId || '').trim().slice(0, 64) : '',
+      ...(raw?.updatedAt ? { updatedAt: clipUtf8(raw.updatedAt, 48) } : {}),
     };
   });
   const resetCert = (item: IabCertItem | undefined) => {
@@ -3615,6 +3865,7 @@ export function sanitizeIabModules(modules: IabModuleContribution[]): IabModuleC
         ? m.contribution
         : 'Ahli') as IabModuleContribution['contribution'],
       activeStatus: (m.activeStatus === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif') as IabModuleContribution['activeStatus'],
+      ...(m.updatedAt ? { updatedAt: clipUtf8(m.updatedAt, 48) } : {}),
     }))
     .filter((m) => m.moduleName.length > 0);
 }
@@ -4352,6 +4603,7 @@ export function sanitizeIabTeaching(list: TeachingIabEntry[] | undefined): Teach
         moduleOrField: String(item.moduleOrField || '').trim().slice(0, 200),
         teachingType: String(item.teachingType || '').trim().slice(0, 60),
         years,
+        ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
       };
     })
     .filter((i) => i.moduleOrField.length > 0);
@@ -4367,6 +4619,7 @@ export function sanitizeSchoolTeaching(list: TeachingSchoolEntry[] | undefined):
         id: String(item.id || '').trim().slice(0, 64) || makeRecordId('TSCH'),
         subject: String(item.subject || '').trim().slice(0, 200),
         years,
+        ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
       };
     })
     .filter((i) => i.subject.length > 0);
@@ -4384,6 +4637,7 @@ export function sanitizeExternalTeaching(list: TeachingExternalEntry[] | undefin
         moduleOrField: String(item.moduleOrField || '').trim().slice(0, 200),
         teachingType: String(item.teachingType || '').trim().slice(0, 60),
         years,
+        ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
       };
     })
     .filter((i) => i.institution.length > 0 && i.moduleOrField.length > 0);
@@ -4667,6 +4921,7 @@ export function sanitizeTrainings(list: TrainingRecord[]): TrainingRecord[] {
       moduleName: clipUtf8(item.moduleName, 200),
       role: clipUtf8(item.role, 80),
       year: clipUtf8(item.year, 16),
+      ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
     }))
     .filter((i) => i.moduleName.length > 0);
 }
@@ -4683,6 +4938,7 @@ export function sanitizeProgramManagements(list: ProgramManagementRecord[]): Pro
       departmentName: clipUtf8(item.departmentName, 160),
       role: clipUtf8(item.role, 80),
       year: clipUtf8(item.year, 16),
+      ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
     }))
     .filter((i) => i.programName.length > 0);
 }
@@ -4698,6 +4954,7 @@ export function sanitizeConsultations(list: ConsultationRecord[]): ConsultationR
       role: clipUtf8(item.role, 80),
       year: clipUtf8(item.year, 16),
       impact: clipUtf8(item.impact, 500),
+      ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
     }))
     .filter((i) => i.title.length > 0);
 }
@@ -4710,6 +4967,7 @@ export function sanitizeNpqelSupervisions(list: NpqelSupervisionRecord[]): Npqel
       participantName: clipUtf8(item.participantName, 160),
       participantClass: clipUtf8(item.participantClass, 80),
       year: clipUtf8(item.year, 16),
+      ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
     }))
     .filter((i) => i.participantName.length > 0);
 }
@@ -4727,6 +4985,7 @@ export function sanitizeProgramEvaluations(list: ProgramEvaluationRecord[]): Pro
         role: clipUtf8(item.role, 80),
         year: clipUtf8(item.year, 16),
         score: bounded,
+        ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
       };
     })
     .filter((i) => i.programName.length > 0);
@@ -4742,7 +5001,8 @@ export function sanitizeThinkTankEntries(list: ThinkTankRecord[]): ThinkTankReco
       role: clipUtf8(item.role, 80),
       focusArea: clipUtf8(item.focusArea, 240),
       year: clipUtf8(item.year, 16),
-      activeStatus: (item.activeStatus === 'Tamat' ? 'Tamat' : 'Aktif') as 'Aktif' | 'Tamat',
+      activeStatus: clipUtf8(item.activeStatus, 60) || 'Aktif',
+      ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
     }))
     .filter((i) => i.committeeName.length > 0);
 }
@@ -4766,6 +5026,7 @@ export function normalizeStaffFunctionsRecord(raw: StaffFunctionsRecord): StaffF
         role: String(p.role || '').trim().slice(0, 80),
         year: String(p.year || '').trim().slice(0, 16),
         score: bounded,
+        ...(p.updatedAt ? { updatedAt: String(p.updatedAt).trim().slice(0, 48) } : {}),
       };
     })
     .filter((e) => e.programName.length > 0);
@@ -4903,6 +5164,7 @@ export async function saveStaffFunctions(params: {
     departmentName: String(ev.score),
     role: clipUtf8(ev.role, 80),
     year: clipUtf8(ev.year, 16),
+    ...(ev.updatedAt ? { updatedAt: clipUtf8(ev.updatedAt, 48) } : {}),
   }));
   const storedPrograms = [...safePrograms, ...encodedEvaluations].slice(0, 100);
 
@@ -5190,6 +5452,7 @@ export function sanitizeApcAwards(list: ApcAwardRecord[]): ApcAwardRecord[] {
       certificateTitle: String(item.certificateTitle || '').trim().slice(0, 200),
       certificateDriveFileId: String(item.certificateDriveFileId || '').trim().slice(0, 200),
       fileName: String(item.fileName || '').trim().slice(0, 255),
+      ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
     }))
     .filter((i) => i.awardName.length > 0);
 }
@@ -5208,6 +5471,7 @@ export function sanitizeInnovations(list: InnovationRecord[]): InnovationRecord[
       evidenceUrl: String(item.evidenceUrl || '').trim().slice(0, 500),
       evidenceDriveFileId: String(item.evidenceDriveFileId || '').trim().slice(0, 200),
       evidenceFileName: String(item.evidenceFileName || '').trim().slice(0, 255),
+      ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
     }))
     .filter((i) => i.projectName.length > 0);
 }
@@ -5230,6 +5494,7 @@ export function sanitizeAchievementResearch(
       url: String(item.url || '').trim().slice(0, 500),
       evidenceDriveFileId: String(item.evidenceDriveFileId || '').trim().slice(0, 200),
       evidenceFileName: String(item.evidenceFileName || '').trim().slice(0, 255),
+      ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
     }))
     .filter((i) => i.title.length > 0);
 }
@@ -5253,6 +5518,7 @@ export function sanitizeOtherAchievements(
       evidenceDriveFileId: String(item.evidenceDriveFileId || '').trim().slice(0, 200),
       evidenceFileName: String(item.evidenceFileName || '').trim().slice(0, 255),
       notes: String(item.notes || '').trim().slice(0, 500),
+      ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),
     }))
     .filter((i) => i.title.length > 0);
 }
@@ -6038,15 +6304,12 @@ function sanitizeExternalContributionPayload(params: {
   evidenceFileSize: number;
   status?: 'active' | 'archived';
 }) {
-  const cleanCategory = VALID_EXT_CONTRIB_CATEGORIES.has(params.contributionType)
-    ? params.contributionType
-    : EXTERNAL_CONTRIBUTION_CATEGORIES[0].value;
-  const cleanRole = VALID_EXT_CONTRIB_ROLES.has(params.role)
-    ? params.role
-    : EXTERNAL_CONTRIBUTION_ROLES[0];
-  const cleanLevel = VALID_EXT_CONTRIB_LEVELS.has(params.level)
-    ? params.level
-    : EXTERNAL_CONTRIBUTION_LEVELS[0];
+  const cleanCategory =
+    clipUtf8(params.contributionType, 160) || EXTERNAL_CONTRIBUTION_CATEGORIES[0].value;
+  const cleanRole =
+    clipUtf8(params.role, 160) || EXTERNAL_CONTRIBUTION_ROLES[0];
+  const cleanLevel =
+    clipUtf8(params.level, 160) || EXTERNAL_CONTRIBUTION_LEVELS[0];
 
   const cleanForms = Array.from(
     new Set(

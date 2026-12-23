@@ -138,29 +138,32 @@ service cloud.firestore {
 
     function isValidIabTeachingEntry(entry) {
       return entry is map
-        && entry.keys().hasOnly(['id', 'moduleOrField', 'teachingType', 'years'])
+        && entry.keys().hasOnly(['id', 'moduleOrField', 'teachingType', 'years', 'updatedAt'])
         && 'id' in entry && entry.id is string && entry.id.size() >= 1 && entry.id.size() <= 64
         && 'moduleOrField' in entry && entry.moduleOrField is string && entry.moduleOrField.size() >= 1 && entry.moduleOrField.size() <= 400
         && 'teachingType' in entry && entry.teachingType is string && entry.teachingType.size() <= 100
-        && 'years' in entry && isValidNumberRange(entry.years, 0, 60, 0.0, 60.0);
+        && 'years' in entry && isValidNumberRange(entry.years, 0, 60, 0.0, 60.0)
+        && (!('updatedAt' in entry) || (entry.updatedAt is string && entry.updatedAt.size() <= 48));
     }
 
     function isValidSchoolTeachingEntry(entry) {
       return entry is map
-        && entry.keys().hasOnly(['id', 'subject', 'years'])
+        && entry.keys().hasOnly(['id', 'subject', 'years', 'updatedAt'])
         && 'id' in entry && entry.id is string && entry.id.size() >= 1 && entry.id.size() <= 64
         && 'subject' in entry && entry.subject is string && entry.subject.size() >= 1 && entry.subject.size() <= 400
-        && 'years' in entry && isValidNumberRange(entry.years, 0, 60, 0.0, 60.0);
+        && 'years' in entry && isValidNumberRange(entry.years, 0, 60, 0.0, 60.0)
+        && (!('updatedAt' in entry) || (entry.updatedAt is string && entry.updatedAt.size() <= 48));
     }
 
     function isValidExternalTeachingEntry(entry) {
       return entry is map
-        && entry.keys().hasOnly(['id', 'institution', 'moduleOrField', 'teachingType', 'years'])
+        && entry.keys().hasOnly(['id', 'institution', 'moduleOrField', 'teachingType', 'years', 'updatedAt'])
         && 'id' in entry && entry.id is string && entry.id.size() >= 1 && entry.id.size() <= 64
         && 'institution' in entry && entry.institution is string && entry.institution.size() >= 1 && entry.institution.size() <= 400
         && 'moduleOrField' in entry && entry.moduleOrField is string && entry.moduleOrField.size() >= 1 && entry.moduleOrField.size() <= 400
         && 'teachingType' in entry && entry.teachingType is string && entry.teachingType.size() <= 100
-        && 'years' in entry && isValidNumberRange(entry.years, 0, 60, 0.0, 60.0);
+        && 'years' in entry && isValidNumberRange(entry.years, 0, 60, 0.0, 60.0)
+        && (!('updatedAt' in entry) || (entry.updatedAt is string && entry.updatedAt.size() <= 48));
     }
 
     function isServerTimestampWindow(ts) {
@@ -499,7 +502,7 @@ service cloud.firestore {
       && isValidString(data.uid, 0, 128)
       && isValidString(data.centerId, 0, 64)
       && isValidString(data.departmentId, 0, 64)
-      && data.level in ['PhD', 'Sarjana', 'Sarjana Muda', 'Diploma', 'Kelayakan Lain']
+      && isValidString(data.level, 1, 100)
       && isValidString(data.institution, 1, 200)
       && isValidString(data.fieldOfStudy, 1, 200)
       && isValidString(data.graduationYear, 1, 10)
@@ -577,10 +580,12 @@ service cloud.firestore {
         && data.items[0].keys().hasOnly([
           'categoryId', 'categoryName', 'skillType', 'level', 'years', 'notes',
           'hasCertificate', 'certificateId', 'certificateTitle', 'certificateDriveFileId',
-          'hasValidityPeriod', 'certificateStartDate', 'certificateEndDate', 'certificateValidityDuration'
+          'hasValidityPeriod', 'certificateStartDate', 'certificateEndDate', 'certificateValidityDuration',
+          'updatedAt'
         ])
         && data.items[0].categoryId is string && data.items[0].categoryId.size() <= 80
         && data.items[0].categoryName is string && data.items[0].categoryName.size() >= 1 && data.items[0].categoryName.size() <= 160
+        && (!('updatedAt' in data.items[0]) || (data.items[0].updatedAt is string && data.items[0].updatedAt.size() <= 48))
       ))
       && data.status in ['active', 'draft']
       && isValidString(data.createdBy, 1, 128)
@@ -605,7 +610,7 @@ service cloud.firestore {
         data.certifications[0] is map
         && data.certifications[0].keys().hasOnly([
           'key', 'label', 'status', 'passYear',
-          'driveFileId', 'fileName', 'mimeType', 'certificateId'
+          'driveFileId', 'fileName', 'mimeType', 'certificateId', 'updatedAt'
         ])
         && data.certifications[0].key is string && data.certifications[0].key.size() <= 60
         && data.certifications[0].label is string && data.certifications[0].label.size() <= 120
@@ -615,16 +620,18 @@ service cloud.firestore {
         && (!('fileName' in data.certifications[0]) || (data.certifications[0].fileName is string && data.certifications[0].fileName.size() <= 255))
         && (!('mimeType' in data.certifications[0]) || (data.certifications[0].mimeType is string && data.certifications[0].mimeType.size() <= 120))
         && (!('certificateId' in data.certifications[0]) || (data.certifications[0].certificateId is string && data.certifications[0].certificateId.size() <= 64))
+        && (!('updatedAt' in data.certifications[0]) || (data.certifications[0].updatedAt is string && data.certifications[0].updatedAt.size() <= 48))
       ))
       && data.modules is list && data.modules.size() <= 100
       && (data.modules.size() == 0 || (
         data.modules[0] is map
-        && data.modules[0].keys().hasOnly(['id', 'moduleName', 'year', 'contribution', 'activeStatus'])
+        && data.modules[0].keys().hasOnly(['id', 'moduleName', 'year', 'contribution', 'activeStatus', 'updatedAt'])
         && data.modules[0].id is string && data.modules[0].id.size() <= 64
         && data.modules[0].moduleName is string && data.modules[0].moduleName.size() >= 1 && data.modules[0].moduleName.size() <= 160
         && data.modules[0].year is string && data.modules[0].year.size() <= 16
         && data.modules[0].contribution in ['KETUA PAKAR RUJUK (KPR)', 'PAKAR RUJUK UTAMA (PRU)', 'Ahli']
         && data.modules[0].activeStatus in ['Aktif', 'Tidak Aktif']
+        && (!('updatedAt' in data.modules[0]) || (data.modules[0].updatedAt is string && data.modules[0].updatedAt.size() <= 48))
       ))
       && data.status in ['active', 'draft']
       && isValidString(data.createdBy, 1, 128)
@@ -646,7 +653,7 @@ service cloud.firestore {
       && isValidString(data.uid, 0, 128)
       && isValidString(data.centerId, 0, 64)
       && isValidString(data.departmentId, 0, 64)
-      && data.type in ['Buku', 'Artikel Jurnal', 'Prosiding', 'Modul', 'Sumber Rujukan', 'Penyelidikan', 'Inovasi', 'Pengiktirafan']
+      && isValidString(data.type, 1, 100)
       && isValidString(data.title, 1, 240)
       && isValidString(data.publisherOrVenue, 0, 200)
       && isValidString(data.year, 1, 10)
@@ -802,6 +809,13 @@ service cloud.firestore {
         'positionCategories', 'gradeCategories', 'serviceSchemeCategories', 'serviceStatusCategories',
         'iabTeachingTypeCategories', 'schoolSubjectCategories', 'externalTeachingTypeCategories',
         'apcAwardCategories', 'innovationTypeCategories', 'innovationRoleCategories', 'innovationLevelCategories',
+        'qualificationLevelCategories', 'digitalExpertiseTaxonomy',
+        'trainingRoleCategories', 'programManagementRoleCategories',
+        'consultationTypeCategories', 'consultationRoleCategories',
+        'researchCategoryCategories', 'writingCategoryCategories',
+        'programEvaluationCenterCategories', 'evaluationRoleCategories',
+        'thinkTankLevelCategories', 'thinkTankRoleCategories', 'thinkTankStatusCategories',
+        'externalContributionTypes', 'externalContributionRoles', 'externalContributionLevels',
         'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
       ])
       && isValidId(data.id)
@@ -825,6 +839,32 @@ service cloud.firestore {
       && (!('innovationTypeCategories' in data) || isValidStringList(data.innovationTypeCategories, 40))
       && (!('innovationRoleCategories' in data) || isValidStringList(data.innovationRoleCategories, 40))
       && (!('innovationLevelCategories' in data) || isValidStringList(data.innovationLevelCategories, 40))
+      && (!('qualificationLevelCategories' in data) || isValidStringList(data.qualificationLevelCategories, 40))
+      && (!('digitalExpertiseTaxonomy' in data) || (
+        data.digitalExpertiseTaxonomy is list
+        && data.digitalExpertiseTaxonomy.size() >= 1
+        && data.digitalExpertiseTaxonomy.size() <= 40
+        && data.digitalExpertiseTaxonomy[0] is map
+        && data.digitalExpertiseTaxonomy[0].keys().hasOnly(['code', 'name', 'domains'])
+        && isValidString(data.digitalExpertiseTaxonomy[0].code, 1, 24)
+        && isValidString(data.digitalExpertiseTaxonomy[0].name, 1, 240)
+        && data.digitalExpertiseTaxonomy[0].domains is list
+        && data.digitalExpertiseTaxonomy[0].domains.size() <= 40
+      ))
+      && (!('trainingRoleCategories' in data) || isValidStringList(data.trainingRoleCategories, 40))
+      && (!('programManagementRoleCategories' in data) || isValidStringList(data.programManagementRoleCategories, 40))
+      && (!('consultationTypeCategories' in data) || isValidStringList(data.consultationTypeCategories, 40))
+      && (!('consultationRoleCategories' in data) || isValidStringList(data.consultationRoleCategories, 60))
+      && (!('researchCategoryCategories' in data) || isValidStringList(data.researchCategoryCategories, 40))
+      && (!('writingCategoryCategories' in data) || isValidStringList(data.writingCategoryCategories, 40))
+      && (!('programEvaluationCenterCategories' in data) || isValidStringList(data.programEvaluationCenterCategories, 60))
+      && (!('evaluationRoleCategories' in data) || isValidStringList(data.evaluationRoleCategories, 40))
+      && (!('thinkTankLevelCategories' in data) || isValidStringList(data.thinkTankLevelCategories, 40))
+      && (!('thinkTankRoleCategories' in data) || isValidStringList(data.thinkTankRoleCategories, 40))
+      && (!('thinkTankStatusCategories' in data) || isValidStringList(data.thinkTankStatusCategories, 20))
+      && (!('externalContributionTypes' in data) || isValidStringList(data.externalContributionTypes, 40))
+      && (!('externalContributionRoles' in data) || isValidStringList(data.externalContributionRoles, 60))
+      && (!('externalContributionLevels' in data) || isValidStringList(data.externalContributionLevels, 40))
       && data.status == 'active'
       && isValidString(data.createdBy, 1, 128)
       && isValidString(data.updatedBy, 1, 128);
@@ -851,46 +891,52 @@ service cloud.firestore {
       && data.trainings is list && data.trainings.size() <= 100
       && (data.trainings.size() == 0 || (
         data.trainings[0] is map
-        && data.trainings[0].keys().hasOnly(['id', 'moduleName', 'role', 'year'])
+        && data.trainings[0].keys().hasOnly(['id', 'moduleName', 'role', 'year', 'updatedAt'])
         && data.trainings[0].id is string && data.trainings[0].id.size() <= 64
         && data.trainings[0].moduleName is string && data.trainings[0].moduleName.size() >= 1 && data.trainings[0].moduleName.size() <= 200
-        && data.trainings[0].role is string && data.trainings[0].role.size() <= 80
+        && data.trainings[0].role is string && data.trainings[0].role.size() <= 160
         && data.trainings[0].year is string && data.trainings[0].year.size() <= 16
+        && (!('updatedAt' in data.trainings[0]) || (data.trainings[0].updatedAt is string && data.trainings[0].updatedAt.size() <= 48))
       ))
       && data.programManagements is list && data.programManagements.size() <= 100
       && (data.programManagements.size() == 0 || (
         data.programManagements[0] is map
-        && data.programManagements[0].keys().hasOnly(['id', 'programName', 'centerId', 'centerName', 'departmentId', 'departmentName', 'role', 'year'])
+        && data.programManagements[0].keys().hasOnly(['id', 'programName', 'centerId', 'centerName', 'departmentId', 'departmentName', 'role', 'year', 'updatedAt'])
         && data.programManagements[0].id is string && data.programManagements[0].id.size() <= 64
         && data.programManagements[0].programName is string && data.programManagements[0].programName.size() >= 1 && data.programManagements[0].programName.size() <= 200
+        && (!('updatedAt' in data.programManagements[0]) || (data.programManagements[0].updatedAt is string && data.programManagements[0].updatedAt.size() <= 48))
       ))
       && data.consultations is list && data.consultations.size() <= 100
       && (data.consultations.size() == 0 || (
         data.consultations[0] is map
-        && data.consultations[0].keys().hasOnly(['id', 'title', 'organization', 'consultationType', 'role', 'year', 'impact'])
+        && data.consultations[0].keys().hasOnly(['id', 'title', 'organization', 'consultationType', 'role', 'year', 'impact', 'updatedAt'])
         && data.consultations[0].id is string && data.consultations[0].id.size() <= 64
         && data.consultations[0].title is string && data.consultations[0].title.size() >= 1 && data.consultations[0].title.size() <= 240
+        && (!('updatedAt' in data.consultations[0]) || (data.consultations[0].updatedAt is string && data.consultations[0].updatedAt.size() <= 48))
       ))
       && data.npqelSupervisions is list && data.npqelSupervisions.size() <= 100
       && (data.npqelSupervisions.size() == 0 || (
         data.npqelSupervisions[0] is map
-        && data.npqelSupervisions[0].keys().hasOnly(['id', 'participantName', 'participantClass', 'year'])
+        && data.npqelSupervisions[0].keys().hasOnly(['id', 'participantName', 'participantClass', 'year', 'updatedAt'])
         && data.npqelSupervisions[0].id is string && data.npqelSupervisions[0].id.size() <= 64
         && data.npqelSupervisions[0].participantName is string && data.npqelSupervisions[0].participantName.size() >= 1 && data.npqelSupervisions[0].participantName.size() <= 160
+        && (!('updatedAt' in data.npqelSupervisions[0]) || (data.npqelSupervisions[0].updatedAt is string && data.npqelSupervisions[0].updatedAt.size() <= 48))
       ))
       && data.programEvaluations is list && data.programEvaluations.size() <= 100
       && (data.programEvaluations.size() == 0 || (
         data.programEvaluations[0] is map
-        && data.programEvaluations[0].keys().hasOnly(['id', 'programName', 'centerName', 'role', 'year', 'score'])
+        && data.programEvaluations[0].keys().hasOnly(['id', 'programName', 'centerName', 'role', 'year', 'score', 'updatedAt'])
         && data.programEvaluations[0].id is string && data.programEvaluations[0].id.size() <= 64
         && data.programEvaluations[0].programName is string && data.programEvaluations[0].programName.size() >= 1 && data.programEvaluations[0].programName.size() <= 400
+        && (!('updatedAt' in data.programEvaluations[0]) || (data.programEvaluations[0].updatedAt is string && data.programEvaluations[0].updatedAt.size() <= 48))
       ))
       && data.thinkTankEntries is list && data.thinkTankEntries.size() <= 100
       && (data.thinkTankEntries.size() == 0 || (
         data.thinkTankEntries[0] is map
-        && data.thinkTankEntries[0].keys().hasOnly(['id', 'committeeName', 'level', 'role', 'focusArea', 'year', 'activeStatus'])
+        && data.thinkTankEntries[0].keys().hasOnly(['id', 'committeeName', 'level', 'role', 'focusArea', 'year', 'activeStatus', 'updatedAt'])
         && data.thinkTankEntries[0].id is string && data.thinkTankEntries[0].id.size() <= 64
         && data.thinkTankEntries[0].committeeName is string && data.thinkTankEntries[0].committeeName.size() >= 1 && data.thinkTankEntries[0].committeeName.size() <= 240
+        && (!('updatedAt' in data.thinkTankEntries[0]) || (data.thinkTankEntries[0].updatedAt is string && data.thinkTankEntries[0].updatedAt.size() <= 48))
       ))
       && data.status in ['active', 'draft']
       && isValidString(data.createdBy, 1, 128)
@@ -914,46 +960,52 @@ service cloud.firestore {
       && data.trainings is list && data.trainings.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['trainings']) || data.trainings.size() == 0 || (
         data.trainings[0] is map
-        && data.trainings[0].keys().hasOnly(['id', 'moduleName', 'role', 'year'])
+        && data.trainings[0].keys().hasOnly(['id', 'moduleName', 'role', 'year', 'updatedAt'])
         && data.trainings[0].id is string && data.trainings[0].id.size() <= 64
         && data.trainings[0].moduleName is string && data.trainings[0].moduleName.size() >= 1 && data.trainings[0].moduleName.size() <= 200
-        && data.trainings[0].role is string && data.trainings[0].role.size() <= 80
+        && data.trainings[0].role is string && data.trainings[0].role.size() <= 160
         && data.trainings[0].year is string && data.trainings[0].year.size() <= 16
+        && (!('updatedAt' in data.trainings[0]) || (data.trainings[0].updatedAt is string && data.trainings[0].updatedAt.size() <= 48))
       ))
       && data.programManagements is list && data.programManagements.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['programManagements']) || data.programManagements.size() == 0 || (
         data.programManagements[0] is map
-        && data.programManagements[0].keys().hasOnly(['id', 'programName', 'centerId', 'centerName', 'departmentId', 'departmentName', 'role', 'year'])
+        && data.programManagements[0].keys().hasOnly(['id', 'programName', 'centerId', 'centerName', 'departmentId', 'departmentName', 'role', 'year', 'updatedAt'])
         && data.programManagements[0].id is string && data.programManagements[0].id.size() <= 64
         && data.programManagements[0].programName is string && data.programManagements[0].programName.size() >= 1 && data.programManagements[0].programName.size() <= 200
+        && (!('updatedAt' in data.programManagements[0]) || (data.programManagements[0].updatedAt is string && data.programManagements[0].updatedAt.size() <= 48))
       ))
       && data.consultations is list && data.consultations.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['consultations']) || data.consultations.size() == 0 || (
         data.consultations[0] is map
-        && data.consultations[0].keys().hasOnly(['id', 'title', 'organization', 'consultationType', 'role', 'year', 'impact'])
+        && data.consultations[0].keys().hasOnly(['id', 'title', 'organization', 'consultationType', 'role', 'year', 'impact', 'updatedAt'])
         && data.consultations[0].id is string && data.consultations[0].id.size() <= 64
         && data.consultations[0].title is string && data.consultations[0].title.size() >= 1 && data.consultations[0].title.size() <= 240
+        && (!('updatedAt' in data.consultations[0]) || (data.consultations[0].updatedAt is string && data.consultations[0].updatedAt.size() <= 48))
       ))
       && data.npqelSupervisions is list && data.npqelSupervisions.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['npqelSupervisions']) || data.npqelSupervisions.size() == 0 || (
         data.npqelSupervisions[0] is map
-        && data.npqelSupervisions[0].keys().hasOnly(['id', 'participantName', 'participantClass', 'year'])
+        && data.npqelSupervisions[0].keys().hasOnly(['id', 'participantName', 'participantClass', 'year', 'updatedAt'])
         && data.npqelSupervisions[0].id is string && data.npqelSupervisions[0].id.size() <= 64
         && data.npqelSupervisions[0].participantName is string && data.npqelSupervisions[0].participantName.size() >= 1 && data.npqelSupervisions[0].participantName.size() <= 160
+        && (!('updatedAt' in data.npqelSupervisions[0]) || (data.npqelSupervisions[0].updatedAt is string && data.npqelSupervisions[0].updatedAt.size() <= 48))
       ))
       && data.programEvaluations is list && data.programEvaluations.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['programEvaluations']) || data.programEvaluations.size() == 0 || (
         data.programEvaluations[0] is map
-        && data.programEvaluations[0].keys().hasOnly(['id', 'programName', 'centerName', 'role', 'year', 'score'])
+        && data.programEvaluations[0].keys().hasOnly(['id', 'programName', 'centerName', 'role', 'year', 'score', 'updatedAt'])
         && data.programEvaluations[0].id is string && data.programEvaluations[0].id.size() <= 64
         && data.programEvaluations[0].programName is string && data.programEvaluations[0].programName.size() >= 1 && data.programEvaluations[0].programName.size() <= 400
+        && (!('updatedAt' in data.programEvaluations[0]) || (data.programEvaluations[0].updatedAt is string && data.programEvaluations[0].updatedAt.size() <= 48))
       ))
       && data.thinkTankEntries is list && data.thinkTankEntries.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['thinkTankEntries']) || data.thinkTankEntries.size() == 0 || (
         data.thinkTankEntries[0] is map
-        && data.thinkTankEntries[0].keys().hasOnly(['id', 'committeeName', 'level', 'role', 'focusArea', 'year', 'activeStatus'])
+        && data.thinkTankEntries[0].keys().hasOnly(['id', 'committeeName', 'level', 'role', 'focusArea', 'year', 'activeStatus', 'updatedAt'])
         && data.thinkTankEntries[0].id is string && data.thinkTankEntries[0].id.size() <= 64
         && data.thinkTankEntries[0].committeeName is string && data.thinkTankEntries[0].committeeName.size() >= 1 && data.thinkTankEntries[0].committeeName.size() <= 240
+        && (!('updatedAt' in data.thinkTankEntries[0]) || (data.thinkTankEntries[0].updatedAt is string && data.thinkTankEntries[0].updatedAt.size() <= 48))
       ))
       && data.status in ['active', 'draft']
       && isValidString(data.updatedBy, 1, 128);
@@ -978,31 +1030,35 @@ service cloud.firestore {
       && data.apcAwards is list && data.apcAwards.size() <= 100
       && (data.apcAwards.size() == 0 || (
         data.apcAwards[0] is map
-        && data.apcAwards[0].keys().hasOnly(['id', 'awardName', 'year', 'certificateId', 'certificateTitle', 'certificateDriveFileId', 'fileName'])
+        && data.apcAwards[0].keys().hasOnly(['id', 'awardName', 'year', 'certificateId', 'certificateTitle', 'certificateDriveFileId', 'fileName', 'updatedAt'])
         && data.apcAwards[0].id is string && data.apcAwards[0].id.size() <= 64
         && data.apcAwards[0].awardName is string && data.apcAwards[0].awardName.size() >= 1 && data.apcAwards[0].awardName.size() <= 160
         && data.apcAwards[0].year is string && data.apcAwards[0].year.size() <= 16
+        && (!('updatedAt' in data.apcAwards[0]) || (data.apcAwards[0].updatedAt is string && data.apcAwards[0].updatedAt.size() <= 48))
       ))
       && data.innovations is list && data.innovations.size() <= 100
       && (data.innovations.size() == 0 || (
         data.innovations[0] is map
-        && data.innovations[0].keys().hasOnly(['id', 'projectName', 'innovationType', 'role', 'level', 'recognition', 'year', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName'])
+        && data.innovations[0].keys().hasOnly(['id', 'projectName', 'innovationType', 'role', 'level', 'recognition', 'year', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt'])
         && data.innovations[0].id is string && data.innovations[0].id.size() <= 64
         && data.innovations[0].projectName is string && data.innovations[0].projectName.size() >= 1 && data.innovations[0].projectName.size() <= 240
+        && (!('updatedAt' in data.innovations[0]) || (data.innovations[0].updatedAt is string && data.innovations[0].updatedAt.size() <= 48))
       ))
       && data.researchOutputs is list && data.researchOutputs.size() <= 100
       && (data.researchOutputs.size() == 0 || (
         data.researchOutputs[0] is map
-        && data.researchOutputs[0].keys().hasOnly(['id', 'outputType', 'title', 'role', 'publisherOrJournal', 'identifier', 'year', 'indexing', 'field', 'url', 'evidenceDriveFileId', 'evidenceFileName'])
+        && data.researchOutputs[0].keys().hasOnly(['id', 'outputType', 'title', 'role', 'publisherOrJournal', 'identifier', 'year', 'indexing', 'field', 'url', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt'])
         && data.researchOutputs[0].id is string && data.researchOutputs[0].id.size() <= 64
         && data.researchOutputs[0].title is string && data.researchOutputs[0].title.size() >= 1 && data.researchOutputs[0].title.size() <= 300
+        && (!('updatedAt' in data.researchOutputs[0]) || (data.researchOutputs[0].updatedAt is string && data.researchOutputs[0].updatedAt.size() <= 48))
       ))
       && data.otherAchievements is list && data.otherAchievements.size() <= 100
       && (data.otherAchievements.size() == 0 || (
         data.otherAchievements[0] is map
-        && data.otherAchievements[0].keys().hasOnly(['id', 'title', 'achievementType', 'description', 'role', 'organization', 'level', 'dateOrYear', 'impact', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'notes'])
+        && data.otherAchievements[0].keys().hasOnly(['id', 'title', 'achievementType', 'description', 'role', 'organization', 'level', 'dateOrYear', 'impact', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'notes', 'updatedAt'])
         && data.otherAchievements[0].id is string && data.otherAchievements[0].id.size() <= 64
         && data.otherAchievements[0].title is string && data.otherAchievements[0].title.size() >= 1 && data.otherAchievements[0].title.size() <= 240
+        && (!('updatedAt' in data.otherAchievements[0]) || (data.otherAchievements[0].updatedAt is string && data.otherAchievements[0].updatedAt.size() <= 48))
       ))
       && data.status in ['active', 'draft']
       && isValidString(data.createdBy, 1, 128)
@@ -1024,31 +1080,35 @@ service cloud.firestore {
       && data.apcAwards is list && data.apcAwards.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['apcAwards']) || data.apcAwards.size() == 0 || (
         data.apcAwards[0] is map
-        && data.apcAwards[0].keys().hasOnly(['id', 'awardName', 'year', 'certificateId', 'certificateTitle', 'certificateDriveFileId', 'fileName'])
+        && data.apcAwards[0].keys().hasOnly(['id', 'awardName', 'year', 'certificateId', 'certificateTitle', 'certificateDriveFileId', 'fileName', 'updatedAt'])
         && data.apcAwards[0].id is string && data.apcAwards[0].id.size() <= 64
         && data.apcAwards[0].awardName is string && data.apcAwards[0].awardName.size() >= 1 && data.apcAwards[0].awardName.size() <= 160
         && data.apcAwards[0].year is string && data.apcAwards[0].year.size() <= 16
+        && (!('updatedAt' in data.apcAwards[0]) || (data.apcAwards[0].updatedAt is string && data.apcAwards[0].updatedAt.size() <= 48))
       ))
       && data.innovations is list && data.innovations.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['innovations']) || data.innovations.size() == 0 || (
         data.innovations[0] is map
-        && data.innovations[0].keys().hasOnly(['id', 'projectName', 'innovationType', 'role', 'level', 'recognition', 'year', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName'])
+        && data.innovations[0].keys().hasOnly(['id', 'projectName', 'innovationType', 'role', 'level', 'recognition', 'year', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt'])
         && data.innovations[0].id is string && data.innovations[0].id.size() <= 64
         && data.innovations[0].projectName is string && data.innovations[0].projectName.size() >= 1 && data.innovations[0].projectName.size() <= 240
+        && (!('updatedAt' in data.innovations[0]) || (data.innovations[0].updatedAt is string && data.innovations[0].updatedAt.size() <= 48))
       ))
       && data.researchOutputs is list && data.researchOutputs.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['researchOutputs']) || data.researchOutputs.size() == 0 || (
         data.researchOutputs[0] is map
-        && data.researchOutputs[0].keys().hasOnly(['id', 'outputType', 'title', 'role', 'publisherOrJournal', 'identifier', 'year', 'indexing', 'field', 'url', 'evidenceDriveFileId', 'evidenceFileName'])
+        && data.researchOutputs[0].keys().hasOnly(['id', 'outputType', 'title', 'role', 'publisherOrJournal', 'identifier', 'year', 'indexing', 'field', 'url', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt'])
         && data.researchOutputs[0].id is string && data.researchOutputs[0].id.size() <= 64
         && data.researchOutputs[0].title is string && data.researchOutputs[0].title.size() >= 1 && data.researchOutputs[0].title.size() <= 300
+        && (!('updatedAt' in data.researchOutputs[0]) || (data.researchOutputs[0].updatedAt is string && data.researchOutputs[0].updatedAt.size() <= 48))
       ))
       && data.otherAchievements is list && data.otherAchievements.size() <= 100
       && (!incoming().diff(existing()).affectedKeys().hasAny(['otherAchievements']) || data.otherAchievements.size() == 0 || (
         data.otherAchievements[0] is map
-        && data.otherAchievements[0].keys().hasOnly(['id', 'title', 'achievementType', 'description', 'role', 'organization', 'level', 'dateOrYear', 'impact', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'notes'])
+        && data.otherAchievements[0].keys().hasOnly(['id', 'title', 'achievementType', 'description', 'role', 'organization', 'level', 'dateOrYear', 'impact', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'notes', 'updatedAt'])
         && data.otherAchievements[0].id is string && data.otherAchievements[0].id.size() <= 64
         && data.otherAchievements[0].title is string && data.otherAchievements[0].title.size() >= 1 && data.otherAchievements[0].title.size() <= 240
+        && (!('updatedAt' in data.otherAchievements[0]) || (data.otherAchievements[0].updatedAt is string && data.otherAchievements[0].updatedAt.size() <= 48))
       ))
       && data.status in ['active', 'draft']
       && isValidString(data.updatedBy, 1, 128);
@@ -1124,7 +1184,8 @@ service cloud.firestore {
       return entry is map
         && entry.keys().hasOnly([
           'id', 'categoryCode', 'categoryName', 'domainCode', 'domainName',
-          'subExpertise', 'isCustomSubExpertise', 'customProposalId', 'details', 'evidences'
+          'subExpertise', 'isCustomSubExpertise', 'customProposalId', 'details', 'evidences',
+          'updatedAt'
         ])
         && 'id' in entry && entry.id is string && entry.id.size() >= 1 && entry.id.size() <= 128
         && 'categoryCode' in entry && entry.categoryCode is string && entry.categoryCode.size() >= 1 && entry.categoryCode.size() <= 32
@@ -1138,7 +1199,8 @@ service cloud.firestore {
         && (!('evidences' in entry) || (
           entry.evidences is list && entry.evidences.size() <= 20
           && (entry.evidences.size() == 0 || isValidDigitalEvidenceItem(entry.evidences[0]))
-        ));
+        ))
+        && (!('updatedAt' in entry) || (entry.updatedAt is string && entry.updatedAt.size() <= 48));
     }
 
     function isValidDigitalExpertise(data) {
@@ -1273,36 +1335,9 @@ service cloud.firestore {
         && isValidString(data.departmentId, 0, 64)
         && isValidString(data.departmentName, 0, 160)
         && isValidString(data.activityName, 1, 300)
-        && data.contributionType in [
-          'Penglibatan Profesional',
-          'Sumbangan Kepakaran',
-          'Inovasi dan Kreativiti',
-          'Penglibatan Organisasi',
-          'Sumbangan Sosial dan Komuniti',
-          'Kepimpinan dan Kerjasama'
-        ]
-        && data.role in [
-          'Ketua/Pengerusi',
-          'Timbalan Ketua',
-          'Penyelaras',
-          'Ahli Jawatankuasa',
-          'Urus Setia',
-          'Penceramah',
-          'Fasilitator',
-          'Jurulatih/Mentor',
-          'Pakar Rujuk',
-          'Sukarelawan',
-          'Peserta',
-          'Lain-lain'
-        ]
-        && data.level in [
-          'Zon',
-          'Daerah',
-          'Negeri',
-          'Kebangsaan',
-          'Antarabangsa',
-          'Komuniti/Masyarakat'
-        ]
+        && isValidString(data.contributionType, 1, 160)
+        && isValidString(data.role, 1, 160)
+        && isValidString(data.level, 1, 160)
         && (!('startDate' in data) || isValidString(data.startDate, 8, 16))
         && (!('endDate' in data) || isValidString(data.endDate, 8, 16))
         && (!('durationDays' in data) || isValidNumberRange(data.durationDays, 1, 36500, 1.0, 36500.0))
@@ -2169,10 +2204,10 @@ service cloud.firestore {
 
     // 15. system_settings
     match /system_settings/{settingId} {
-      allow get: if isActiveUser() && isValidId(settingId);
-      allow list: if isActiveUser();
+      allow get: if (isAdmin() || isActiveUser()) && isValidId(settingId);
+      allow list: if isAdmin() || isActiveUser();
       allow create: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == settingId;
-      allow update: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == existing().id;
+      allow update: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == settingId && (!('id' in existing()) || incoming().id == existing().id);
       allow delete: if false;
     }
 

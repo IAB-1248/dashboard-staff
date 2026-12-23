@@ -23,6 +23,7 @@ import {
   DEFAULT_SCHOOL_SUBJECTS,
   EXTERNAL_TEACHING_TYPES,
   IAB_TEACHING_TYPES,
+  formatKemaskiniTimestamp,
 } from '../lib/constants';
 import {
   getSystemSettings,
@@ -76,6 +77,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
   const [iabList, setIabList] = useState<TeachingIabEntry[]>([]);
   const [schoolList, setSchoolList] = useState<TeachingSchoolEntry[]>([]);
   const [externalList, setExternalList] = useState<TeachingExternalEntry[]>([]);
+  const [recordUpdatedAt, setRecordUpdatedAt] = useState<unknown>(null);
 
   // Modal A: Di IAB
   const [iabModalOpen, setIabModalOpen] = useState(false);
@@ -169,6 +171,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
       setIabList(rec?.iabTeachingList || []);
       setSchoolList(rec?.schoolTeachingList || []);
       setExternalList(rec?.externalTeachingList || []);
+      setRecordUpdatedAt(rec?.updatedAt || rec?.createdAt || null);
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Gagal memuatkan rekod pengalaman mengajar.';
@@ -208,6 +211,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
     setIabList(saved.iabTeachingList);
     setSchoolList(saved.schoolTeachingList);
     setExternalList(saved.externalTeachingList);
+    setRecordUpdatedAt(new Date().toISOString());
   };
 
   // =========================================================
@@ -239,6 +243,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
         moduleOrField: iabModule.trim(),
         teachingType: iabType,
         years: parseYears(iabYears),
+        updatedAt: new Date().toISOString(),
       };
       const nextIab = editingIabId
         ? iabList.map((i) => (i.id === editingIabId ? nextEntry : i))
@@ -285,6 +290,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
         id: editingSchoolId || makeRecordId('TSCH'),
         subject: schoolSubject.trim(),
         years: parseYears(schoolYears),
+        updatedAt: new Date().toISOString(),
       };
       const nextSchool = editingSchoolId
         ? schoolList.map((i) => (i.id === editingSchoolId ? nextEntry : i))
@@ -337,6 +343,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
         moduleOrField: extModule.trim(),
         teachingType: extType,
         years: parseYears(extYears),
+        updatedAt: new Date().toISOString(),
       };
       const nextExternal = editingExtId
         ? externalList.map((i) => (i.id === editingExtId ? nextEntry : i))
@@ -590,6 +597,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                     <th className="py-3 px-4">Bidang/Modul</th>
                     <th className="py-3 px-4">Jenis Pengajaran</th>
                     <th className="py-3 px-4 w-40">Tahun Pengalaman</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
                     {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
                   </tr>
                 </thead>
@@ -597,7 +605,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   {iabList.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={canEdit ? 5 : 4}
+                        colSpan={canEdit ? 6 : 5}
                         className="py-8 px-4 text-center text-slate-500"
                       >
                         Tiada pengalaman mengajar di IAB direkodkan.
@@ -615,6 +623,9 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                         <td className="py-3 px-4 text-slate-700">{item.teachingType}</td>
                         <td className="py-3 px-4 font-mono-tabular tabular-nums text-slate-700">
                           {item.years} tahun
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                          {formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-'}
                         </td>
                         {canEdit && (
                           <td className="py-3 px-4 text-right">
@@ -690,6 +701,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                     <th className="py-3 px-4 w-12">Bil.</th>
                     <th className="py-3 px-4">Mata Pelajaran</th>
                     <th className="py-3 px-4 w-40">Tahun Pengalaman</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
                     {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
                   </tr>
                 </thead>
@@ -697,7 +709,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   {schoolList.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={canEdit ? 4 : 3}
+                        colSpan={canEdit ? 5 : 4}
                         className="py-8 px-4 text-center text-slate-500"
                       >
                         Tiada pengalaman mengajar di sekolah direkodkan.
@@ -712,6 +724,9 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                         <td className="py-3 px-4 font-semibold text-[#0B1F3B]">{item.subject}</td>
                         <td className="py-3 px-4 font-mono-tabular tabular-nums text-slate-700">
                           {item.years} tahun
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                          {formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-'}
                         </td>
                         {canEdit && (
                           <td className="py-3 px-4 text-right">
@@ -789,6 +804,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                     <th className="py-3 px-4">Bidang/Modul</th>
                     <th className="py-3 px-4">Jenis Pengajaran</th>
                     <th className="py-3 px-4 w-40">Tahun Pengalaman</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
                     {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
                   </tr>
                 </thead>
@@ -796,7 +812,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   {externalList.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={canEdit ? 6 : 5}
+                        colSpan={canEdit ? 7 : 6}
                         className="py-8 px-4 text-center text-slate-500"
                       >
                         Tiada pengalaman mengajar selain di IAB &amp; sekolah direkodkan.
@@ -815,6 +831,9 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                         <td className="py-3 px-4 text-slate-700">{item.teachingType}</td>
                         <td className="py-3 px-4 font-mono-tabular tabular-nums text-slate-700">
                           {item.years} tahun
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                          {formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-'}
                         </td>
                         {canEdit && (
                           <td className="py-3 px-4 text-right">

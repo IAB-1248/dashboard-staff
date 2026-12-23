@@ -25,6 +25,7 @@ import {
   IAB_CERT_DEFINITIONS,
   IAB_MODULE_CONTRIBUTIONS,
   buildSafeDriveFilePrefix,
+  formatKemaskiniTimestamp,
 } from '../lib/constants';
 import {
   deleteDriveFileApi,
@@ -82,6 +83,7 @@ function buildDefaultCerts(
       fileName: status === 'Ada' ? String(found?.fileName || '').trim() : '',
       mimeType: status === 'Ada' ? String(found?.mimeType || '').trim() : '',
       certificateId: status === 'Ada' ? String(found?.certificateId || '').trim() : '',
+      updatedAt: found?.updatedAt,
     };
   });
 }
@@ -165,6 +167,8 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
         : DEFAULT_PUBLICATION_YEARS;
     return base.includes(currentYear) ? base : [...base, currentYear].sort();
   }, [sysSettings?.publicationYears, currentYear]);
+
+  const recordUpdatedAt = record?.updatedAt || record?.createdAt || null;
 
   const isPrerequisiteMet = (key: IabCertKey, list: IabCertItem[]): boolean => {
     const def = IAB_CERT_DEFINITIONS.find((d) => d.key === key);
@@ -360,17 +364,32 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
       return;
     }
 
+    const nowIso = new Date().toISOString();
+    const prevByKey = new Map((record?.certifications || []).map((c) => [c.key, c]));
+
     const keysToUpload = certs
       .filter((c) => c.status === 'Ada' && Boolean(pendingFiles[c.key]))
       .map((c) => c.key);
 
     if (keysToUpload.length === 0) {
+      const stampedCerts = certs.map((c) => {
+        const prev = prevByKey.get(c.key);
+        const changed =
+          !prev ||
+          prev.status !== c.status ||
+          (c.status === 'Ada' &&
+            ((prev.passYear || '') !== (c.passYear || '') ||
+              (prev.driveFileId || '') !== (c.driveFileId || '') ||
+              (prev.fileName || '') !== (c.fileName || '')));
+        return changed ? { ...c, updatedAt: nowIso } : { ...c, updatedAt: prev?.updatedAt || c.updatedAt };
+      });
       const ok = await persistRecord(
-        certs,
+        stampedCerts,
         modules,
         'Rekod Bahagian A (Pensijilan IAB) berjaya disimpan.'
       );
       if (ok) {
+        setCerts(stampedCerts);
         setPartAModalOpen(false);
       }
       return;
@@ -427,15 +446,29 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
         target.fileName = uploadRes.fileName;
         target.mimeType = uploadRes.mimeType;
         target.certificateId = certId;
+        target.updatedAt = nowIso;
       }
 
+      const stampedNextCerts = nextCerts.map((c) => {
+        if (keysToUpload.includes(c.key)) return { ...c, updatedAt: nowIso };
+        const prev = prevByKey.get(c.key);
+        const changed =
+          !prev ||
+          prev.status !== c.status ||
+          (c.status === 'Ada' &&
+            ((prev.passYear || '') !== (c.passYear || '') ||
+              (prev.driveFileId || '') !== (c.driveFileId || '') ||
+              (prev.fileName || '') !== (c.fileName || '')));
+        return changed ? { ...c, updatedAt: nowIso } : { ...c, updatedAt: prev?.updatedAt || c.updatedAt };
+      });
+
       const ok = await persistRecord(
-        nextCerts,
+        stampedNextCerts,
         modules,
         'Rekod dan fail sijil Bahagian A (Pensijilan IAB) berjaya dimuat naik dan disimpan.'
       );
       if (ok) {
-        setCerts(nextCerts);
+        setCerts(stampedNextCerts);
         setPendingFiles({});
         setPartAModalOpen(false);
       } else {
@@ -483,6 +516,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
       year: modYear.trim(),
       contribution: modContribution,
       activeStatus: modActiveStatus,
+      updatedAt: new Date().toISOString(),
     };
     const nextModules = editingModId
       ? modules.map((m) => (m.id === editingModId ? nextItem : m))
@@ -680,6 +714,12 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                             )}
                           </div>
                         )}
+                        <div className="flex justify-end pt-0.5 text-[11px] text-slate-500 font-mono-tabular">
+                          Kemaskini:{' '}
+                          {formatKemaskiniTimestamp(
+                            item.updatedAt || (item.status === 'Ada' ? recordUpdatedAt : null)
+                          ) || '-'}
+                        </div>
                       </div>
                     );
                   })}
@@ -735,13 +775,14 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                 <th className="px-4 py-3 font-bold w-24">Tahun</th>
                 <th className="px-4 py-3 font-bold">Sumbangan</th>
                 <th className="px-4 py-3 font-bold w-32">Status Aktif</th>
+                <th className="px-4 py-3 font-bold w-40">Kemaskini</th>
                 {canEdit && <th className="px-4 py-3 font-bold text-right w-36">Tindakan</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {modules.length === 0 ? (
                 <tr>
-                  <td colSpan={canEdit ? 6 : 5} className="px-4 py-8 text-center text-xs text-slate-500">
+                  <td colSpan={canEdit ? 7 : 6} className="px-4 py-8 text-center text-xs text-slate-500">
                     Tiada rekod penggubal/pembangun modul direkodkan lagi.
                   </td>
                 </tr>
@@ -760,6 +801,9 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                       >
                         {m.activeStatus}
                       </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
+                      {formatKemaskiniTimestamp(m.updatedAt || recordUpdatedAt) || '-'}
                     </td>
                     {canEdit && (
                       <td className="px-4 py-3 text-right">

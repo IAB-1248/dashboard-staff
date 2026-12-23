@@ -541,6 +541,7 @@ const AppContent: React.FC = () => {
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
+          onSystemSettingsUpdated={refreshSystemSettings}
         />
       )}
 
@@ -552,6 +553,7 @@ const AppContent: React.FC = () => {
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
+          onSystemSettingsUpdated={refreshSystemSettings}
         />
       )}
 
@@ -587,6 +589,7 @@ const AppContent: React.FC = () => {
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
+          onSystemSettingsUpdated={refreshSystemSettings}
         />
       )}
 
@@ -598,6 +601,7 @@ const AppContent: React.FC = () => {
           organizations={organizations}
           departments={departments}
           sysSettings={sysSettings}
+          onSystemSettingsUpdated={refreshSystemSettings}
         />
       )}
 
@@ -607,6 +611,8 @@ const AppContent: React.FC = () => {
           profiles={kemaskiniProfiles}
           organizations={organizations}
           departments={departments}
+          sysSettings={sysSettings}
+          onSystemSettingsUpdated={refreshSystemSettings}
         />
       )}
 

@@ -8,10 +8,12 @@ import {
   Link2,
   Plus,
   Save,
+  Settings,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { AdminDigitalTaxonomyModal } from './AdminDigitalTaxonomyModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect';
 import { useToast } from './Toast';
@@ -23,6 +25,7 @@ import {
   DIGITAL_EXPERTISE_TAXONOMY,
   buildSafeDriveFilePrefix,
   formatBytes,
+  formatKemaskiniTimestamp,
 } from '../lib/constants';
 import {
   deleteDriveFileApi,
@@ -34,16 +37,20 @@ import {
   createSubkepakaranProposal,
   deleteCertificateMetadata,
   deleteSingleDigitalExpertiseEntry,
+  getSystemSettings,
   makeRecordId,
   saveCertificateMetadata,
   saveSingleDigitalExpertiseEntry,
+  saveSystemSettings,
 } from '../services/firestoreService';
 import type {
   Certificate,
   DigitalEvidenceItem,
+  DigitalExpertiseCategoryConfig,
   DigitalExpertiseEntry,
   StaffProfile,
   SubkepakaranProposal,
+  SystemSetting,
   UserAccount,
 } from '../types/iab';
 
@@ -78,6 +85,9 @@ interface DigitalExpertiseSectionProps {
     mimeType: string;
     fileName?: string;
   }) => void;
+  sysSettings?: SystemSetting | null;
+  onSystemSettingsUpdated?: () => Promise<void> | void;
+  recordUpdatedAt?: unknown;
 }
 
 function normalizeHttpUrl(raw: string): string {
@@ -108,6 +118,9 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
   onProposalCreated,
   onCertificateCreated,
   onOpenPreview,
+  sysSettings = null,
+  onSystemSettingsUpdated,
+  recordUpdatedAt = null,
 }) => {
   const { showToast } = useToast();
 
@@ -118,6 +131,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
   const [formError, setFormError] = useState('');
   const [deletingIndex, setDeletingIndex] = useState<number | null>(null);
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
+  const [adminTaxonomyModalOpen, setAdminTaxonomyModalOpen] = useState(false);
 
   // Field 2 (Field 1 Kod Kategori derived automatically)
   const [categoryCode, setCategoryCode] = useState('');
@@ -135,9 +149,17 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
   const [draftEvFile, setDraftEvFile] = useState<File | null>(null);
   const [draftEvError, setDraftEvError] = useState('');
 
+  const activeTaxonomy = useMemo<DigitalExpertiseCategoryConfig[]>(
+    () =>
+      sysSettings?.digitalExpertiseTaxonomy?.length
+        ? sysSettings.digitalExpertiseTaxonomy
+        : DIGITAL_EXPERTISE_TAXONOMY,
+    [sysSettings?.digitalExpertiseTaxonomy]
+  );
+
   const selectedCategory = useMemo(
-    () => DIGITAL_EXPERTISE_TAXONOMY.find((c) => c.code === categoryCode) || null,
-    [categoryCode]
+    () => activeTaxonomy.find((c) => c.code === categoryCode) || null,
+    [activeTaxonomy, categoryCode]
   );
 
   const domainOptions = useMemo<SearchableSelectOption[]>(() => {
@@ -203,7 +225,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
     setCategoryCode(entry.categoryCode);
     setDomainCode(entry.domainCode);
 
-    const cat = DIGITAL_EXPERTISE_TAXONOMY.find((c) => c.code === entry.categoryCode);
+    const cat = activeTaxonomy.find((c) => c.code === entry.categoryCode);
     const dom = cat?.domains.find((d) => d.code === entry.domainCode);
     const inCatalog = Boolean(dom?.subExpertise.includes(entry.subExpertise));
 
@@ -374,7 +396,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
     setDraftEvError('');
 
     if (!selectedCategory) {
-      const msg = 'Sila pilih Kategori Kepakaran (K01–K08).';
+      const msg = 'Sila pilih Kategori Kepakaran.';
       setFormError(msg);
       showToast('error', msg);
       return;
@@ -568,6 +590,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
         customProposalId,
         details: trimmedDetails,
         evidences: finalizedEvidences,
+        updatedAt: new Date().toISOString(),
       };
 
       const savedEntry = await saveSingleDigitalExpertiseEntry({
@@ -621,15 +644,26 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
             </h2>
             <span className="text-xs font-mono-tabular text-neutral-300">({entries.length})</span>
           </div>
-          {canEdit && (
-            <button
-              type="button"
-              onClick={openAddModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 bg-white hover:bg-neutral-100 rounded-lg shadow-sm"
-            >
-              <Plus className="w-3.5 h-3.5" /> Tambah Kepakaran Utama
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {userAccount.isAdmin && canEdit && (
+              <button
+                type="button"
+                onClick={() => setAdminTaxonomyModalOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-neutral-900 bg-white border border-black/20 hover:bg-neutral-100 rounded-md"
+              >
+                <Settings className="w-3 h-3" /> Edit Taksonomi (Admin)
+              </button>
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={openAddModal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 bg-white hover:bg-neutral-100 rounded-lg shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" /> Tambah Kepakaran Utama
+              </button>
+            )}
+          </div>
         </div>
 
         {entries.length === 0 ? (
@@ -647,6 +681,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                   <th className="py-2.5 px-4 w-56">Subkepakaran</th>
                   <th className="py-2.5 px-4 min-w-[260px]">Perincian Kepakaran</th>
                   <th className="py-2.5 px-4 min-w-[240px]">Bukti atau Portfolio</th>
+                  <th className="py-2.5 px-4 w-40">Kemaskini</th>
                   {canEdit && <th className="py-2.5 px-4 text-right w-40">Tindakan</th>}
                 </tr>
               </thead>
@@ -745,6 +780,9 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                             ))}
                           </div>
                         )}
+                      </td>
+                      <td className="py-3 px-4 align-top text-xs text-neutral-700 font-mono-tabular whitespace-nowrap">
+                        {formatKemaskiniTimestamp(entry.updatedAt || recordUpdatedAt) || '-'}
                       </td>
                       {canEdit && (
                         <td className="py-3 px-4 text-right align-top">
@@ -919,8 +957,11 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                   onChange={(e) => handleCategoryChange(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
                 >
-                  <option value="">-- Pilih Kategori Kepakaran (K01–K08) --</option>
-                  {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => (
+                  <option value="">-- Pilih Kategori Kepakaran --</option>
+                  {categoryCode && !activeTaxonomy.some((c) => c.code === categoryCode) && (
+                    <option value={categoryCode}>{categoryCode}</option>
+                  )}
+                  {activeTaxonomy.map((cat) => (
                     <option key={cat.code} value={cat.code}>
                       {cat.code} – {cat.name}
                     </option>
@@ -1223,6 +1264,20 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
           </form>
         </div>
       )}
+      <AdminDigitalTaxonomyModal
+        open={adminTaxonomyModalOpen && userAccount.isAdmin}
+        onClose={() => setAdminTaxonomyModalOpen(false)}
+        taxonomy={activeTaxonomy}
+        onSave={async (updated) => {
+          await saveSystemSettings({ digitalExpertiseTaxonomy: updated });
+          await getSystemSettings().catch(() => null);
+          await onSystemSettingsUpdated?.();
+          showToast(
+            'success',
+            'Taksonomi Kategori, Domain dan Subkepakaran berjaya dikemas kini.'
+          );
+        }}
+      />
     </>
   );
 };

@@ -9,9 +9,11 @@ import {
   Loader2,
   Plus,
   Save,
+  Settings,
   Trash2,
   X,
 } from 'lucide-react';
+import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
@@ -19,16 +21,25 @@ import { useToast } from '../components/Toast';
 import { StaffFunctionsAnalyticsView } from '../components/analytics/FunctionsAnalytics';
 import {
   CONSULTATION_TYPES,
+  DEFAULT_CONSULTATION_ROLES,
   DEFAULT_IAB_MODULES,
   DEFAULT_PUBLICATION_YEARS,
+  DEFAULT_THINK_TANK_STATUSES,
   PROGRAM_EVALUATION_CENTERS,
   PROGRAM_MANAGEMENT_ROLES,
   THINK_TANK_LEVELS,
   THINK_TANK_ROLES,
   TRAINING_ROLES,
+  formatKemaskiniTimestamp,
   getProgramEvaluationRating,
 } from '../lib/constants';
-import { getStaffFunctions, makeRecordId, saveStaffFunctions } from '../services/firestoreService';
+import {
+  getStaffFunctions,
+  getSystemSettings,
+  makeRecordId,
+  saveStaffFunctions,
+  saveSystemSettings,
+} from '../services/firestoreService';
 import type {
   ConsultationRecord,
   Department,
@@ -51,6 +62,7 @@ interface StaffFunctionsPageProps {
   organizations: OrganizationCenter[];
   departments: Department[];
   sysSettings: SystemSetting | null;
+  onSystemSettingsUpdated?: () => Promise<void> | void;
 }
 
 const SECTION_META: Record<
@@ -93,7 +105,8 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   profiles,
   organizations,
   departments,
-  sysSettings,
+  sysSettings: initialSettings,
+  onSystemSettingsUpdated,
 }) => {
   const { showToast } = useToast();
   const canSwitchStaff =
@@ -103,6 +116,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const [selectedStaffId, setSelectedStaffId] = useState(userAccount.staffId);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [sysSettings, setSysSettings] = useState<SystemSetting | null>(initialSettings);
+
+  useEffect(() => {
+    setSysSettings(initialSettings);
+  }, [initialSettings]);
 
   const [record, setRecord] = useState<StaffFunctionsRecord | null>(null);
 
@@ -127,7 +145,8 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const [coTitle, setCoTitle] = useState('');
   const [coOrg, setCoOrg] = useState('');
   const [coType, setCoType] = useState(CONSULTATION_TYPES[0]);
-  const [coRole, setCoRole] = useState('');
+  const [coRole, setCoRole] = useState<string>(DEFAULT_CONSULTATION_ROLES[0]);
+  const [coCustomRole, setCoCustomRole] = useState('');
   const [coYear, setCoYear] = useState('');
   const [coImpact, setCoImpact] = useState('');
 
@@ -152,7 +171,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const [thRole, setThRole] = useState(THINK_TANK_ROLES[0]);
   const [thFocus, setThFocus] = useState('');
   const [thYear, setThYear] = useState('');
-  const [thStatus, setThStatus] = useState<'Aktif' | 'Tamat'>('Aktif');
+  const [thStatus, setThStatus] = useState<string>('Aktif');
+
+  const [adminCatalogKind, setAdminCatalogKind] = useState<
+    null | 'latihan' | 'program' | 'konsultasi' | 'npqel' | 'pentaksiran' | 'pemikir'
+  >(null);
 
   const [deleteTarget, setDeleteTarget] = useState<{
     kind: 'training' | 'program' | 'consultation' | 'npqel' | 'evaluation' | 'thinktank';
@@ -192,6 +215,77 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const moduleOptions = useMemo(
     () => (sysSettings?.iabModules?.length ? sysSettings.iabModules : DEFAULT_IAB_MODULES),
     [sysSettings?.iabModules]
+  );
+
+  const trainingRoleOptions = useMemo(
+    () =>
+      sysSettings?.trainingRoleCategories?.length
+        ? sysSettings.trainingRoleCategories
+        : [...TRAINING_ROLES],
+    [sysSettings?.trainingRoleCategories]
+  );
+
+  const pmRoleOptions = useMemo(
+    () =>
+      sysSettings?.programManagementRoleCategories?.length
+        ? sysSettings.programManagementRoleCategories
+        : [...PROGRAM_MANAGEMENT_ROLES],
+    [sysSettings?.programManagementRoleCategories]
+  );
+
+  const consultationTypeOptions = useMemo(
+    () =>
+      sysSettings?.consultationTypeCategories?.length
+        ? sysSettings.consultationTypeCategories
+        : [...CONSULTATION_TYPES],
+    [sysSettings?.consultationTypeCategories]
+  );
+
+  const consultationRoleOptions = useMemo(() => {
+    const base = sysSettings?.consultationRoleCategories?.length
+      ? sysSettings.consultationRoleCategories
+      : [...DEFAULT_CONSULTATION_ROLES];
+    return base.includes('Lain-lain (Nyatakan)') ? base : [...base, 'Lain-lain (Nyatakan)'];
+  }, [sysSettings?.consultationRoleCategories]);
+
+  const evalCenterOptions = useMemo(
+    () =>
+      sysSettings?.programEvaluationCenterCategories?.length
+        ? sysSettings.programEvaluationCenterCategories
+        : [...PROGRAM_EVALUATION_CENTERS],
+    [sysSettings?.programEvaluationCenterCategories]
+  );
+
+  const evalRoleOptions = useMemo(
+    () =>
+      sysSettings?.evaluationRoleCategories?.length
+        ? sysSettings.evaluationRoleCategories
+        : [...PROGRAM_MANAGEMENT_ROLES],
+    [sysSettings?.evaluationRoleCategories]
+  );
+
+  const thinkTankLevelOptions = useMemo(
+    () =>
+      sysSettings?.thinkTankLevelCategories?.length
+        ? sysSettings.thinkTankLevelCategories
+        : [...THINK_TANK_LEVELS],
+    [sysSettings?.thinkTankLevelCategories]
+  );
+
+  const thinkTankRoleOptions = useMemo(
+    () =>
+      sysSettings?.thinkTankRoleCategories?.length
+        ? sysSettings.thinkTankRoleCategories
+        : [...THINK_TANK_ROLES],
+    [sysSettings?.thinkTankRoleCategories]
+  );
+
+  const thinkTankStatusOptions = useMemo(
+    () =>
+      sysSettings?.thinkTankStatusCategories?.length
+        ? sysSettings.thinkTankStatusCategories
+        : [...DEFAULT_THINK_TANK_STATUSES],
+    [sysSettings?.thinkTankStatusCategories]
   );
 
   const loadFunctions = async (staffIdToLoad: string) => {
@@ -257,6 +351,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
       moduleName: trModule.trim(),
       role: trRole.trim(),
       year: trYear.trim(),
+      updatedAt: new Date().toISOString(),
     };
     const nextList = editingTrainingId
       ? trainings.map((x) => (x.id === editingTrainingId ? nextItem : x))
@@ -279,6 +374,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
       departmentName: dept?.name || '',
       role: pgRole.trim(),
       year: pgYear.trim(),
+      updatedAt: new Date().toISOString(),
     };
     const nextList = editingProgramId
       ? programManagements.map((x) => (x.id === editingProgramId ? nextItem : x))
@@ -290,14 +386,21 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const handleSaveConsultation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!coTitle.trim() || !coYear.trim()) return;
+    const resolvedRole =
+      coRole === 'Lain-lain (Nyatakan)' ? coCustomRole.trim() : coRole.trim();
+    if (!resolvedRole) {
+      showToast('error', 'Sila nyatakan Peranan.');
+      return;
+    }
     const nextItem: ConsultationRecord = {
       id: editingConsultId || makeRecordId('CON'),
       title: coTitle.trim(),
       organization: coOrg.trim(),
       consultationType: coType.trim(),
-      role: coRole.trim() || 'Perunding',
+      role: resolvedRole,
       year: coYear.trim(),
       impact: coImpact.trim(),
+      updatedAt: new Date().toISOString(),
     };
     const nextList = editingConsultId
       ? consultations.map((x) => (x.id === editingConsultId ? nextItem : x))
@@ -314,6 +417,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
       participantName: nqName.trim(),
       participantClass: nqClass.trim(),
       year: nqYear.trim(),
+      updatedAt: new Date().toISOString(),
     };
     const nextList = editingNpqelId
       ? npqelSupervisions.map((x) => (x.id === editingNpqelId ? nextItem : x))
@@ -339,6 +443,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
       role: evRole.trim(),
       year: evYear.trim(),
       score: Math.round(numericScore * 10) / 10,
+      updatedAt: new Date().toISOString(),
     };
     const nextList = editingEvalId
       ? programEvaluations.map((x) => (x.id === editingEvalId ? nextItem : x))
@@ -358,6 +463,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
       focusArea: thFocus.trim(),
       year: thYear.trim(),
       activeStatus: thStatus,
+      updatedAt: new Date().toISOString(),
     };
     const nextList = editingThinkId
       ? thinkTankEntries.map((x) => (x.id === editingThinkId ? nextItem : x))
@@ -500,22 +606,33 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                       Rekod pengendalian modul latihan sebagai Tenaga Pengajar, Fasilitator atau Penceramah.
                     </p>
                   </div>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingTrainingId(null);
-                        setTrModuleMode('select');
-                        setTrModule('');
-                        setTrRole(TRAINING_ROLES[0]);
-                        setTrYear(defaultYear);
-                        setTrainingModalOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Tambah
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {userAccount.isAdmin && canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setAdminCatalogKind('latihan')}
+                        className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                      >
+                        <Settings className="w-3.5 h-3.5" /> Edit Senarai Pilihan (Admin)
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTrainingId(null);
+                          setTrModuleMode('select');
+                          setTrModule('');
+                          setTrRole(trainingRoleOptions[0] || TRAINING_ROLES[0]);
+                          setTrYear(defaultYear);
+                          setTrainingModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Tambah
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {trainings.length === 0 ? (
@@ -531,6 +648,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                           <th className="py-2.5 px-4">Modul</th>
                           <th className="py-2.5 px-4">Peranan</th>
                           <th className="py-2.5 px-4 w-28">Tahun</th>
+                          <th className="py-2.5 px-4 w-40">Kemaskini</th>
                           {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
                         </tr>
                       </thead>
@@ -543,6 +661,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                             <td className="py-3 px-4 font-semibold text-[#0B1F3B]">{item.moduleName}</td>
                             <td className="py-3 px-4 text-slate-700">{item.role}</td>
                             <td className="py-3 px-4 font-mono-tabular text-slate-700">{item.year}</td>
+                            <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
+                              {formatKemaskiniTimestamp(
+                                item.updatedAt || record?.updatedAt || record?.createdAt
+                              ) || '-'}
+                            </td>
                             {canEdit && (
                               <td className="py-3 px-4 text-right">
                                 <div className="inline-flex items-center justify-end gap-2">
@@ -596,32 +719,43 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                       Rekod pengurusan program mengikut Pusat, Jabatan, Peranan dan Tahun pelaksanaan.
                     </p>
                   </div>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const defaultCid =
-                          activeProfile?.centerId ||
-                          userAccount.centerId ||
-                          organizations[0]?.id ||
-                          '';
-                        const defaultDid =
-                          activeProfile?.departmentId ||
-                          departments.find((d) => d.centerId === defaultCid)?.id ||
-                          '';
-                        setEditingProgramId(null);
-                        setPgName('');
-                        setPgCenterId(defaultCid);
-                        setPgDeptId(defaultDid);
-                        setPgRole(PROGRAM_MANAGEMENT_ROLES[0]);
-                        setPgYear(defaultYear);
-                        setProgramModalOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Tambah
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {userAccount.isAdmin && canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setAdminCatalogKind('program')}
+                        className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                      >
+                        <Settings className="w-3.5 h-3.5" /> Edit Peranan (Admin)
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const defaultCid =
+                            activeProfile?.centerId ||
+                            userAccount.centerId ||
+                            organizations[0]?.id ||
+                            '';
+                          const defaultDid =
+                            activeProfile?.departmentId ||
+                            departments.find((d) => d.centerId === defaultCid)?.id ||
+                            '';
+                          setEditingProgramId(null);
+                          setPgName('');
+                          setPgCenterId(defaultCid);
+                          setPgDeptId(defaultDid);
+                          setPgRole(pmRoleOptions[0] || PROGRAM_MANAGEMENT_ROLES[0]);
+                          setPgYear(defaultYear);
+                          setProgramModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Tambah
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {programManagements.length === 0 ? (
@@ -639,6 +773,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                           <th className="py-2.5 px-4">Jabatan</th>
                           <th className="py-2.5 px-4">Peranan</th>
                           <th className="py-2.5 px-4 w-24">Tahun</th>
+                          <th className="py-2.5 px-4 w-40">Kemaskini</th>
                           {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
                         </tr>
                       </thead>
@@ -653,6 +788,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                             <td className="py-3 px-4 text-slate-700">{item.departmentName || '-'}</td>
                             <td className="py-3 px-4 text-slate-700">{item.role}</td>
                             <td className="py-3 px-4 font-mono-tabular text-slate-700">{item.year}</td>
+                            <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
+                              {formatKemaskiniTimestamp(
+                                item.updatedAt || record?.updatedAt || record?.createdAt
+                              ) || '-'}
+                            </td>
                             {canEdit && (
                               <td className="py-3 px-4 text-right">
                                 <div className="inline-flex items-center justify-end gap-2">
@@ -709,24 +849,36 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     Khidmat nasihat, bimbingan transformasi, dan sokongan keberkesanan organisasi pendidikan.
                   </p>
                 </div>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingConsultId(null);
-                      setCoTitle('');
-                      setCoOrg('');
-                      setCoType(CONSULTATION_TYPES[0]);
-                      setCoRole('Ketua Perunding');
-                      setCoYear(defaultYear);
-                      setCoImpact('');
-                      setConsultModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Tambah Rekod
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {userAccount.isAdmin && canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setAdminCatalogKind('konsultasi')}
+                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                    >
+                      <Settings className="w-3.5 h-3.5" /> Edit Senarai Pilihan (Admin)
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingConsultId(null);
+                        setCoTitle('');
+                        setCoOrg('');
+                        setCoType(consultationTypeOptions[0] || CONSULTATION_TYPES[0]);
+                        setCoRole(consultationRoleOptions[0] || DEFAULT_CONSULTATION_ROLES[0]);
+                        setCoCustomRole('');
+                        setCoYear(defaultYear);
+                        setCoImpact('');
+                        setConsultModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Tambah Rekod
+                    </button>
+                  )}
+                </div>
               </div>
 
               {consultations.length === 0 ? (
@@ -745,6 +897,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         <th className="py-2.5 px-4">Peranan</th>
                         <th className="py-2.5 px-4 w-24">Tahun</th>
                         <th className="py-2.5 px-4">Impak / Hasil</th>
+                        <th className="py-2.5 px-4 w-40">Kemaskini</th>
                         {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
                       </tr>
                     </thead>
@@ -770,6 +923,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                           <td className="py-3 px-4 text-slate-600 align-top">
                             {item.impact || '-'}
                           </td>
+                          <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap align-top">
+                            {formatKemaskiniTimestamp(
+                              item.updatedAt || record?.updatedAt || record?.createdAt
+                            ) || '-'}
+                          </td>
                           {canEdit && (
                             <td className="py-3 px-4 text-right align-top">
                               <div className="inline-flex items-center justify-end gap-2">
@@ -780,7 +938,21 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                                     setCoTitle(item.title);
                                     setCoOrg(item.organization);
                                     setCoType(item.consultationType);
-                                    setCoRole(item.role);
+                                    const savedRole = (item.role || '').trim();
+                                    if (
+                                      savedRole &&
+                                      savedRole !== 'Lain-lain (Nyatakan)' &&
+                                      consultationRoleOptions.includes(savedRole)
+                                    ) {
+                                      setCoRole(savedRole);
+                                      setCoCustomRole('');
+                                    } else if (savedRole) {
+                                      setCoRole('Lain-lain (Nyatakan)');
+                                      setCoCustomRole(savedRole === 'Lain-lain (Nyatakan)' ? '' : savedRole);
+                                    } else {
+                                      setCoRole(consultationRoleOptions[0] || DEFAULT_CONSULTATION_ROLES[0]);
+                                      setCoCustomRole('');
+                                    }
                                     setCoYear(item.year);
                                     setCoImpact(item.impact);
                                     setConsultModalOpen(true);
@@ -834,21 +1006,32 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                       Senarai penyeliaan peserta NPQEL mengikut kelas peserta dan tahun.
                     </p>
                   </div>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingNpqelId(null);
-                        setNqName('');
-                        setNqClass('');
-                        setNqYear(defaultYear);
-                        setNpqelModalOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Tambah
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {userAccount.isAdmin && canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setAdminCatalogKind('npqel')}
+                        className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                      >
+                        <Settings className="w-3.5 h-3.5" /> Edit Tahun (Admin)
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingNpqelId(null);
+                          setNqName('');
+                          setNqClass('');
+                          setNqYear(defaultYear);
+                          setNpqelModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Tambah
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {npqelSupervisions.length === 0 ? (
@@ -864,6 +1047,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                           <th className="py-2.5 px-4">Nama Peserta</th>
                           <th className="py-2.5 px-4">Kelas Peserta</th>
                           <th className="py-2.5 px-4 w-28">Tahun</th>
+                          <th className="py-2.5 px-4 w-40">Kemaskini</th>
                           {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
                         </tr>
                       </thead>
@@ -881,6 +1065,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                             </td>
                             <td className="py-3 px-4 font-mono-tabular text-slate-700">
                               {item.year}
+                            </td>
+                            <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
+                              {formatKemaskiniTimestamp(
+                                item.updatedAt || record?.updatedAt || record?.createdAt
+                              ) || '-'}
                             </td>
                             {canEdit && (
                               <td className="py-3 px-4 text-right">
@@ -933,23 +1122,34 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                       Masukkan nilai penilaian program; markah 90% dan ke atas dikategorikan sebagai Cemerlang.
                     </p>
                   </div>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingEvalId(null);
-                        setEvName('');
-                        setEvCenterName(PROGRAM_EVALUATION_CENTERS[0]);
-                        setEvRole(PROGRAM_MANAGEMENT_ROLES[0]);
-                        setEvYear(defaultYear);
-                        setEvScore('');
-                        setEvalModalOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Tambah
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {userAccount.isAdmin && canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setAdminCatalogKind('pentaksiran')}
+                        className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                      >
+                        <Settings className="w-3.5 h-3.5" /> Edit Senarai Pilihan (Admin)
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingEvalId(null);
+                          setEvName('');
+                          setEvCenterName(evalCenterOptions[0] || PROGRAM_EVALUATION_CENTERS[0]);
+                          setEvRole(evalRoleOptions[0] || PROGRAM_MANAGEMENT_ROLES[0]);
+                          setEvYear(defaultYear);
+                          setEvScore('');
+                          setEvalModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Tambah
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {programEvaluations.length === 0 ? (
@@ -967,6 +1167,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                           <th className="py-2.5 px-4">Peranan</th>
                           <th className="py-2.5 px-4 w-24">Tahun</th>
                           <th className="py-2.5 px-4 w-48">Penilaian Program</th>
+                          <th className="py-2.5 px-4 w-40">Kemaskini</th>
                           {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
                         </tr>
                       </thead>
@@ -996,6 +1197,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                                   ({rating})
                                 </span>
                               </td>
+                              <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
+                                {formatKemaskiniTimestamp(
+                                  item.updatedAt || record?.updatedAt || record?.createdAt
+                                ) || '-'}
+                              </td>
                               {canEdit && (
                                 <td className="py-3 px-4 text-right">
                                   <div className="inline-flex items-center justify-end gap-2">
@@ -1004,7 +1210,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                                       onClick={() => {
                                         setEditingEvalId(item.id);
                                         setEvName(item.programName);
-                                        setEvCenterName(item.centerName || PROGRAM_EVALUATION_CENTERS[0]);
+                                        setEvCenterName(item.centerName || evalCenterOptions[0] || PROGRAM_EVALUATION_CENTERS[0]);
                                         setEvRole(item.role);
                                         setEvYear(item.year);
                                         setEvScore(String(item.score));
@@ -1053,24 +1259,35 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     Senarai jawatankuasa pemikir, peringkat penglibatan, peranan serta bidang fokus strategik.
                   </p>
                 </div>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingThinkId(null);
-                      setThCommittee('');
-                      setThLevel(THINK_TANK_LEVELS[0]);
-                      setThRole(THINK_TANK_ROLES[0]);
-                      setThFocus('');
-                      setThYear(defaultYear);
-                      setThStatus('Aktif');
-                      setThinkModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Tambah Rekod
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {userAccount.isAdmin && canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setAdminCatalogKind('pemikir')}
+                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                    >
+                      <Settings className="w-3.5 h-3.5" /> Edit Senarai Pilihan (Admin)
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingThinkId(null);
+                        setThCommittee('');
+                        setThLevel(thinkTankLevelOptions[0] || THINK_TANK_LEVELS[0]);
+                        setThRole(thinkTankRoleOptions[0] || THINK_TANK_ROLES[0]);
+                        setThFocus('');
+                        setThYear(defaultYear);
+                        setThStatus(thinkTankStatusOptions[0] || 'Aktif');
+                        setThinkModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Tambah Rekod
+                    </button>
+                  )}
+                </div>
               </div>
 
               {thinkTankEntries.length === 0 ? (
@@ -1089,6 +1306,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         <th className="py-2.5 px-4">Bidang Fokus</th>
                         <th className="py-2.5 px-4 w-24">Tahun</th>
                         <th className="py-2.5 px-4 w-24">Status</th>
+                        <th className="py-2.5 px-4 w-40">Kemaskini</th>
                         {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
                       </tr>
                     </thead>
@@ -1117,6 +1335,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                             >
                               {item.activeStatus}
                             </span>
+                          </td>
+                          <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap align-top">
+                            {formatKemaskiniTimestamp(
+                              item.updatedAt || record?.updatedAt || record?.createdAt
+                            ) || '-'}
                           </td>
                           {canEdit && (
                             <td className="py-3 px-4 text-right align-top">
@@ -1282,10 +1505,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     onChange={(e) => setTrRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    {trRole && !TRAINING_ROLES.includes(trRole) && (
+                    {trRole && !trainingRoleOptions.includes(trRole) && (
                       <option value={trRole}>{trRole}</option>
                     )}
-                    {TRAINING_ROLES.map((r) => (
+                    {trainingRoleOptions.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>
@@ -1418,10 +1641,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     onChange={(e) => setPgRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    {pgRole && !PROGRAM_MANAGEMENT_ROLES.includes(pgRole) && (
+                    {pgRole && !pmRoleOptions.includes(pgRole) && (
                       <option value={pgRole}>{pgRole}</option>
                     )}
-                    {PROGRAM_MANAGEMENT_ROLES.map((r) => (
+                    {pmRoleOptions.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>
@@ -1533,10 +1756,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     onChange={(e) => setCoType(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    {coType && !CONSULTATION_TYPES.includes(coType) && (
+                    {coType && !consultationTypeOptions.includes(coType) && (
                       <option value={coType}>{coType}</option>
                     )}
-                    {CONSULTATION_TYPES.map((t) => (
+                    {consultationTypeOptions.map((t) => (
                       <option key={t} value={t}>
                         {t}
                       </option>
@@ -1561,14 +1784,39 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Peranan</label>
-                  <input
-                    type="text"
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Peranan *</label>
+                  <select
+                    required
                     value={coRole}
-                    onChange={(e) => setCoRole(e.target.value)}
-                    placeholder="cth: Ketua Perunding / Pembimbing"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setCoRole(nextVal);
+                      if (nextVal !== 'Lain-lain (Nyatakan)') {
+                        setCoCustomRole('');
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                  >
+                    <option value="">-- Pilih Peranan --</option>
+                    {coRole && !consultationRoleOptions.includes(coRole) && (
+                      <option value={coRole}>{coRole}</option>
+                    )}
+                    {consultationRoleOptions.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                  {coRole === 'Lain-lain (Nyatakan)' && (
+                    <input
+                      type="text"
+                      required
+                      value={coCustomRole}
+                      onChange={(e) => setCoCustomRole(e.target.value)}
+                      placeholder="Nyatakan peranan anda..."
+                      className="mt-2 w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1754,10 +2002,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                 >
                   <option value="">-- Pilih Pusat --</option>
-                  {evCenterName && !PROGRAM_EVALUATION_CENTERS.includes(evCenterName) && (
+                  {evCenterName && !evalCenterOptions.includes(evCenterName) && (
                     <option value={evCenterName}>{evCenterName}</option>
                   )}
-                  {PROGRAM_EVALUATION_CENTERS.map((center) => (
+                  {evalCenterOptions.map((center) => (
                     <option key={center} value={center}>
                       {center}
                     </option>
@@ -1773,10 +2021,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     onChange={(e) => setEvRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    {evRole && !PROGRAM_MANAGEMENT_ROLES.includes(evRole) && (
+                    {evRole && !evalRoleOptions.includes(evRole) && (
                       <option value={evRole}>{evRole}</option>
                     )}
-                    {PROGRAM_MANAGEMENT_ROLES.map((r) => (
+                    {evalRoleOptions.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>
@@ -1901,10 +2149,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     onChange={(e) => setThLevel(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    {thLevel && !THINK_TANK_LEVELS.includes(thLevel) && (
+                    {thLevel && !thinkTankLevelOptions.includes(thLevel) && (
                       <option value={thLevel}>{thLevel}</option>
                     )}
-                    {THINK_TANK_LEVELS.map((l) => (
+                    {thinkTankLevelOptions.map((l) => (
                       <option key={l} value={l}>
                         {l}
                       </option>
@@ -1918,10 +2166,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     onChange={(e) => setThRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    {thRole && !THINK_TANK_ROLES.includes(thRole) && (
+                    {thRole && !thinkTankRoleOptions.includes(thRole) && (
                       <option value={thRole}>{thRole}</option>
                     )}
-                    {THINK_TANK_ROLES.map((r) => (
+                    {thinkTankRoleOptions.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>
@@ -1962,11 +2210,17 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Status *</label>
                   <select
                     value={thStatus}
-                    onChange={(e) => setThStatus(e.target.value as 'Aktif' | 'Tamat')}
+                    onChange={(e) => setThStatus(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    <option value="Aktif">Aktif</option>
-                    <option value="Tamat">Tamat</option>
+                    {thStatus && !thinkTankStatusOptions.includes(thStatus) && (
+                      <option value={thStatus}>{thStatus}</option>
+                    )}
+                    {thinkTankStatusOptions.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1991,6 +2245,172 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {userAccount.isAdmin && adminCatalogKind && (
+        <AdminCatalogModal
+          open={Boolean(adminCatalogKind)}
+          onClose={() => setAdminCatalogKind(null)}
+          title={
+            adminCatalogKind === 'latihan'
+              ? 'Urus Senarai Pilihan Bahagian Latihan (Admin)'
+              : adminCatalogKind === 'program'
+              ? 'Urus Peranan Pengurusan Program (Admin)'
+              : adminCatalogKind === 'konsultasi'
+              ? 'Urus Senarai Pilihan Konsultasi (Admin)'
+              : adminCatalogKind === 'npqel'
+              ? 'Urus Senarai Tahun (Admin)'
+              : adminCatalogKind === 'pentaksiran'
+              ? 'Urus Senarai Pilihan Pentaksiran (Admin)'
+              : 'Urus Senarai Pilihan Pasukan Pemikir (Admin)'
+          }
+          description="Tambah, sunting atau padam pilihan dalam dropdown borang ini."
+          tabs={((): CatalogTabConfig[] => {
+            if (adminCatalogKind === 'latihan') {
+              return [
+                {
+                  key: 'modules',
+                  label: 'Nama Modul / Kursus',
+                  placeholder: 'Contoh: Modul Kepimpinan Digital',
+                  items: moduleOptions,
+                },
+                {
+                  key: 'roles',
+                  label: 'Peranan',
+                  placeholder: 'Contoh: Tenaga Pengajar',
+                  items: trainingRoleOptions,
+                },
+              ];
+            }
+            if (adminCatalogKind === 'program') {
+              return [
+                {
+                  key: 'pmRoles',
+                  label: 'Peranan',
+                  placeholder: 'Contoh: Penyelaras Program',
+                  items: pmRoleOptions,
+                },
+              ];
+            }
+            if (adminCatalogKind === 'konsultasi') {
+              return [
+                {
+                  key: 'cTypes',
+                  label: 'Jenis Khidmat',
+                  placeholder: 'Contoh: Khidmat Nasihat Strategik',
+                  items: consultationTypeOptions,
+                },
+                {
+                  key: 'cRoles',
+                  label: 'Peranan',
+                  placeholder: 'Contoh: Konsultan',
+                  items: consultationRoleOptions,
+                },
+              ];
+            }
+            if (adminCatalogKind === 'npqel') {
+              return [
+                {
+                  key: 'years',
+                  label: 'Tahun',
+                  placeholder: 'Contoh: 2027',
+                  items: yearOptions,
+                },
+              ];
+            }
+            if (adminCatalogKind === 'pentaksiran') {
+              return [
+                {
+                  key: 'centers',
+                  label: 'Pusat',
+                  placeholder: 'Contoh: Pusat Pengurusan Kepimpinan',
+                  items: evalCenterOptions,
+                },
+                {
+                  key: 'evRoles',
+                  label: 'Peranan',
+                  placeholder: 'Contoh: Penilai Program',
+                  items: evalRoleOptions,
+                },
+                {
+                  key: 'years',
+                  label: 'Tahun',
+                  placeholder: 'Contoh: 2027',
+                  items: yearOptions,
+                },
+              ];
+            }
+            return [
+              {
+                key: 'levels',
+                label: 'Peringkat',
+                placeholder: 'Contoh: Kebangsaan',
+                items: thinkTankLevelOptions,
+              },
+              {
+                key: 'roles',
+                label: 'Peranan',
+                placeholder: 'Contoh: Pengerusi',
+                items: thinkTankRoleOptions,
+              },
+              {
+                key: 'years',
+                label: 'Tahun',
+                placeholder: 'Contoh: 2027',
+                items: yearOptions,
+              },
+              {
+                key: 'statuses',
+                label: 'Status',
+                placeholder: 'Contoh: Aktif',
+                items: thinkTankStatusOptions,
+              },
+            ];
+          })()}
+          onSave={async (updatedByKey) => {
+            try {
+              if (adminCatalogKind === 'latihan') {
+                await saveSystemSettings({
+                  iabModules: updatedByKey.modules || [],
+                  trainingRoleCategories: updatedByKey.roles || [],
+                });
+              } else if (adminCatalogKind === 'program') {
+                await saveSystemSettings({
+                  programManagementRoleCategories: updatedByKey.pmRoles || [],
+                });
+              } else if (adminCatalogKind === 'konsultasi') {
+                await saveSystemSettings({
+                  consultationTypeCategories: updatedByKey.cTypes || [],
+                  consultationRoleCategories: updatedByKey.cRoles || [],
+                });
+              } else if (adminCatalogKind === 'npqel') {
+                await saveSystemSettings({
+                  publicationYears: updatedByKey.years || [],
+                });
+              } else if (adminCatalogKind === 'pentaksiran') {
+                await saveSystemSettings({
+                  programEvaluationCenterCategories: updatedByKey.centers || [],
+                  evaluationRoleCategories: updatedByKey.evRoles || [],
+                  publicationYears: updatedByKey.years || [],
+                });
+              } else if (adminCatalogKind === 'pemikir') {
+                await saveSystemSettings({
+                  thinkTankLevelCategories: updatedByKey.levels || [],
+                  thinkTankRoleCategories: updatedByKey.roles || [],
+                  publicationYears: updatedByKey.years || [],
+                  thinkTankStatusCategories: updatedByKey.statuses || [],
+                });
+              }
+              const latest = await getSystemSettings().catch(() => null);
+              if (latest) setSysSettings(latest);
+              await onSystemSettingsUpdated?.();
+              showToast('success', 'Senarai pilihan berjaya dikemas kini.');
+            } catch (err: any) {
+              showToast('error', err?.message || 'Gagal menyimpan senarai pilihan.');
+              throw err;
+            }
+          }}
+        />
       )}
     </div>
   );

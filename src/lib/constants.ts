@@ -501,6 +501,30 @@ export const CONSULTATION_TYPES: string[] = [
   'Intervensi Kepimpinan',
 ];
 
+export const DEFAULT_CONSULTATION_ROLES: string[] = [
+  'Coach',
+  'Coachee',
+  'Mentor',
+  'Mentee',
+  'Konsultan',
+  'Penasihat',
+  'Pakar Rujuk (Subject Matter Expert)',
+  'Fasilitator',
+  'Pembimbing',
+  'Pemudah Cara (Facilitator)',
+  'Pemerhati',
+  'Panel Pakar',
+  'Penilai',
+  'Penyelia',
+  'Pembimbing Rakan Sejawat (Peer Coach)',
+  'Penasihat Strategik',
+  'Pakar Teknikal',
+  'Perunding Profesional',
+  'Jurulatih (Trainer)',
+  'Penerima Khidmat Nasihat',
+  'Lain-lain (Nyatakan)',
+];
+
 export const THINK_TANK_LEVELS: string[] = [
   'IAB / Institut',
   'Kementerian Pendidikan',
@@ -515,6 +539,8 @@ export const THINK_TANK_ROLES: string[] = [
   'Ahli',
   'Pakar Rujuk',
 ];
+
+export const DEFAULT_THINK_TANK_STATUSES: string[] = ['Aktif', 'Tamat'];
 
 export const IAB_TEACHING_TYPES: string[] = [
   'NPQEL',
@@ -1018,6 +1044,62 @@ export function formatBytes(bytes: number): string {
   const sizes = ['B', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
+}
+
+const MALAY_SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mac',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Ogos',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Dis',
+] as const;
+
+export function parseTimestampToDate(value: unknown): Date | null {
+  if (!value) return null;
+  let d: Date | null = null;
+  if (value instanceof Date) {
+    d = value;
+  } else if (typeof value === 'string' || typeof value === 'number') {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) d = parsed;
+  } else if (typeof value === 'object' && value !== null) {
+    if ('toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
+      try {
+        d = (value as { toDate: () => Date }).toDate();
+      } catch {
+        d = null;
+      }
+    } else if ('seconds' in value) {
+      d = new Date(Number((value as { seconds: number }).seconds || 0) * 1000);
+    }
+  }
+  if (!d || Number.isNaN(d.getTime())) return null;
+  return d;
+}
+
+export function toTimestampMillis(value: unknown): number | null {
+  const d = parseTimestampToDate(value);
+  return d ? d.getTime() : null;
+}
+
+export function formatKemaskiniTimestamp(value: unknown): string {
+  const d = parseTimestampToDate(value);
+  if (!d) return '-';
+  const day = d.getDate();
+  const month = MALAY_SHORT_MONTHS[d.getMonth()] || '';
+  const year = d.getFullYear();
+  const hours24 = d.getHours();
+  const period = hours24 < 12 ? 'PG' : 'PTG';
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  return `${day} ${month} ${year}, ${hours12}:${mins} ${period}`;
 }
 
 export const EXTERNAL_CONTRIBUTION_DESCRIPTION =

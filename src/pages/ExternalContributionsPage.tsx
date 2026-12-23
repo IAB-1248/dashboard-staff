@@ -30,11 +30,13 @@ import {
   Loader2,
   Plus,
   Search,
+  Settings,
   Trash2,
   Upload,
   Users,
   X,
 } from 'lucide-react';
+import { AdminCatalogModal } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { useToast } from '../components/Toast';
@@ -46,6 +48,7 @@ import {
   EXTERNAL_CONTRIBUTION_ROLES,
   buildSafeDriveFilePrefix,
   formatBytes,
+  formatKemaskiniTimestamp,
 } from '../lib/constants';
 import {
   deleteDriveFileApi,
@@ -58,6 +61,8 @@ import {
   computeExternalContributionDurationDays,
   createExternalContribution,
   deleteExternalContribution,
+  getSystemSettings,
+  saveSystemSettings,
   subscribeScopedExternalContributions,
   updateExternalContribution,
 } from '../services/firestoreService';
@@ -70,6 +75,7 @@ import type {
   ExternalContributionRole,
   OrganizationCenter,
   StaffProfile,
+  SystemSetting,
   UserAccount,
 } from '../types/iab';
 
@@ -78,6 +84,8 @@ interface ExternalContributionsPageProps {
   profiles: StaffProfile[];
   organizations: OrganizationCenter[];
   departments: Department[];
+  sysSettings?: SystemSetting | null;
+  onSystemSettingsUpdated?: () => Promise<void> | void;
 }
 
 const CURRENT_YEAR = String(new Date().getFullYear());
@@ -116,32 +124,7 @@ function formatSafeExternalUrl(raw: string): string {
 }
 
 function formatFirestoreTimestamp(ts: unknown): string {
-  if (!ts) return '-';
-  let date: Date | null = null;
-  if (ts instanceof Date) {
-    date = ts;
-  } else if (typeof ts === 'string' || typeof ts === 'number') {
-    const d = new Date(ts);
-    if (!Number.isNaN(d.getTime())) date = d;
-  } else if (typeof ts === 'object' && ts !== null) {
-    if ('toDate' in ts && typeof (ts as { toDate: () => Date }).toDate === 'function') {
-      try {
-        date = (ts as { toDate: () => Date }).toDate();
-      } catch {
-        date = null;
-      }
-    } else if ('seconds' in ts) {
-      date = new Date(Number((ts as { seconds: number }).seconds || 0) * 1000);
-    }
-  }
-  if (!date || Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleString('ms-MY', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatKemaskiniTimestamp(ts) || '-';
 }
 
 export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps> = ({
@@ -149,11 +132,45 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
   profiles,
   organizations,
   departments,
+  sysSettings: initialSettings = null,
+  onSystemSettingsUpdated,
 }) => {
   const { showToast } = useToast();
 
   const isSupervisor = Boolean(
     userAccount.isAdmin || userAccount.role === 'L1' || userAccount.role === 'L2'
+  );
+
+  const [sysSettings, setSysSettings] = useState<SystemSetting | null>(initialSettings);
+  const [adminCatalogOpen, setAdminCatalogOpen] = useState(false);
+  const [savingCatalog, setSavingCatalog] = useState(false);
+
+  useEffect(() => {
+    setSysSettings(initialSettings);
+  }, [initialSettings]);
+
+  const contributionTypeOptions = useMemo(
+    () =>
+      sysSettings?.externalContributionTypes?.length
+        ? sysSettings.externalContributionTypes
+        : EXTERNAL_CONTRIBUTION_CATEGORIES.map((c) => c.value),
+    [sysSettings?.externalContributionTypes]
+  );
+
+  const contributionRoleOptions = useMemo(
+    () =>
+      sysSettings?.externalContributionRoles?.length
+        ? sysSettings.externalContributionRoles
+        : [...EXTERNAL_CONTRIBUTION_ROLES],
+    [sysSettings?.externalContributionRoles]
+  );
+
+  const contributionLevelOptions = useMemo(
+    () =>
+      sysSettings?.externalContributionLevels?.length
+        ? sysSettings.externalContributionLevels
+        : [...EXTERNAL_CONTRIBUTION_LEVELS],
+    [sysSettings?.externalContributionLevels]
   );
 
   const [records, setRecords] = useState<ExternalContributionRecord[]>([]);
@@ -396,18 +413,18 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     const staffSet = new Set(analyticsRecords.map((r) => r.staffId));
     const currentYearCount = analyticsRecords.filter((r) => r.year === CURRENT_YEAR).length;
 
-    const byCategory = EXTERNAL_CONTRIBUTION_CATEGORIES.map((cat, idx) => {
-      const count = analyticsRecords.filter((r) => r.contributionType === cat.value).length;
+    const byCategory = contributionTypeOptions.map((catValue, idx) => {
+      const count = analyticsRecords.filter((r) => r.contributionType === catValue).length;
       return {
-        category: cat.value,
-        shortName: cat.value.replace('Sumbangan ', '').replace('Penglibatan ', ''),
+        category: catValue,
+        shortName: catValue.replace('Sumbangan ', '').replace('Penglibatan ', ''),
         count,
         pct: total > 0 ? Math.round((count / total) * 100) : 0,
         color: CATEGORY_CHART_COLORS[idx % CATEGORY_CHART_COLORS.length],
       };
     });
 
-    const byLevel = EXTERNAL_CONTRIBUTION_LEVELS.map((lvl, idx) => {
+    const byLevel = contributionLevelOptions.map((lvl, idx) => {
       const count = analyticsRecords.filter((r) => r.level === lvl).length;
       return {
         level: lvl,
@@ -519,7 +536,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
       byStaff,
       byYear,
     };
-  }, [analyticsRecords, deptMap, orgMap]);
+  }, [analyticsRecords, deptMap, orgMap, contributionTypeOptions, contributionLevelOptions]);
 
   const openCreateModal = () => {
     if (!ownStaffId) {
@@ -528,9 +545,9 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     }
     setEditingRecord(null);
     setFormActivityName('');
-    setFormCategory(EXTERNAL_CONTRIBUTION_CATEGORIES[0].value);
-    setFormRole(EXTERNAL_CONTRIBUTION_ROLES[0]);
-    setFormLevel(EXTERNAL_CONTRIBUTION_LEVELS[0]);
+    setFormCategory(contributionTypeOptions[0] || EXTERNAL_CONTRIBUTION_CATEGORIES[0].value);
+    setFormRole(contributionRoleOptions[0] || EXTERNAL_CONTRIBUTION_ROLES[0]);
+    setFormLevel(contributionLevelOptions[0] || EXTERNAL_CONTRIBUTION_LEVELS[0]);
     setFormStartDate('');
     setFormEndDate('');
     setFormContributionForms(['Kepakaran']);
@@ -890,6 +907,16 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {userAccount.isAdmin && (
+              <button
+                type="button"
+                onClick={() => setAdminCatalogOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Edit Senarai Pilihan (Admin)</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowDimensionsGuide((v) => !v)}
@@ -1104,10 +1131,10 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                 aria-label="Tapis Kategori"
                 className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white text-[#0B1F3B] max-w-[210px]"
               >
-                <option value="ALL">Semua Kategori (6)</option>
-                {EXTERNAL_CONTRIBUTION_CATEGORIES.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.value}
+                <option value="ALL">Semua Kategori</option>
+                {contributionTypeOptions.map((val) => (
+                  <option key={val} value={val}>
+                    {val}
                   </option>
                 ))}
               </select>
@@ -1119,7 +1146,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                 className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
               >
                 <option value="ALL">Semua Peringkat</option>
-                {EXTERNAL_CONTRIBUTION_LEVELS.map((lvl) => (
+                {contributionLevelOptions.map((lvl) => (
                   <option key={lvl} value={lvl}>
                     {lvl}
                   </option>
@@ -1200,7 +1227,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                       </th>
                       <th className="px-4 py-3 font-semibold whitespace-nowrap">Bentuk Sumbangan</th>
                       <th className="px-4 py-3 font-semibold whitespace-nowrap">Bukti Sokongan</th>
-                      <th className="px-4 py-3 font-semibold whitespace-nowrap">Kemas Kini</th>
+                      <th className="px-4 py-3 font-semibold whitespace-nowrap">Kemaskini</th>
                       <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">
                         Tindakan
                       </th>
@@ -1399,9 +1426,9 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
               className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white text-[#0B1F3B] max-w-[210px]"
             >
               <option value="ALL">Semua Kategori</option>
-              {EXTERNAL_CONTRIBUTION_CATEGORIES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.value}
+              {contributionTypeOptions.map((val) => (
+                <option key={val} value={val}>
+                  {val}
                 </option>
               ))}
             </select>
@@ -1413,7 +1440,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
               className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
             >
               <option value="ALL">Semua Peringkat</option>
-              {EXTERNAL_CONTRIBUTION_LEVELS.map((lvl) => (
+              {contributionLevelOptions.map((lvl) => (
                 <option key={lvl} value={lvl}>
                   {lvl}
                 </option>
@@ -1788,11 +1815,19 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                     onChange={(e) => setFormCategory(e.target.value as ExternalContributionCategory)}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
                   >
-                    {EXTERNAL_CONTRIBUTION_CATEGORIES.map((c) => (
-                      <option key={c.value} value={c.value}>
-                        {c.label}
-                      </option>
-                    ))}
+                    {formCategory && !contributionTypeOptions.includes(formCategory) && (
+                      <option value={formCategory}>{formCategory}</option>
+                    )}
+                    {contributionTypeOptions.map((val) => {
+                      const matched = EXTERNAL_CONTRIBUTION_CATEGORIES.find(
+                        (c) => c.value === val
+                      );
+                      return (
+                        <option key={val} value={val}>
+                          {matched ? matched.label : val}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
@@ -1805,7 +1840,10 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                     onChange={(e) => setFormRole(e.target.value as ExternalContributionRole)}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
                   >
-                    {EXTERNAL_CONTRIBUTION_ROLES.map((r) => (
+                    {formRole && !contributionRoleOptions.includes(formRole) && (
+                      <option value={formRole}>{formRole}</option>
+                    )}
+                    {contributionRoleOptions.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>
@@ -1831,7 +1869,10 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                   onChange={(e) => setFormLevel(e.target.value as ExternalContributionLevel)}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
                 >
-                  {EXTERNAL_CONTRIBUTION_LEVELS.map((lvl) => (
+                  {formLevel && !contributionLevelOptions.includes(formLevel) && (
+                    <option value={formLevel}>{formLevel}</option>
+                  )}
+                  {contributionLevelOptions.map((lvl) => (
                     <option key={lvl} value={lvl}>
                       {lvl}
                     </option>
@@ -2274,6 +2315,58 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
         onConfirm={handleConfirmDelete}
         onCancel={() => !deletingId && setDeleteTarget(null)}
       />
+
+      {/* ADMIN CATALOG EDITOR MODAL */}
+      {userAccount.isAdmin && (
+        <AdminCatalogModal
+          open={adminCatalogOpen}
+          title="Edit Senarai Pilihan Sumbangan Luar"
+          description="Urus pilihan Jenis Sumbangan, Peranan Pegawai dan Peringkat Penglibatan."
+          saving={savingCatalog}
+          tabs={[
+            {
+              key: 'types',
+              label: 'Jenis Sumbangan',
+              placeholder: 'Contoh: Khidmat Kepakaran Antarabangsa',
+              items: contributionTypeOptions,
+            },
+            {
+              key: 'roles',
+              label: 'Peranan Pegawai',
+              placeholder: 'Contoh: Panel Penilai',
+              items: contributionRoleOptions,
+            },
+            {
+              key: 'levels',
+              label: 'Peringkat Penglibatan',
+              placeholder: 'Contoh: Serantau',
+              items: contributionLevelOptions,
+            },
+          ]}
+          onClose={() => !savingCatalog && setAdminCatalogOpen(false)}
+          onSave={async (updatedByKey) => {
+            setSavingCatalog(true);
+            try {
+              await saveSystemSettings({
+                externalContributionTypes: updatedByKey.types || [],
+                externalContributionRoles: updatedByKey.roles || [],
+                externalContributionLevels: updatedByKey.levels || [],
+              });
+              const latest = await getSystemSettings().catch(() => null);
+              if (latest) setSysSettings(latest);
+              await onSystemSettingsUpdated?.();
+              showToast('success', 'Senarai pilihan Sumbangan Luar berjaya dikemas kini.');
+              setAdminCatalogOpen(false);
+            } catch (err: unknown) {
+              const msg =
+                err instanceof Error ? err.message : 'Gagal menyimpan senarai pilihan Sumbangan Luar.';
+              showToast('error', msg);
+            } finally {
+              setSavingCatalog(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

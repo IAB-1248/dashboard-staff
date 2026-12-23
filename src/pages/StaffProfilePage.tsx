@@ -23,7 +23,9 @@ import {
   SERVICE_POSITIONS,
   computeProfileCompletion,
   computeYearsOfService,
+  formatKemaskiniTimestamp,
   getHighestQualificationFromList,
+  toTimestampMillis,
 } from '../lib/constants';
 import {
   getStaffProfileBundle,
@@ -120,6 +122,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
   const [publications, setPublications] = useState<Publication[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [photo, setPhoto] = useState<ProfilePhoto | null>(null);
+  const [profileUpdatedAt, setProfileUpdatedAt] = useState<unknown>(null);
 
   // Editable form state
   const [fullName, setFullName] = useState('');
@@ -223,6 +226,24 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       setPublications(bundle.publications);
       setCertificates(bundle.certificates);
       setPhoto(bundle.photo);
+
+      const tsCandidates = [
+        bundle.profile?.updatedAt,
+        bundle.profile?.createdAt,
+        bundle.pii?.updatedAt,
+        bundle.pii?.createdAt,
+        bundle.photo?.updatedAt,
+      ];
+      let latestTs: unknown = null;
+      let latestMs = 0;
+      for (const c of tsCandidates) {
+        const ms = toTimestampMillis(c);
+        if (ms !== null && ms > latestMs) {
+          latestMs = ms;
+          latestTs = c;
+        }
+      }
+      setProfileUpdatedAt(latestTs);
 
       const p = bundle.profile;
       const priv = bundle.pii;
@@ -498,6 +519,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
         certificatesCount: certificates.length,
       });
 
+      setProfileUpdatedAt(new Date().toISOString());
       showToast('success', 'Profil pegawai berjaya disimpan ke Firestore.');
       setEditModalOpen(false);
       await loadBundle();
@@ -777,11 +799,16 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
             </button>
           )}
         </div>
-        <p className="text-[11px] text-slate-500">
-          {userAccount?.role === 'L4' || userAccount?.role === 'L5'
-            ? 'Kelulusan Akademik, Pengalaman Mengajar & Kompetensi boleh diakses terus melalui menu sisi.'
-            : 'Kelulusan Akademik, Pengalaman Mengajar, Fungsi 1–6 & Kompetensi boleh diakses terus melalui menu sisi.'}
-        </p>
+        <div className="text-left sm:text-right space-y-0.5">
+          <p className="text-[11px] text-slate-500">
+            {userAccount?.role === 'L4' || userAccount?.role === 'L5'
+              ? 'Kelulusan Akademik, Pengalaman Mengajar & Kompetensi boleh diakses terus melalui menu sisi.'
+              : 'Kelulusan Akademik, Pengalaman Mengajar, Fungsi 1–6 & Kompetensi boleh diakses terus melalui menu sisi.'}
+          </p>
+          <p className="text-[11px] text-slate-500 font-mono-tabular">
+            Kemaskini: {formatKemaskiniTimestamp(profileUpdatedAt) || '-'}
+          </p>
+        </div>
       </div>
 
       {/* Read-only Profile View Card (A-C) */}

@@ -2,22 +2,9 @@ export type UserRole = 'L0' | 'L1' | 'L2' | 'L3' | 'L4' | 'L5';
 
 export type AccountStatus = 'pending' | 'active' | 'suspended' | 'inactive';
 
-export type QualificationLevel =
-  | 'PhD'
-  | 'Sarjana'
-  | 'Sarjana Muda'
-  | 'Diploma'
-  | 'Kelayakan Lain';
+export type QualificationLevel = string;
 
-export type PublicationType =
-  | 'Buku'
-  | 'Artikel Jurnal'
-  | 'Prosiding'
-  | 'Modul'
-  | 'Sumber Rujukan'
-  | 'Penyelidikan'
-  | 'Inovasi'
-  | 'Pengiktirafan';
+export type PublicationType = string;
 
 export type CertificateCategory =
   | 'Sijil Akademik'
@@ -171,12 +158,14 @@ export interface TeachingIabEntry {
   moduleOrField: string;
   teachingType: string;
   years: number;
+  updatedAt?: string;
 }
 
 export interface TeachingSchoolEntry {
   id: string;
   subject: string;
   years: number;
+  updatedAt?: string;
 }
 
 export interface TeachingExternalEntry {
@@ -185,6 +174,7 @@ export interface TeachingExternalEntry {
   moduleOrField: string;
   teachingType: string;
   years: number;
+  updatedAt?: string;
 }
 
 export interface TeachingExperienceRecord {
@@ -250,6 +240,7 @@ export interface CompetencyItem {
   certificateStartDate?: string;
   certificateEndDate?: string;
   certificateValidityDuration?: string;
+  updatedAt?: string;
 }
 
 export interface CompetencyRecord {
@@ -285,6 +276,7 @@ export interface IabCertItem {
   fileName?: string;
   mimeType?: string;
   certificateId?: string;
+  updatedAt?: string;
 }
 
 export type IabModuleContributionRole =
@@ -298,6 +290,7 @@ export interface IabModuleContribution {
   year: string;
   contribution: IabModuleContributionRole;
   activeStatus: 'Aktif' | 'Tidak Aktif';
+  updatedAt?: string;
 }
 
 export interface IabCompetencyRecord {
@@ -430,6 +423,18 @@ export interface GeneratedProfile {
   updatedBy: string;
 }
 
+export interface DigitalExpertiseDomainConfig {
+  code: string;
+  name: string;
+  subExpertise: string[];
+}
+
+export interface DigitalExpertiseCategoryConfig {
+  code: string;
+  name: string;
+  domains: DigitalExpertiseDomainConfig[];
+}
+
 export interface SystemSetting {
   id: string;
   systemName: string;
@@ -438,9 +443,25 @@ export interface SystemSetting {
   competencyCategories: string[];
   applicationSkillCategories?: string[];
   knowledgeSkillCategories?: string[];
+  digitalExpertiseTaxonomy?: DigitalExpertiseCategoryConfig[];
+  qualificationLevelCategories?: string[];
   institutionCategories?: string[];
   publicationYears?: string[];
   iabModules?: string[];
+  trainingRoleCategories?: string[];
+  programManagementRoleCategories?: string[];
+  consultationTypeCategories?: string[];
+  consultationRoleCategories?: string[];
+  researchCategoryCategories?: string[];
+  writingCategoryCategories?: string[];
+  programEvaluationCenterCategories?: string[];
+  evaluationRoleCategories?: string[];
+  thinkTankLevelCategories?: string[];
+  thinkTankRoleCategories?: string[];
+  thinkTankStatusCategories?: string[];
+  externalContributionTypes?: string[];
+  externalContributionRoles?: string[];
+  externalContributionLevels?: string[];
   positionCategories?: string[];
   gradeCategories?: string[];
   serviceSchemeCategories?: string[];
@@ -464,6 +485,7 @@ export interface TrainingRecord {
   moduleName: string;
   role: string;
   year: string;
+  updatedAt?: string;
 }
 
 export interface ProgramManagementRecord {
@@ -475,6 +497,7 @@ export interface ProgramManagementRecord {
   departmentName: string;
   role: string;
   year: string;
+  updatedAt?: string;
 }
 
 export interface ConsultationRecord {
@@ -485,6 +508,7 @@ export interface ConsultationRecord {
   role: string;
   year: string;
   impact: string;
+  updatedAt?: string;
 }
 
 export interface NpqelSupervisionRecord {
@@ -492,6 +516,7 @@ export interface NpqelSupervisionRecord {
   participantName: string;
   participantClass: string;
   year: string;
+  updatedAt?: string;
 }
 
 export interface ProgramEvaluationRecord {
@@ -501,6 +526,7 @@ export interface ProgramEvaluationRecord {
   role: string;
   year: string;
   score: number;
+  updatedAt?: string;
 }
 
 export interface ThinkTankRecord {
@@ -510,7 +536,8 @@ export interface ThinkTankRecord {
   role: string;
   focusArea: string;
   year: string;
-  activeStatus: 'Aktif' | 'Tamat';
+  activeStatus: string;
+  updatedAt?: string;
 }
 
 export interface StaffFunctionsRecord {
@@ -540,6 +567,7 @@ export interface ApcAwardRecord {
   certificateTitle?: string;
   certificateDriveFileId?: string;
   fileName?: string;
+  updatedAt?: string;
 }
 
 export interface InnovationRecord {
@@ -553,6 +581,7 @@ export interface InnovationRecord {
   evidenceUrl?: string;
   evidenceDriveFileId?: string;
   evidenceFileName?: string;
+  updatedAt?: string;
 }
 
 export interface AchievementResearchRecord {
@@ -568,6 +597,7 @@ export interface AchievementResearchRecord {
   url: string;
   evidenceDriveFileId?: string;
   evidenceFileName?: string;
+  updatedAt?: string;
 }
 
 export interface OtherAchievementRecord {
@@ -584,6 +614,7 @@ export interface OtherAchievementRecord {
   evidenceDriveFileId?: string;
   evidenceFileName?: string;
   notes: string;
+  updatedAt?: string;
 }
 
 export interface StaffAchievementsRecord {
@@ -626,6 +657,7 @@ export interface DigitalExpertiseEntry {
   customProposalId: string;
   details: string;
   evidences: DigitalEvidenceItem[];
+  updatedAt?: string;
 }
 
 export interface DigitalExpertiseRecord {
@@ -642,7 +674,7 @@ export interface DigitalExpertiseRecord {
   updatedBy: string;
 }
 
-export interface DigitalExpertiseEntryRecord extends DigitalExpertiseEntry {
+export interface DigitalExpertiseEntryRecord extends Omit<DigitalExpertiseEntry, 'updatedAt'> {
   staffId: string;
   uid: string;
   centerId: string;
@@ -677,35 +709,11 @@ export interface SubkepakaranProposal {
   updatedBy: string;
 }
 
-export type ExternalContributionCategory =
-  | 'Penglibatan Profesional'
-  | 'Sumbangan Kepakaran'
-  | 'Inovasi dan Kreativiti'
-  | 'Penglibatan Organisasi'
-  | 'Sumbangan Sosial dan Komuniti'
-  | 'Kepimpinan dan Kerjasama';
+export type ExternalContributionCategory = string;
 
-export type ExternalContributionRole =
-  | 'Ketua/Pengerusi'
-  | 'Timbalan Ketua'
-  | 'Penyelaras'
-  | 'Ahli Jawatankuasa'
-  | 'Urus Setia'
-  | 'Penceramah'
-  | 'Fasilitator'
-  | 'Jurulatih/Mentor'
-  | 'Pakar Rujuk'
-  | 'Sukarelawan'
-  | 'Peserta'
-  | 'Lain-lain';
+export type ExternalContributionRole = string;
 
-export type ExternalContributionLevel =
-  | 'Zon'
-  | 'Daerah'
-  | 'Negeri'
-  | 'Kebangsaan'
-  | 'Antarabangsa'
-  | 'Komuniti/Masyarakat';
+export type ExternalContributionLevel = string;
 
 export type ExternalContributionFormType =
   | 'Kepakaran'

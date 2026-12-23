@@ -29,6 +29,7 @@ import {
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
   DEFAULT_PUBLICATION_YEARS,
   buildSafeDriveFilePrefix,
+  formatKemaskiniTimestamp,
 } from '../lib/constants';
 import {
   deleteDriveFileApi,
@@ -152,7 +153,9 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
   const [bundlePhoto, setBundlePhoto] = useState<ProfilePhoto | null>(null);
 
   const [competencyItems, setCompetencyItems] = useState<CompetencyItem[]>([]);
+  const [competenciesUpdatedAt, setCompetenciesUpdatedAt] = useState<unknown>(null);
   const [digitalExpertiseEntries, setDigitalExpertiseEntries] = useState<DigitalExpertiseEntry[]>([]);
+  const [digitalExpertiseUpdatedAt, setDigitalExpertiseUpdatedAt] = useState<unknown>(null);
   const [subkepakaranProposals, setSubkepakaranProposals] = useState<SubkepakaranProposal[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
 
@@ -264,7 +267,13 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
       setBundlePubs(bundle.publications);
       setBundlePhoto(bundle.photo);
       setCompetencyItems(bundle.competencies?.items || []);
+      setCompetenciesUpdatedAt(
+        bundle.competencies?.updatedAt || bundle.competencies?.createdAt || null
+      );
       setDigitalExpertiseEntries(bundle.digitalExpertise?.entries || []);
+      setDigitalExpertiseUpdatedAt(
+        bundle.digitalExpertise?.updatedAt || bundle.digitalExpertise?.createdAt || null
+      );
       setCertificates(bundle.certificates);
       const propList = await listSubkepakaranProposalsForStaff(staffIdToLoad).catch(() => []);
       setSubkepakaranProposals(propList);
@@ -304,6 +313,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
       items: nextItems,
     });
     setCompetencyItems(saved);
+    setCompetenciesUpdatedAt(new Date().toISOString());
     if (newCert) {
       setCertificates((prev) => [newCert, ...prev]);
     }
@@ -520,6 +530,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
         certificateStartDate: resolvedStartDate,
         certificateEndDate: resolvedEndDate,
         certificateValidityDuration: resolvedValidityDuration,
+        updatedAt: new Date().toISOString(),
       };
 
       const nextList =
@@ -711,7 +722,17 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
             driveStatus={driveStatus}
             entries={digitalExpertiseEntries}
             proposals={subkepakaranProposals}
-            onEntriesUpdated={setDigitalExpertiseEntries}
+            sysSettings={sysSettings}
+            recordUpdatedAt={digitalExpertiseUpdatedAt}
+            onSystemSettingsUpdated={async () => {
+              const updatedSettings = await getSystemSettings().catch(() => null);
+              if (updatedSettings) setSysSettings(updatedSettings);
+              await onSystemSettingsUpdated?.();
+            }}
+            onEntriesUpdated={(next) => {
+              setDigitalExpertiseEntries(next);
+              setDigitalExpertiseUpdatedAt(new Date().toISOString());
+            }}
             onProposalCreated={(prop) => setSubkepakaranProposals((prev) => [prop, ...prev])}
             onCertificateCreated={(cert) => setCertificates((prev) => [cert, ...prev])}
             onOpenPreview={(preview) => setCompCertPreview(preview)}
@@ -756,6 +777,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                       <th className="py-2.5 px-4 w-40">Pengalaman</th>
                       <th className="py-2.5 px-4 w-36">Sijil Kursus</th>
                       <th className="py-2.5 px-4 w-52">Tempoh Sah Laku</th>
+                      <th className="py-2.5 px-4 w-40">Kemaskini</th>
                       {canEdit && <th className="py-2.5 px-4 text-right w-40">Tindakan</th>}
                     </tr>
                   </thead>
@@ -842,6 +864,9 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                               </span>
                             )}
                           </td>
+                          <td className="py-3 px-4 text-xs text-neutral-700 font-mono-tabular whitespace-nowrap align-top">
+                            {formatKemaskiniTimestamp(item.updatedAt || competenciesUpdatedAt) || '-'}
+                          </td>
                           {canEdit && (
                             <td className="py-3 px-4 text-right align-top">
                               <div className="inline-flex items-center justify-end gap-2 text-xs">
@@ -921,6 +946,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                       <th className="py-2.5 px-4 w-32">Tahap</th>
                       <th className="py-2.5 px-4 w-44">Pengalaman</th>
                       <th className="py-2.5 px-4 w-36">Sijil Kursus</th>
+                      <th className="py-2.5 px-4 w-40">Kemaskini</th>
                       {canEdit && <th className="py-2.5 px-4 text-right w-40">Tindakan</th>}
                     </tr>
                   </thead>
@@ -968,6 +994,9 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                             ) : (
                               <span className="text-neutral-700">Tiada</span>
                             )}
+                          </td>
+                          <td className="py-3 px-4 text-xs text-neutral-700 font-mono-tabular whitespace-nowrap align-top">
+                            {formatKemaskiniTimestamp(item.updatedAt || competenciesUpdatedAt) || '-'}
                           </td>
                           {canEdit && (
                             <td className="py-3 px-4 text-right align-top">

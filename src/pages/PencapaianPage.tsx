@@ -31,6 +31,7 @@ import {
   OTHER_ACHIEVEMENT_ROLES,
   OTHER_ACHIEVEMENT_TYPES,
   buildSafeDriveFilePrefix,
+  formatKemaskiniTimestamp,
 } from '../lib/constants';
 import {
   deleteDriveFileApi,
@@ -292,7 +293,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
       departmentId,
       ...next,
     });
-    setRecord(saved);
+    setRecord({ ...saved, updatedAt: new Date().toISOString() });
   };
 
   const uploadEvidenceToDrive = async (
@@ -458,6 +459,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
         certificateTitle: certTitle,
         certificateDriveFileId: certDriveId,
         fileName,
+        updatedAt: new Date().toISOString(),
       };
 
       const nextList = editingApcId
@@ -580,6 +582,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
         evidenceUrl: invUrl.trim(),
         evidenceDriveFileId: driveId,
         evidenceFileName: fileName,
+        updatedAt: new Date().toISOString(),
       };
 
       const nextList = editingInvId
@@ -713,6 +716,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
         evidenceDriveFileId: driveId,
         evidenceFileName: fileName,
         notes: othNotes.trim(),
+        updatedAt: new Date().toISOString(),
       };
 
       const nextList = editingOtherId
@@ -976,6 +980,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     <th className="py-3 px-4">Nama Anugerah</th>
                     <th className="py-3 px-4 w-32">Tahun Anugerah</th>
                     <th className="py-3 px-4">Bukti: Sijil</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
                     {canEdit && <th className="py-3 px-4 text-right w-28">Tindakan</th>}
                   </tr>
                 </thead>
@@ -983,7 +988,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   {apcList.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={canEdit ? 5 : 4}
+                        colSpan={canEdit ? 6 : 5}
                         className="py-8 px-4 text-center text-slate-500"
                       >
                         Tiada rekod Anugerah Perkhidmatan Cemerlang (APC) didaftarkan.
@@ -1021,6 +1026,11 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                             ) : (
                               <span className="text-slate-400">Tiada</span>
                             )}
+                          </td>
+                          <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                            {formatKemaskiniTimestamp(
+                              item.updatedAt || record?.updatedAt || record?.createdAt
+                            ) || '-'}
                           </td>
                           {canEdit && (
                             <td className="py-3 px-4 text-right">
@@ -1101,6 +1111,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     <th className="py-3 px-4">Pengiktirafan</th>
                     <th className="py-3 px-4 w-20">Tahun</th>
                     <th className="py-3 px-4">Bukti</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
                     {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
                   </tr>
                 </thead>
@@ -1108,7 +1119,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   {innovationList.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={canEdit ? 9 : 8}
+                        colSpan={canEdit ? 10 : 9}
                         className="py-8 px-4 text-center text-slate-500"
                       >
                         Tiada rekod inovasi, kreativiti & penambahbaikan didaftarkan.
@@ -1156,6 +1167,11 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                               <span className="text-slate-400">Tiada</span>
                             )}
                           </div>
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                          {formatKemaskiniTimestamp(
+                            item.updatedAt || record?.updatedAt || record?.createdAt
+                          ) || '-'}
                         </td>
                         {canEdit && (
                           <td className="py-3 px-4 text-right">
@@ -1226,6 +1242,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     <th className="py-3 px-4">Tarikh / Tahun</th>
                     <th className="py-3 px-4">Impak & Catatan</th>
                     <th className="py-3 px-4">Bukti</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
                     {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
                   </tr>
                 </thead>
@@ -1233,7 +1250,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   {otherList.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={canEdit ? 10 : 9}
+                        colSpan={canEdit ? 11 : 10}
                         className="py-8 px-4 text-center text-slate-500"
                       >
                         Tiada rekod pencapaian atau pengiktirafan lain didaftarkan.
@@ -1296,6 +1313,11 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                               <span className="text-slate-400">Tiada</span>
                             )}
                           </div>
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                          {formatKemaskiniTimestamp(
+                            item.updatedAt || record?.updatedAt || record?.createdAt
+                          ) || '-'}
                         </td>
                         {canEdit && (
                           <td className="py-3 px-4 text-right">

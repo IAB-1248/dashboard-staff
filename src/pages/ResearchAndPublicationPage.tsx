@@ -4,7 +4,6 @@ import {
   ArrowUp,
   ArrowUpDown,
   BookOpen,
-  Check,
   Edit3,
   ExternalLink,
   Eye,
@@ -16,20 +15,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { AdminCatalogModal } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import { ResearchPublicationAnalyticsView } from '../components/analytics/FunctionsAnalytics';
 import {
-  DEFAULT_APPLICATION_SKILL_CATEGORIES,
-  DEFAULT_EXPERTISE_CATEGORIES,
-  DEFAULT_IAB_MODULES,
-  DEFAULT_INSTITUTION_CATEGORIES,
-  DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
   DEFAULT_PUBLICATION_YEARS,
   RESEARCH_PUBLICATION_TYPES,
   WRITING_PUBLICATION_TYPES,
+  formatKemaskiniTimestamp,
   hasValidAchievement,
   sortPublicationsDefault,
 } from '../lib/constants';
@@ -82,8 +78,16 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   const [targetProfile, setTargetProfile] = useState<StaffProfile | null>(null);
   const [publications, setPublications] = useState<Publication[]>([]);
 
-  const allowedTypes =
-    mode === 'penyelidikan' ? RESEARCH_PUBLICATION_TYPES : WRITING_PUBLICATION_TYPES;
+  const allowedTypes = useMemo(() => {
+    if (mode === 'penyelidikan') {
+      return sysSettings?.researchCategoryCategories?.length
+        ? sysSettings.researchCategoryCategories
+        : [...RESEARCH_PUBLICATION_TYPES];
+    }
+    return sysSettings?.writingCategoryCategories?.length
+      ? sysSettings.writingCategoryCategories
+      : [...WRITING_PUBLICATION_TYPES];
+  }, [mode, sysSettings?.researchCategoryCategories, sysSettings?.writingCategoryCategories]);
 
   const [pubSort, setPubSort] = useState<{
     key: 'default' | 'type' | 'title' | 'year' | 'achievement';
@@ -93,7 +97,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   // Add/Edit Modal
   const [showPubForm, setShowPubForm] = useState(false);
   const [editingPubId, setEditingPubId] = useState<string | null>(null);
-  const [pType, setPType] = useState<PublicationType>(allowedTypes[0]);
+  const [pType, setPType] = useState<PublicationType>(allowedTypes[0] || '');
   const [pTitle, setPTitle] = useState('');
   const [pVenue, setPVenue] = useState('');
   const [pYear, setPYear] = useState('');
@@ -103,23 +107,18 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   const [savingPub, setSavingPub] = useState(false);
   const [deletingPub, setDeletingPub] = useState<Publication | null>(null);
 
-  // Admin Years Modal
-  const [yearsModalOpen, setYearsModalOpen] = useState(false);
-  const [yearsDraft, setYearsDraft] = useState<string[]>([]);
-  const [newYearText, setNewYearText] = useState('');
-  const [editYearIdx, setEditYearIdx] = useState<number | null>(null);
-  const [editYearText, setEditYearText] = useState('');
-  const [savingYears, setSavingYears] = useState(false);
+  // Admin Catalog Modal
+  const [adminCatalogOpen, setAdminCatalogOpen] = useState(false);
 
   useEffect(() => {
     setSysSettings(initialSettings);
   }, [initialSettings]);
 
   useEffect(() => {
-    setPType(allowedTypes[0]);
+    setPType(allowedTypes[0] || '');
     setPubSort({ key: 'default', dir: 'asc' });
     setActiveTab('records');
-  }, [mode]);
+  }, [mode, allowedTypes]);
 
   useEffect(() => {
     if (!selectedStaffId && userAccount.staffId) {
@@ -248,54 +247,6 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
     }
   };
 
-  const handleSaveYears = async () => {
-    if (!userAccount.isAdmin) return;
-    const cleaned = Array.from(new Set(yearsDraft.map((s) => s.trim()).filter(Boolean)));
-    if (cleaned.length === 0) {
-      showToast('error', 'Senarai tahun mesti mengandungi sekurang-kurangnya satu item.');
-      return;
-    }
-    setSavingYears(true);
-    try {
-      const appCats = sysSettings?.applicationSkillCategories?.length
-        ? sysSettings.applicationSkillCategories
-        : DEFAULT_APPLICATION_SKILL_CATEGORIES;
-      const knowCats = sysSettings?.knowledgeSkillCategories?.length
-        ? sysSettings.knowledgeSkillCategories
-        : DEFAULT_KNOWLEDGE_SKILL_CATEGORIES;
-
-      await saveSystemSettings({
-        systemName:
-          sysSettings?.systemName || 'Sistem Pengurusan Modal Insan dan Kepakaran IAB',
-        institutionName:
-          sysSettings?.institutionName ||
-          'Institut Aminuddin Baki (IAB), Kementerian Pendidikan',
-        expertiseCategories: sysSettings?.expertiseCategories?.length
-          ? sysSettings.expertiseCategories
-          : DEFAULT_EXPERTISE_CATEGORIES,
-        competencyCategories: Array.from(new Set([...appCats, ...knowCats])),
-        applicationSkillCategories: appCats,
-        knowledgeSkillCategories: knowCats,
-        institutionCategories: sysSettings?.institutionCategories?.length
-          ? sysSettings.institutionCategories
-          : DEFAULT_INSTITUTION_CATEGORIES,
-        publicationYears: cleaned,
-        iabModules: sysSettings?.iabModules?.length
-          ? sysSettings.iabModules
-          : DEFAULT_IAB_MODULES,
-      });
-      const updated = await getSystemSettings().catch(() => null);
-      if (updated) setSysSettings(updated);
-      await onSystemSettingsUpdated?.();
-      showToast('success', 'Senarai Tahun berjaya dikemas kini.');
-      setYearsModalOpen(false);
-    } catch (err: any) {
-      showToast('error', err?.message || 'Gagal menyimpan senarai tahun.');
-    } finally {
-      setSavingYears(false);
-    }
-  };
-
   const HeaderIcon = mode === 'penyelidikan' ? FlaskConical : BookOpen;
   const pageTitle =
     mode === 'penyelidikan' ? 'Fungsi 3: Penyelidikan' : 'Fungsi 4: Penerbitan';
@@ -370,6 +321,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
           profiles={profiles}
           organizations={organizations}
           departments={departments}
+          sysSettings={sysSettings}
           onSelectStaff={(sid) => {
             setSelectedStaffId(sid);
             setActiveTab('records');
@@ -403,16 +355,10 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
             {userAccount.isAdmin && canEdit && (
               <button
                 type="button"
-                onClick={() => {
-                  setYearsDraft([...pubYearOptions]);
-                  setNewYearText('');
-                  setEditYearIdx(null);
-                  setEditYearText('');
-                  setYearsModalOpen(true);
-                }}
+                onClick={() => setAdminCatalogOpen(true)}
                 className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
               >
-                <Settings className="w-3.5 h-3.5" /> Edit Senarai Tahun (Admin)
+                <Settings className="w-3.5 h-3.5" /> Edit Senarai Pilihan (Admin)
               </button>
             )}
             {canEdit && (
@@ -502,6 +448,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                     <th className="py-2.5 px-4">
                       {mode === 'penyelidikan' ? 'Pautan (URL)' : 'Pautan Penerbitan (URL)'}
                     </th>
+                    <th className="py-2.5 px-4 w-40">Kemaskini</th>
                     {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
                   </tr>
                 </thead>
@@ -543,6 +490,9 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                         ) : (
                           <span className="text-slate-500">Tidak Berkenaan</span>
                         )}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap align-top">
+                        {formatKemaskiniTimestamp(p.updatedAt || p.createdAt) || '-'}
                       </td>
                       {canEdit && (
                         <td className="py-3 px-4 text-right align-top">
@@ -642,6 +592,9 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                     onChange={(e) => setPType(e.target.value as PublicationType)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    {pType && !allowedTypes.includes(pType) && (
+                      <option value={pType}>{pType}</option>
+                    )}
                     {allowedTypes.map((t) => (
                       <option key={t} value={t}>
                         {t}
@@ -743,140 +696,54 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
         </div>
       )}
 
-      {userAccount.isAdmin && yearsModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => {
-            if (!savingYears) setYearsModalOpen(false);
+      {userAccount.isAdmin && (
+        <AdminCatalogModal
+          open={adminCatalogOpen}
+          onClose={() => setAdminCatalogOpen(false)}
+          title={
+            mode === 'penyelidikan'
+              ? 'Urus Senarai Pilihan Penyelidikan (Admin)'
+              : 'Urus Senarai Pilihan Penerbitan (Admin)'
+          }
+          description="Tambah, sunting atau padam pilihan Kategori dan Tahun."
+          tabs={[
+            {
+              key: 'category',
+              label: 'Kategori',
+              placeholder:
+                mode === 'penyelidikan' ? 'Contoh: Penyelidikan' : 'Contoh: Artikel Jurnal',
+              items: allowedTypes,
+            },
+            {
+              key: 'year',
+              label: 'Tahun',
+              placeholder: 'Contoh: 2027',
+              items: pubYearOptions,
+            },
+          ]}
+          onSave={async (updatedByKey) => {
+            try {
+              const payload =
+                mode === 'penyelidikan'
+                  ? {
+                      researchCategoryCategories: updatedByKey.category || [],
+                      publicationYears: updatedByKey.year || [],
+                    }
+                  : {
+                      writingCategoryCategories: updatedByKey.category || [],
+                      publicationYears: updatedByKey.year || [],
+                    };
+              await saveSystemSettings(payload);
+              const updated = await getSystemSettings().catch(() => null);
+              if (updated) setSysSettings(updated);
+              await onSystemSettingsUpdated?.();
+              showToast('success', 'Senarai pilihan berjaya dikemas kini.');
+            } catch (err: any) {
+              showToast('error', err?.message || 'Gagal menyimpan senarai pilihan.');
+              throw err;
+            }
           }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200"
-          >
-            <div className="px-5 py-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-2">
-              <div>
-                <h4 className="text-sm font-bold text-[#0B1F3B]">
-                  Urus Senarai Pilihan (Admin Sahaja) — SENARAI TAHUN
-                </h4>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  Hanya pentadbir sistem dibenarkan menambah, mengubah atau memadam pilihan tahun.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={savingYears}
-                onClick={() => setYearsModalOpen(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg"
-                aria-label="Tutup editor tahun"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-3">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newYearText}
-                  onChange={(e) => setNewYearText(e.target.value)}
-                  placeholder="Tambah tahun baharu (cth: 2031)..."
-                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const v = newYearText.trim();
-                    if (!v || yearsDraft.includes(v)) return;
-                    setYearsDraft([...yearsDraft, v]);
-                    setNewYearText('');
-                  }}
-                  className="px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                >
-                  Tambah Pilihan
-                </button>
-              </div>
-
-              <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-                {yearsDraft.map((opt, i) => (
-                  <div
-                    key={`${opt}-${i}`}
-                    className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                  >
-                    {editYearIdx === i ? (
-                      <div className="flex-1 flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={editYearText}
-                          onChange={(e) => setEditYearText(e.target.value)}
-                          className="flex-1 px-2 py-1 text-xs bg-white border border-slate-300 rounded"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const v = editYearText.trim();
-                            if (!v) return;
-                            setYearsDraft(yearsDraft.map((x, idx) => (idx === i ? v : x)));
-                            setEditYearIdx(null);
-                          }}
-                          className="p-1 text-emerald-700 hover:text-emerald-900"
-                          title="Simpan"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="font-medium text-slate-800">{opt}</span>
-                    )}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditYearIdx(i);
-                          setEditYearText(opt);
-                        }}
-                        className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                        title="Edit"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setYearsDraft(yearsDraft.filter((_, idx) => idx !== i))}
-                        className="p-1 text-red-600 hover:text-red-800"
-                        title="Padam"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={savingYears}
-                onClick={() => setYearsModalOpen(false)}
-                className="px-3.5 py-2 text-xs text-slate-600 hover:text-slate-900"
-              >
-                Tutup
-              </button>
-              <button
-                type="button"
-                disabled={savingYears}
-                onClick={handleSaveYears}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {savingYears ? 'Menyimpan...' : 'Simpan Senarai Pilihan'}
-              </button>
-            </div>
-          </div>
-        </div>
+        />
       )}
     </div>
   );
