@@ -77,7 +77,8 @@ service cloud.firestore {
     }
 
     function isActiveUser() {
-      return isVerified()
+      return isSignedIn()
+        && request.auth.token.email_verified == true
         && hasUserDoc()
         && isUserDataActive(userDoc());
     }
@@ -102,7 +103,7 @@ service cloud.firestore {
     }
 
     function userHasAnyStaffId() {
-      return 'staffId' in userDoc() && userDoc().staffId is string && userDoc().staffId != '';
+      return hasUserDoc() && 'staffId' in userDoc() && userDoc().staffId is string && userDoc().staffId != '';
     }
 
     function userCenterIdMatches(cid) {
@@ -273,33 +274,53 @@ service cloud.firestore {
         );
     }
 
+    function canActiveUserUpdateStaffDoc(targetStaffId, isSingletonDoc) {
+      return (
+        isActiveUser()
+        && incoming().updatedBy == request.auth.uid
+        && preservesOrHealsCreatedBy()
+      ) && (
+        (('uid' in existing()) && existing().uid == request.auth.uid && incoming().uid == existing().uid)
+        || (
+          userHasAnyStaffId()
+          && (!isSingletonDoc || targetStaffId == userDoc().staffId)
+          && ('staffId' in existing())
+          && existing().staffId == userDoc().staffId
+          && (incoming().uid == request.auth.uid || (('uid' in existing()) && incoming().uid == existing().uid))
+        )
+      );
+    }
+
     // =========================================================
     // VALIDATION BLUEPRINTS (Pillar 2: Anti-Update-Gap)
     // =========================================================
     function isValidUserAccount(data) {
-      return data.keys().hasAll([
-        'uid', 'email', 'displayName', 'role', 'isAdmin', 'status',
-        'centerId', 'departmentId', 'staffId', 'emailVerified',
-        'providers', 'invitationId', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'uid', 'email', 'displayName', 'role', 'isAdmin', 'status',
-        'centerId', 'departmentId', 'staffId', 'emailVerified',
-        'providers', 'invitationId', 'lastLoginAt', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.uid)
-      && isValidString(data.email, 3, 200)
-      && isValidString(data.displayName, 1, 160)
-      && data.role in ['L0', 'L1', 'L2', 'L3', 'L4', 'L5']
-      && data.isAdmin is bool
-      && data.status in ['pending', 'active', 'suspended', 'inactive']
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.staffId, 0, 64)
-      && data.emailVerified is bool
-      && isValidStringList(data.providers, 10)
-      && isValidString(data.invitationId, 0, 128)
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'isAdmin', 'status',
+          'centerId', 'departmentId', 'staffId', 'emailVerified',
+          'providers', 'invitationId', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'isAdmin', 'status',
+          'centerId', 'departmentId', 'staffId', 'emailVerified',
+          'providers', 'invitationId', 'lastLoginAt', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.uid) && isValidString(data.email, 3, 200))
+          && (isValidString(data.displayName, 1, 160) && data.role in ['L0', 'L1', 'L2', 'L3', 'L4', 'L5'])
+        ) && (
+          ((data.isAdmin is bool) && data.status in ['pending', 'active', 'suspended', 'inactive'])
+          && (isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64))
+        )
+      ) && (
+        (
+          (isValidString(data.staffId, 0, 64) && data.emailVerified is bool)
+          && (isValidStringList(data.providers, 10) && isValidString(data.invitationId, 0, 128))
+        ) && (
+          isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128)
+        )
+      );
     }
 
     function isValidInvitation(data) {
@@ -339,121 +360,142 @@ service cloud.firestore {
       && isValidString(data.updatedBy, 1, 128);
     }
 
+    function isValidStaffProfileIdentity(data) {
+      return (
+        (
+          (isValidId(data.id) && isValidId(data.staffId))
+          && ((data.id == data.staffId) && isValidString(data.uid, 0, 128))
+        ) && (
+          ((!('role' in data) || data.role in ['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5']) && isValidString(data.fullName, 1, 160))
+          && (isValidString(data.officialEmail, 3, 200) && isValidString(data.position, 0, 120))
+        )
+      ) && (
+        (
+          (isValidString(data.grade, 0, 40) && (!('kupGrade' in data) || isValidString(data.kupGrade, 0, 40)))
+          && (isValidString(data.scheme, 0, 80) && data.isLecturer is bool)
+        ) && (
+          (isValidString(data.centerId, 0, 64) && isValidString(data.centerName, 0, 160))
+          && (isValidString(data.departmentId, 0, 64) && isValidString(data.departmentName, 0, 160))
+        )
+      );
+    }
+
+    function isValidStaffProfileStats(data) {
+      return (
+        (
+          (isValidString(data.unit, 0, 120) && isValidString(data.orgPosition, 0, 120))
+          && (isValidString(data.headOfCenter, 0, 160) && isValidString(data.headOfDepartment, 0, 160))
+        ) && (
+          (isValidString(data.highestQualification, 0, 80) && isValidString(data.primaryExpertise, 0, 160))
+          && (isValidString(data.secondaryExpertise, 0, 160) && isValidStringList(data.digitalCompetencies, 60))
+        )
+      ) && (
+        (
+          (isValidStringList(data.expertiseKeywords, 30) && isValidNumberRange(data.completionPercent, 0, 100, 0.0, 100.0))
+          && (isValidStringList(data.missingSections, 12) && data.hasPhoto is bool)
+        ) && (
+          ((isValidString(data.photoDisplayUrl, 0, 500) && isValidNumberRange(data.certificateCount, 0, 500, 0.0, 500.0))
+            && (isValidNumberRange(data.publicationCount, 0, 500, 0.0, 500.0) && data.status in ['active', 'inactive', 'draft']))
+          && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+        )
+      );
+    }
+
     function isValidStaffProfile(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'fullName', 'officialEmail', 'position', 'grade', 'scheme',
-        'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
-        'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
-        'highestQualification', 'primaryExpertise', 'secondaryExpertise',
-        'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
-        'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'role', 'fullName', 'officialEmail', 'position', 'grade', 'kupGrade', 'scheme',
-        'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
-        'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
-        'highestQualification', 'primaryExpertise', 'secondaryExpertise',
-        'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
-        'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && data.id == data.staffId
-      && isValidString(data.uid, 0, 128)
-      && (!('role' in data) || data.role in ['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5'])
-      && isValidString(data.fullName, 1, 160)
-      && isValidString(data.officialEmail, 3, 200)
-      && isValidString(data.position, 0, 120)
-      && isValidString(data.grade, 0, 40)
-      && (!('kupGrade' in data) || isValidString(data.kupGrade, 0, 40))
-      && isValidString(data.scheme, 0, 80)
-      && data.isLecturer is bool
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.centerName, 0, 160)
-      && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.departmentName, 0, 160)
-      && isValidString(data.unit, 0, 120)
-      && isValidString(data.orgPosition, 0, 120)
-      && isValidString(data.headOfCenter, 0, 160)
-      && isValidString(data.headOfDepartment, 0, 160)
-      && isValidString(data.highestQualification, 0, 80)
-      && isValidString(data.primaryExpertise, 0, 160)
-      && isValidString(data.secondaryExpertise, 0, 160)
-      && isValidStringList(data.digitalCompetencies, 60)
-      && isValidStringList(data.expertiseKeywords, 30)
-      && isValidNumberRange(data.completionPercent, 0, 100, 0.0, 100.0)
-      && isValidStringList(data.missingSections, 12)
-      && data.hasPhoto is bool
-      && isValidString(data.photoDisplayUrl, 0, 500)
-      && isValidNumberRange(data.certificateCount, 0, 500, 0.0, 500.0)
-      && isValidNumberRange(data.publicationCount, 0, 500, 0.0, 500.0)
-      && data.status in ['active', 'inactive', 'draft']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'fullName', 'officialEmail', 'position', 'grade', 'scheme',
+          'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
+          'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
+          'highestQualification', 'primaryExpertise', 'secondaryExpertise',
+          'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
+          'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'role', 'fullName', 'officialEmail', 'position', 'grade', 'kupGrade', 'scheme',
+          'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
+          'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
+          'highestQualification', 'primaryExpertise', 'secondaryExpertise',
+          'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
+          'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        isValidStaffProfileIdentity(data) && isValidStaffProfileStats(data)
+      );
+    }
+
+    function isValidStaffProfileUpdateFields1(data) {
+      return (
+        (
+          (isValidString(data.fullName, 1, 160) && isValidString(data.officialEmail, 3, 200))
+          && (isValidString(data.position, 0, 120) && isValidString(data.grade, 0, 40))
+        ) && (
+          ((!('kupGrade' in data) || isValidString(data.kupGrade, 0, 40)) && isValidString(data.scheme, 0, 80))
+          && (data.isLecturer is bool && data.hasPhoto is bool)
+        )
+      ) && (
+        (data.status in ['active', 'inactive', 'draft'] && (!('role' in data) || data.role in ['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5']))
+        && (isValidStringList(data.digitalCompetencies, 60) && isValidStringList(data.expertiseKeywords, 30))
+      );
+    }
+
+    function isValidStaffProfileUpdateFields2(data) {
+      return (
+        (isValidStringList(data.missingSections, 12) && isValidNumberRange(data.completionPercent, 0, 100, 0.0, 100.0))
+        && (isValidNumberRange(data.certificateCount, 0, 500, 0.0, 500.0) && isValidNumberRange(data.publicationCount, 0, 500, 0.0, 500.0))
+      ) && (
+        isValidString(data.photoDisplayUrl, 0, 500) && isValidString(data.updatedBy, 1, 128)
+      );
     }
 
     function isValidStaffProfileUpdate(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'fullName', 'officialEmail', 'position', 'grade', 'scheme',
-        'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
-        'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
-        'highestQualification', 'primaryExpertise', 'secondaryExpertise',
-        'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
-        'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'role', 'fullName', 'officialEmail', 'position', 'grade', 'kupGrade', 'scheme',
-        'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
-        'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
-        'highestQualification', 'primaryExpertise', 'secondaryExpertise',
-        'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
-        'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidString(data.fullName, 1, 160)
-      && isValidString(data.officialEmail, 3, 200)
-      && isValidString(data.position, 0, 120)
-      && isValidString(data.grade, 0, 40)
-      && (!('kupGrade' in data) || isValidString(data.kupGrade, 0, 40))
-      && isValidString(data.scheme, 0, 80)
-      && data.isLecturer is bool
-      && data.hasPhoto is bool
-      && data.status in ['active', 'inactive', 'draft']
-      && (!('role' in data) || data.role in ['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5'])
-      && isValidStringList(data.digitalCompetencies, 60)
-      && isValidStringList(data.expertiseKeywords, 30)
-      && isValidStringList(data.missingSections, 12)
-      && isValidNumberRange(data.completionPercent, 0, 100, 0.0, 100.0)
-      && isValidNumberRange(data.certificateCount, 0, 500, 0.0, 500.0)
-      && isValidNumberRange(data.publicationCount, 0, 500, 0.0, 500.0)
-      && isValidString(data.photoDisplayUrl, 0, 500)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'fullName', 'officialEmail', 'position', 'grade', 'scheme',
+          'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
+          'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
+          'highestQualification', 'primaryExpertise', 'secondaryExpertise',
+          'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
+          'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'role', 'fullName', 'officialEmail', 'position', 'grade', 'kupGrade', 'scheme',
+          'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
+          'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
+          'highestQualification', 'primaryExpertise', 'secondaryExpertise',
+          'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
+          'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        isValidStaffProfileUpdateFields1(data) && isValidStaffProfileUpdateFields2(data)
+      );
     }
 
     function isValidStaffPrivatePII(data) {
-      return data.keys().hasAll([
-        'staffId', 'uid', 'centerId', 'departmentId', 'phone', 'gender', 'icNumber',
-        'altContact', 'appointmentDate', 'serviceStatus', 'yearsOfService',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'staffId', 'uid', 'centerId', 'departmentId', 'phone', 'gender', 'icNumber',
-        'altContact', 'appointmentDate', 'serviceStatus', 'yearsOfService',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.phone, 0, 40)
-      && isValidString(data.gender, 0, 30)
-      && isValidString(data.icNumber, 0, 24)
-      && isValidString(data.altContact, 0, 160)
-      && isValidString(data.appointmentDate, 0, 32)
-      && isValidString(data.serviceStatus, 0, 60)
-      && isValidNumberRange(data.yearsOfService, 0, 80, 0.0, 80.0)
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'staffId', 'uid', 'centerId', 'departmentId', 'phone', 'gender', 'icNumber',
+          'altContact', 'appointmentDate', 'serviceStatus', 'yearsOfService',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'staffId', 'uid', 'centerId', 'departmentId', 'phone', 'gender', 'icNumber',
+          'altContact', 'appointmentDate', 'serviceStatus', 'yearsOfService',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.staffId) && isValidString(data.uid, 0, 128))
+          && (isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64))
+        ) && (
+          (isValidString(data.phone, 0, 40) && isValidString(data.gender, 0, 30))
+          && (isValidString(data.icNumber, 0, 24) && isValidString(data.altContact, 0, 160))
+        )
+      ) && (
+        (isValidString(data.appointmentDate, 0, 32) && isValidString(data.serviceStatus, 0, 60))
+        && (isValidNumberRange(data.yearsOfService, 0, 80, 0.0, 80.0) && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128)))
+      );
     }
 
     function isValidOrganization(data) {
@@ -495,210 +537,231 @@ service cloud.firestore {
     }
 
     function isValidQualification(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'level', 'institution',
-        'fieldOfStudy', 'graduationYear', 'notes', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'level', 'institution',
-        'fieldOfStudy', 'graduationYear', 'notes', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.level, 1, 100)
-      && isValidString(data.institution, 1, 200)
-      && isValidString(data.fieldOfStudy, 1, 200)
-      && isValidString(data.graduationYear, 1, 10)
-      && isValidString(data.notes, 0, 500)
-      && data.status in ['active', 'archived']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'level', 'institution',
+          'fieldOfStudy', 'graduationYear', 'notes', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'level', 'institution',
+          'fieldOfStudy', 'graduationYear', 'notes', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.id) && isValidId(data.staffId))
+          && (isValidString(data.uid, 0, 128) && isValidString(data.centerId, 0, 64))
+        ) && (
+          (isValidString(data.departmentId, 0, 64) && isValidString(data.level, 1, 100))
+          && (isValidString(data.institution, 1, 200) && isValidString(data.fieldOfStudy, 1, 200))
+        )
+      ) && (
+        (isValidString(data.graduationYear, 1, 10) && isValidString(data.notes, 0, 500))
+        && (data.status in ['active', 'archived'] && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128)))
+      );
+    }
+
+    function isValidExpertiseCore(data) {
+      return (
+        (
+          (isValidId(data.id) && isValidId(data.staffId))
+          && (isValidString(data.uid, 0, 128) && isValidString(data.centerId, 0, 64))
+        ) && (
+          (isValidString(data.departmentId, 0, 64) && isValidString(data.primaryExpertise, 0, 160))
+          && (isValidString(data.secondaryExpertise, 0, 160) && isValidStringList(data.specializations, 20))
+        )
+      ) && (
+        (
+          (isValidStringList(data.researchAreas, 20) && isValidStringList(data.teachingAreas, 20))
+          && (isValidStringList(data.trainingAreas, 20) && isValidStringList(data.keywords, 30))
+        ) && (
+          (isValidString(data.teachingExp, 0, 1500) && isValidString(data.managementExp, 0, 1500))
+          && (isValidString(data.facilitatorExp, 0, 1500) && isValidString(data.speakerExp, 0, 1500))
+        )
+      );
+    }
+
+    function isValidExpertiseExtra(data) {
+      return (
+        (isValidString(data.coachExp, 0, 1500) && isValidString(data.projectExp, 0, 1500))
+        && (isValidString(data.professionalExp, 0, 1500) && data.status in ['active', 'draft'])
+      ) && (
+        (
+          (!('iabTeachingList' in data) || (data.iabTeachingList is list && data.iabTeachingList.size() <= 100 && (data.iabTeachingList.size() == 0 || isValidIabTeachingEntry(data.iabTeachingList[0]))))
+          && (!('schoolTeachingList' in data) || (data.schoolTeachingList is list && data.schoolTeachingList.size() <= 100 && (data.schoolTeachingList.size() == 0 || isValidSchoolTeachingEntry(data.schoolTeachingList[0]))))
+        ) && (
+          (!('externalTeachingList' in data) || (data.externalTeachingList is list && data.externalTeachingList.size() <= 100 && (data.externalTeachingList.size() == 0 || isValidExternalTeachingEntry(data.externalTeachingList[0]))))
+          && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+        )
+      );
     }
 
     function isValidExpertise(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'primaryExpertise', 'secondaryExpertise',
-        'specializations', 'researchAreas', 'teachingAreas', 'trainingAreas', 'keywords',
-        'teachingExp', 'managementExp', 'facilitatorExp', 'speakerExp', 'coachExp',
-        'projectExp', 'professionalExp', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'primaryExpertise', 'secondaryExpertise',
-        'specializations', 'researchAreas', 'teachingAreas', 'trainingAreas', 'keywords',
-        'teachingExp', 'managementExp', 'facilitatorExp', 'speakerExp', 'coachExp',
-        'projectExp', 'professionalExp', 'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.primaryExpertise, 0, 160)
-      && isValidString(data.secondaryExpertise, 0, 160)
-      && isValidStringList(data.specializations, 20)
-      && isValidStringList(data.researchAreas, 20)
-      && isValidStringList(data.teachingAreas, 20)
-      && isValidStringList(data.trainingAreas, 20)
-      && isValidStringList(data.keywords, 30)
-      && isValidString(data.teachingExp, 0, 1500)
-      && isValidString(data.managementExp, 0, 1500)
-      && isValidString(data.facilitatorExp, 0, 1500)
-      && isValidString(data.speakerExp, 0, 1500)
-      && isValidString(data.coachExp, 0, 1500)
-      && isValidString(data.projectExp, 0, 1500)
-      && isValidString(data.professionalExp, 0, 1500)
-      && (!('iabTeachingList' in data) || (
-        data.iabTeachingList is list && data.iabTeachingList.size() <= 100
-        && (data.iabTeachingList.size() == 0 || isValidIabTeachingEntry(data.iabTeachingList[0]))
-      ))
-      && (!('schoolTeachingList' in data) || (
-        data.schoolTeachingList is list && data.schoolTeachingList.size() <= 100
-        && (data.schoolTeachingList.size() == 0 || isValidSchoolTeachingEntry(data.schoolTeachingList[0]))
-      ))
-      && (!('externalTeachingList' in data) || (
-        data.externalTeachingList is list && data.externalTeachingList.size() <= 100
-        && (data.externalTeachingList.size() == 0 || isValidExternalTeachingEntry(data.externalTeachingList[0]))
-      ))
-      && data.status in ['active', 'draft']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'primaryExpertise', 'secondaryExpertise',
+          'specializations', 'researchAreas', 'teachingAreas', 'trainingAreas', 'keywords',
+          'teachingExp', 'managementExp', 'facilitatorExp', 'speakerExp', 'coachExp',
+          'projectExp', 'professionalExp', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'primaryExpertise', 'secondaryExpertise',
+          'specializations', 'researchAreas', 'teachingAreas', 'trainingAreas', 'keywords',
+          'teachingExp', 'managementExp', 'facilitatorExp', 'speakerExp', 'coachExp',
+          'projectExp', 'professionalExp', 'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        isValidExpertiseCore(data) && isValidExpertiseExtra(data)
+      );
     }
 
     function isValidCompetency(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'items', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'items', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && data.items is list && data.items.size() <= 60
-      && (data.items.size() == 0 || (
-        data.items[0] is map
-        && data.items[0].keys().hasOnly([
-          'categoryId', 'categoryName', 'skillType', 'level', 'years', 'notes',
-          'hasCertificate', 'certificateId', 'certificateTitle', 'certificateDriveFileId',
-          'hasValidityPeriod', 'certificateStartDate', 'certificateEndDate', 'certificateValidityDuration',
-          'updatedAt'
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'items', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'items', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
-        && data.items[0].categoryId is string && data.items[0].categoryId.size() <= 80
-        && data.items[0].categoryName is string && data.items[0].categoryName.size() >= 1 && data.items[0].categoryName.size() <= 160
-        && (!('updatedAt' in data.items[0]) || (data.items[0].updatedAt is string && data.items[0].updatedAt.size() <= 48))
-      ))
-      && data.status in ['active', 'draft']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      ) && (
+        (isValidId(data.id) && isValidId(data.staffId))
+        && (isValidString(data.uid, 0, 128) && isValidString(data.centerId, 0, 64))
+      ) && (
+        (
+          isValidString(data.departmentId, 0, 64)
+          && (
+            data.items is list && data.items.size() <= 60
+            && (data.items.size() == 0 || (
+              (data.items[0] is map && data.items[0].keys().hasOnly([
+                'categoryId', 'categoryName', 'skillType', 'level', 'years', 'notes',
+                'hasCertificate', 'certificateId', 'certificateTitle', 'certificateDriveFileId',
+                'hasValidityPeriod', 'certificateStartDate', 'certificateEndDate', 'certificateValidityDuration',
+                'updatedAt'
+              ])) && (
+                (data.items[0].categoryId is string && data.items[0].categoryId.size() <= 80)
+                && (data.items[0].categoryName is string && data.items[0].categoryName.size() >= 1 && data.items[0].categoryName.size() <= 160)
+                && (!('updatedAt' in data.items[0]) || (data.items[0].updatedAt is string && data.items[0].updatedAt.size() <= 48))
+              )
+            ))
+          )
+        ) && (
+          data.status in ['active', 'draft']
+          && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+        )
+      );
+    }
+
+    function isValidIabCertEntry(item) {
+      return (
+        item is map
+        && item.keys().hasOnly(['key', 'label', 'status', 'passYear', 'driveFileId', 'fileName', 'mimeType', 'certificateId', 'updatedAt'])
+      ) && (
+        ((item.key is string && item.key.size() <= 60) && (item.label is string && item.label.size() <= 120))
+        && ((item.status in ['Ada', 'Tiada']) && (item.passYear is string && item.passYear.size() <= 24))
+      ) && (
+        ((!('driveFileId' in item) || (item.driveFileId is string && item.driveFileId.size() <= 200))
+          && (!('fileName' in item) || (item.fileName is string && item.fileName.size() <= 255)))
+        && ((!('mimeType' in item) || (item.mimeType is string && item.mimeType.size() <= 120))
+          && (!('certificateId' in item) || (item.certificateId is string && item.certificateId.size() <= 64))
+          && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48)))
+      );
+    }
+
+    function isValidIabModuleEntry(item) {
+      return (
+        item is map
+        && item.keys().hasOnly(['id', 'moduleName', 'year', 'contribution', 'activeStatus', 'updatedAt'])
+      ) && (
+        ((item.id is string && item.id.size() <= 64) && (item.moduleName is string && item.moduleName.size() >= 1 && item.moduleName.size() <= 160))
+        && ((item.year is string && item.year.size() <= 16) && (item.contribution in ['KETUA PAKAR RUJUK (KPR)', 'PAKAR RUJUK UTAMA (PRU)', 'Ahli']))
+      ) && (
+        (item.activeStatus in ['Aktif', 'Tidak Aktif'])
+        && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48))
+      );
     }
 
     function isValidIabCompetency(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'certifications', 'modules', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'certifications', 'modules', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && data.certifications is list && data.certifications.size() <= 20
-      && (data.certifications.size() == 0 || (
-        data.certifications[0] is map
-        && data.certifications[0].keys().hasOnly([
-          'key', 'label', 'status', 'passYear',
-          'driveFileId', 'fileName', 'mimeType', 'certificateId', 'updatedAt'
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'certifications', 'modules', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'certifications', 'modules', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
-        && data.certifications[0].key is string && data.certifications[0].key.size() <= 60
-        && data.certifications[0].label is string && data.certifications[0].label.size() <= 120
-        && data.certifications[0].status in ['Ada', 'Tiada']
-        && data.certifications[0].passYear is string && data.certifications[0].passYear.size() <= 24
-        && (!('driveFileId' in data.certifications[0]) || (data.certifications[0].driveFileId is string && data.certifications[0].driveFileId.size() <= 200))
-        && (!('fileName' in data.certifications[0]) || (data.certifications[0].fileName is string && data.certifications[0].fileName.size() <= 255))
-        && (!('mimeType' in data.certifications[0]) || (data.certifications[0].mimeType is string && data.certifications[0].mimeType.size() <= 120))
-        && (!('certificateId' in data.certifications[0]) || (data.certifications[0].certificateId is string && data.certifications[0].certificateId.size() <= 64))
-        && (!('updatedAt' in data.certifications[0]) || (data.certifications[0].updatedAt is string && data.certifications[0].updatedAt.size() <= 48))
-      ))
-      && data.modules is list && data.modules.size() <= 100
-      && (data.modules.size() == 0 || (
-        data.modules[0] is map
-        && data.modules[0].keys().hasOnly(['id', 'moduleName', 'year', 'contribution', 'activeStatus', 'updatedAt'])
-        && data.modules[0].id is string && data.modules[0].id.size() <= 64
-        && data.modules[0].moduleName is string && data.modules[0].moduleName.size() >= 1 && data.modules[0].moduleName.size() <= 160
-        && data.modules[0].year is string && data.modules[0].year.size() <= 16
-        && data.modules[0].contribution in ['KETUA PAKAR RUJUK (KPR)', 'PAKAR RUJUK UTAMA (PRU)', 'Ahli']
-        && data.modules[0].activeStatus in ['Aktif', 'Tidak Aktif']
-        && (!('updatedAt' in data.modules[0]) || (data.modules[0].updatedAt is string && data.modules[0].updatedAt.size() <= 48))
-      ))
-      && data.status in ['active', 'draft']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      ) && (
+        (isValidId(data.id) && isValidId(data.staffId))
+        && (isValidString(data.uid, 0, 128) && (isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64)))
+      ) && (
+        (
+          (data.certifications is list && data.certifications.size() <= 20 && (data.certifications.size() == 0 || isValidIabCertEntry(data.certifications[0])))
+          && (data.modules is list && data.modules.size() <= 100 && (data.modules.size() == 0 || isValidIabModuleEntry(data.modules[0])))
+        ) && (
+          data.status in ['active', 'draft']
+          && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+        )
+      );
     }
 
     function isValidPublication(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'type', 'title',
-        'publisherOrVenue', 'year', 'url', 'description', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'type', 'title',
-        'publisherOrVenue', 'year', 'achievement', 'url', 'description', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.type, 1, 100)
-      && isValidString(data.title, 1, 240)
-      && isValidString(data.publisherOrVenue, 0, 200)
-      && isValidString(data.year, 1, 10)
-      && (!('achievement' in data) || isValidString(data.achievement, 0, 200))
-      && isValidString(data.url, 0, 500)
-      && isValidString(data.description, 0, 1000)
-      && data.status in ['active', 'archived']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'type', 'title',
+          'publisherOrVenue', 'year', 'url', 'description', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'type', 'title',
+          'publisherOrVenue', 'year', 'achievement', 'url', 'description', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.id) && isValidId(data.staffId))
+          && (isValidString(data.uid, 0, 128) && isValidString(data.centerId, 0, 64))
+        ) && (
+          (isValidString(data.departmentId, 0, 64) && isValidString(data.type, 1, 100))
+          && (isValidString(data.title, 1, 240) && isValidString(data.publisherOrVenue, 0, 200))
+        )
+      ) && (
+        (
+          (isValidString(data.year, 1, 10) && (!('achievement' in data) || isValidString(data.achievement, 0, 200)))
+          && (isValidString(data.url, 0, 500) && isValidString(data.description, 0, 1000))
+        ) && (
+          data.status in ['active', 'archived']
+          && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+        )
+      );
     }
 
     function isValidCertificate(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'title', 'category',
-        'certificateDate', 'driveFileId', 'driveFolderId', 'fileName', 'mimeType',
-        'fileSize', 'uploadedBy', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'title', 'category',
-        'certificateDate', 'driveFileId', 'driveFolderId', 'fileName', 'mimeType',
-        'fileSize', 'uploadedBy', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 1, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.title, 1, 300)
-      && data.category in ['Sijil Akademik', 'Sijil Profesional', 'Sijil Kompetensi', 'Sijil Latihan', 'Sijil Pengiktirafan', 'Dokumen Lain']
-      && isValidString(data.certificateDate, 0, 32)
-      && isValidString(data.driveFileId, 1, 200)
-      && isValidString(data.driveFolderId, 0, 200)
-      && isValidString(data.fileName, 1, 500)
-      && isValidString(data.mimeType, 1, 160)
-      && isValidNumberRange(data.fileSize, 0, 52428800, 0.0, 52428800.0)
-      && isValidString(data.uploadedBy, 1, 128)
-      && data.status in ['active', 'replaced', 'deleted', 'orphan_pending']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'title', 'category',
+          'certificateDate', 'driveFileId', 'driveFolderId', 'fileName', 'mimeType',
+          'fileSize', 'uploadedBy', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'title', 'category',
+          'certificateDate', 'driveFileId', 'driveFolderId', 'fileName', 'mimeType',
+          'fileSize', 'uploadedBy', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.id) && isValidId(data.staffId))
+          && (isValidString(data.uid, 1, 128) && isValidString(data.centerId, 0, 64))
+        ) && (
+          (isValidString(data.departmentId, 0, 64) && isValidString(data.title, 1, 300))
+          && (data.category in ['Sijil Akademik', 'Sijil Profesional', 'Sijil Kompetensi', 'Sijil Latihan', 'Sijil Pengiktirafan', 'Dokumen Lain'] && isValidString(data.certificateDate, 0, 32))
+        )
+      ) && (
+        (
+          (isValidString(data.driveFileId, 1, 200) && isValidString(data.driveFolderId, 0, 200))
+          && (isValidString(data.fileName, 1, 500) && isValidString(data.mimeType, 1, 160))
+        ) && (
+          (isValidNumberRange(data.fileSize, 0, 52428800, 0.0, 52428800.0) && isValidString(data.uploadedBy, 1, 128))
+          && (data.status in ['active', 'replaced', 'deleted', 'orphan_pending'] && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128)))
+        )
+      );
     }
 
     function isValidProfilePhoto(data) {
@@ -911,462 +974,419 @@ service cloud.firestore {
       return isValidSystemSettingCore(data) && isValidSystemSettingOptional(data);
     }
 
+    function isValidTrainingEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'moduleName', 'role', 'year', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.moduleName is string && item.moduleName.size() >= 1 && item.moduleName.size() <= 200))
+        && ((item.role is string && item.role.size() <= 160) && (item.year is string && item.year.size() <= 16) && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48)));
+    }
+
+    function isValidProgramMgmtEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'programName', 'centerId', 'centerName', 'departmentId', 'departmentName', 'role', 'year', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.programName is string && item.programName.size() >= 1 && item.programName.size() <= 200))
+        && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48));
+    }
+
+    function isValidConsultationEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'title', 'organization', 'consultationType', 'role', 'year', 'impact', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.title is string && item.title.size() >= 1 && item.title.size() <= 240))
+        && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48));
+    }
+
+    function isValidNpqelEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'participantName', 'participantClass', 'year', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.participantName is string && item.participantName.size() >= 1 && item.participantName.size() <= 160))
+        && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48));
+    }
+
+    function isValidEvaluationEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'programName', 'centerName', 'role', 'year', 'score', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.programName is string && item.programName.size() >= 1 && item.programName.size() <= 400))
+        && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48));
+    }
+
+    function isValidThinkTankEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'committeeName', 'level', 'role', 'focusArea', 'year', 'activeStatus', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.committeeName is string && item.committeeName.size() >= 1 && item.committeeName.size() <= 240))
+        && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48));
+    }
+
+    function isValidStaffFunctionsLists(data, checkAll) {
+      return (
+        (
+          (data.trainings is list && data.trainings.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['trainings']) || data.trainings.size() == 0 || isValidTrainingEntryItem(data.trainings[0])))
+          && (data.programManagements is list && data.programManagements.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['programManagements']) || data.programManagements.size() == 0 || isValidProgramMgmtEntryItem(data.programManagements[0])))
+        ) && (
+          (data.consultations is list && data.consultations.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['consultations']) || data.consultations.size() == 0 || isValidConsultationEntryItem(data.consultations[0])))
+          && (data.npqelSupervisions is list && data.npqelSupervisions.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['npqelSupervisions']) || data.npqelSupervisions.size() == 0 || isValidNpqelEntryItem(data.npqelSupervisions[0])))
+        )
+      ) && (
+        (data.programEvaluations is list && data.programEvaluations.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['programEvaluations']) || data.programEvaluations.size() == 0 || isValidEvaluationEntryItem(data.programEvaluations[0])))
+        && (data.thinkTankEntries is list && data.thinkTankEntries.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['thinkTankEntries']) || data.thinkTankEntries.size() == 0 || isValidThinkTankEntryItem(data.thinkTankEntries[0])))
+      );
+    }
+
     function isValidStaffFunctions(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'trainings', 'programManagements', 'consultations',
-        'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'trainings', 'programManagements', 'consultations',
-        'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && data.id == data.staffId
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && data.trainings is list && data.trainings.size() <= 100
-      && (data.trainings.size() == 0 || (
-        data.trainings[0] is map
-        && data.trainings[0].keys().hasOnly(['id', 'moduleName', 'role', 'year', 'updatedAt'])
-        && data.trainings[0].id is string && data.trainings[0].id.size() <= 64
-        && data.trainings[0].moduleName is string && data.trainings[0].moduleName.size() >= 1 && data.trainings[0].moduleName.size() <= 200
-        && data.trainings[0].role is string && data.trainings[0].role.size() <= 160
-        && data.trainings[0].year is string && data.trainings[0].year.size() <= 16
-        && (!('updatedAt' in data.trainings[0]) || (data.trainings[0].updatedAt is string && data.trainings[0].updatedAt.size() <= 48))
-      ))
-      && data.programManagements is list && data.programManagements.size() <= 100
-      && (data.programManagements.size() == 0 || (
-        data.programManagements[0] is map
-        && data.programManagements[0].keys().hasOnly(['id', 'programName', 'centerId', 'centerName', 'departmentId', 'departmentName', 'role', 'year', 'updatedAt'])
-        && data.programManagements[0].id is string && data.programManagements[0].id.size() <= 64
-        && data.programManagements[0].programName is string && data.programManagements[0].programName.size() >= 1 && data.programManagements[0].programName.size() <= 200
-        && (!('updatedAt' in data.programManagements[0]) || (data.programManagements[0].updatedAt is string && data.programManagements[0].updatedAt.size() <= 48))
-      ))
-      && data.consultations is list && data.consultations.size() <= 100
-      && (data.consultations.size() == 0 || (
-        data.consultations[0] is map
-        && data.consultations[0].keys().hasOnly(['id', 'title', 'organization', 'consultationType', 'role', 'year', 'impact', 'updatedAt'])
-        && data.consultations[0].id is string && data.consultations[0].id.size() <= 64
-        && data.consultations[0].title is string && data.consultations[0].title.size() >= 1 && data.consultations[0].title.size() <= 240
-        && (!('updatedAt' in data.consultations[0]) || (data.consultations[0].updatedAt is string && data.consultations[0].updatedAt.size() <= 48))
-      ))
-      && data.npqelSupervisions is list && data.npqelSupervisions.size() <= 100
-      && (data.npqelSupervisions.size() == 0 || (
-        data.npqelSupervisions[0] is map
-        && data.npqelSupervisions[0].keys().hasOnly(['id', 'participantName', 'participantClass', 'year', 'updatedAt'])
-        && data.npqelSupervisions[0].id is string && data.npqelSupervisions[0].id.size() <= 64
-        && data.npqelSupervisions[0].participantName is string && data.npqelSupervisions[0].participantName.size() >= 1 && data.npqelSupervisions[0].participantName.size() <= 160
-        && (!('updatedAt' in data.npqelSupervisions[0]) || (data.npqelSupervisions[0].updatedAt is string && data.npqelSupervisions[0].updatedAt.size() <= 48))
-      ))
-      && data.programEvaluations is list && data.programEvaluations.size() <= 100
-      && (data.programEvaluations.size() == 0 || (
-        data.programEvaluations[0] is map
-        && data.programEvaluations[0].keys().hasOnly(['id', 'programName', 'centerName', 'role', 'year', 'score', 'updatedAt'])
-        && data.programEvaluations[0].id is string && data.programEvaluations[0].id.size() <= 64
-        && data.programEvaluations[0].programName is string && data.programEvaluations[0].programName.size() >= 1 && data.programEvaluations[0].programName.size() <= 400
-        && (!('updatedAt' in data.programEvaluations[0]) || (data.programEvaluations[0].updatedAt is string && data.programEvaluations[0].updatedAt.size() <= 48))
-      ))
-      && data.thinkTankEntries is list && data.thinkTankEntries.size() <= 100
-      && (data.thinkTankEntries.size() == 0 || (
-        data.thinkTankEntries[0] is map
-        && data.thinkTankEntries[0].keys().hasOnly(['id', 'committeeName', 'level', 'role', 'focusArea', 'year', 'activeStatus', 'updatedAt'])
-        && data.thinkTankEntries[0].id is string && data.thinkTankEntries[0].id.size() <= 64
-        && data.thinkTankEntries[0].committeeName is string && data.thinkTankEntries[0].committeeName.size() >= 1 && data.thinkTankEntries[0].committeeName.size() <= 240
-        && (!('updatedAt' in data.thinkTankEntries[0]) || (data.thinkTankEntries[0].updatedAt is string && data.thinkTankEntries[0].updatedAt.size() <= 48))
-      ))
-      && data.status in ['active', 'draft']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'trainings', 'programManagements', 'consultations',
+          'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'trainings', 'programManagements', 'consultations',
+          'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.id) && isValidId(data.staffId) && data.id == data.staffId)
+          && (isValidString(data.uid, 0, 128) && isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64))
+        ) && (
+          isValidStaffFunctionsLists(data, true)
+          && (data.status in ['active', 'draft'] && isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+        )
+      );
     }
 
     function isValidStaffFunctionsUpdate(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'trainings', 'programManagements', 'consultations',
-        'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'trainings', 'programManagements', 'consultations',
-        'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
-      && data.trainings is list && data.trainings.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['trainings']) || data.trainings.size() == 0 || (
-        data.trainings[0] is map
-        && data.trainings[0].keys().hasOnly(['id', 'moduleName', 'role', 'year', 'updatedAt'])
-        && data.trainings[0].id is string && data.trainings[0].id.size() <= 64
-        && data.trainings[0].moduleName is string && data.trainings[0].moduleName.size() >= 1 && data.trainings[0].moduleName.size() <= 200
-        && data.trainings[0].role is string && data.trainings[0].role.size() <= 160
-        && data.trainings[0].year is string && data.trainings[0].year.size() <= 16
-        && (!('updatedAt' in data.trainings[0]) || (data.trainings[0].updatedAt is string && data.trainings[0].updatedAt.size() <= 48))
-      ))
-      && data.programManagements is list && data.programManagements.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['programManagements']) || data.programManagements.size() == 0 || (
-        data.programManagements[0] is map
-        && data.programManagements[0].keys().hasOnly(['id', 'programName', 'centerId', 'centerName', 'departmentId', 'departmentName', 'role', 'year', 'updatedAt'])
-        && data.programManagements[0].id is string && data.programManagements[0].id.size() <= 64
-        && data.programManagements[0].programName is string && data.programManagements[0].programName.size() >= 1 && data.programManagements[0].programName.size() <= 200
-        && (!('updatedAt' in data.programManagements[0]) || (data.programManagements[0].updatedAt is string && data.programManagements[0].updatedAt.size() <= 48))
-      ))
-      && data.consultations is list && data.consultations.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['consultations']) || data.consultations.size() == 0 || (
-        data.consultations[0] is map
-        && data.consultations[0].keys().hasOnly(['id', 'title', 'organization', 'consultationType', 'role', 'year', 'impact', 'updatedAt'])
-        && data.consultations[0].id is string && data.consultations[0].id.size() <= 64
-        && data.consultations[0].title is string && data.consultations[0].title.size() >= 1 && data.consultations[0].title.size() <= 240
-        && (!('updatedAt' in data.consultations[0]) || (data.consultations[0].updatedAt is string && data.consultations[0].updatedAt.size() <= 48))
-      ))
-      && data.npqelSupervisions is list && data.npqelSupervisions.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['npqelSupervisions']) || data.npqelSupervisions.size() == 0 || (
-        data.npqelSupervisions[0] is map
-        && data.npqelSupervisions[0].keys().hasOnly(['id', 'participantName', 'participantClass', 'year', 'updatedAt'])
-        && data.npqelSupervisions[0].id is string && data.npqelSupervisions[0].id.size() <= 64
-        && data.npqelSupervisions[0].participantName is string && data.npqelSupervisions[0].participantName.size() >= 1 && data.npqelSupervisions[0].participantName.size() <= 160
-        && (!('updatedAt' in data.npqelSupervisions[0]) || (data.npqelSupervisions[0].updatedAt is string && data.npqelSupervisions[0].updatedAt.size() <= 48))
-      ))
-      && data.programEvaluations is list && data.programEvaluations.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['programEvaluations']) || data.programEvaluations.size() == 0 || (
-        data.programEvaluations[0] is map
-        && data.programEvaluations[0].keys().hasOnly(['id', 'programName', 'centerName', 'role', 'year', 'score', 'updatedAt'])
-        && data.programEvaluations[0].id is string && data.programEvaluations[0].id.size() <= 64
-        && data.programEvaluations[0].programName is string && data.programEvaluations[0].programName.size() >= 1 && data.programEvaluations[0].programName.size() <= 400
-        && (!('updatedAt' in data.programEvaluations[0]) || (data.programEvaluations[0].updatedAt is string && data.programEvaluations[0].updatedAt.size() <= 48))
-      ))
-      && data.thinkTankEntries is list && data.thinkTankEntries.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['thinkTankEntries']) || data.thinkTankEntries.size() == 0 || (
-        data.thinkTankEntries[0] is map
-        && data.thinkTankEntries[0].keys().hasOnly(['id', 'committeeName', 'level', 'role', 'focusArea', 'year', 'activeStatus', 'updatedAt'])
-        && data.thinkTankEntries[0].id is string && data.thinkTankEntries[0].id.size() <= 64
-        && data.thinkTankEntries[0].committeeName is string && data.thinkTankEntries[0].committeeName.size() >= 1 && data.thinkTankEntries[0].committeeName.size() <= 240
-        && (!('updatedAt' in data.thinkTankEntries[0]) || (data.thinkTankEntries[0].updatedAt is string && data.thinkTankEntries[0].updatedAt.size() <= 48))
-      ))
-      && data.status in ['active', 'draft']
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'trainings', 'programManagements', 'consultations',
+          'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'trainings', 'programManagements', 'consultations',
+          'npqelSupervisions', 'programEvaluations', 'thinkTankEntries',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
+          && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
+        ) && (
+          isValidStaffFunctionsLists(data, false)
+          && (data.status in ['active', 'draft'] && isValidString(data.updatedBy, 1, 128))
+        )
+      );
+    }
+
+    function isValidApcEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'awardName', 'year', 'certificateId', 'certificateTitle', 'certificateDriveFileId', 'fileName', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.awardName is string && item.awardName.size() >= 1 && item.awardName.size() <= 160))
+        && ((item.year is string && item.year.size() <= 16) && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48)));
+    }
+
+    function isValidInnovationEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'projectName', 'innovationType', 'role', 'level', 'recognition', 'year', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.projectName is string && item.projectName.size() >= 1 && item.projectName.size() <= 240))
+        && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48));
+    }
+
+    function isValidResearchEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'outputType', 'title', 'role', 'publisherOrJournal', 'identifier', 'year', 'indexing', 'field', 'url', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.title is string && item.title.size() >= 1 && item.title.size() <= 300))
+        && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48));
+    }
+
+    function isValidOtherAchEntryItem(item) {
+      return (item is map && item.keys().hasOnly(['id', 'title', 'achievementType', 'description', 'role', 'organization', 'level', 'dateOrYear', 'impact', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'notes', 'updatedAt']))
+        && ((item.id is string && item.id.size() <= 64) && (item.title is string && item.title.size() >= 1 && item.title.size() <= 240))
+        && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48));
+    }
+
+    function isValidStaffAchievementsLists(data, checkAll) {
+      return (
+        (data.apcAwards is list && data.apcAwards.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['apcAwards']) || data.apcAwards.size() == 0 || isValidApcEntryItem(data.apcAwards[0])))
+        && (data.innovations is list && data.innovations.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['innovations']) || data.innovations.size() == 0 || isValidInnovationEntryItem(data.innovations[0])))
+      ) && (
+        (data.researchOutputs is list && data.researchOutputs.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['researchOutputs']) || data.researchOutputs.size() == 0 || isValidResearchEntryItem(data.researchOutputs[0])))
+        && (data.otherAchievements is list && data.otherAchievements.size() <= 100 && (!checkAll && !incoming().diff(existing()).affectedKeys().hasAny(['otherAchievements']) || data.otherAchievements.size() == 0 || isValidOtherAchEntryItem(data.otherAchievements[0])))
+      );
     }
 
     function isValidStaffAchievements(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && data.id == data.staffId
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && data.apcAwards is list && data.apcAwards.size() <= 100
-      && (data.apcAwards.size() == 0 || (
-        data.apcAwards[0] is map
-        && data.apcAwards[0].keys().hasOnly(['id', 'awardName', 'year', 'certificateId', 'certificateTitle', 'certificateDriveFileId', 'fileName', 'updatedAt'])
-        && data.apcAwards[0].id is string && data.apcAwards[0].id.size() <= 64
-        && data.apcAwards[0].awardName is string && data.apcAwards[0].awardName.size() >= 1 && data.apcAwards[0].awardName.size() <= 160
-        && data.apcAwards[0].year is string && data.apcAwards[0].year.size() <= 16
-        && (!('updatedAt' in data.apcAwards[0]) || (data.apcAwards[0].updatedAt is string && data.apcAwards[0].updatedAt.size() <= 48))
-      ))
-      && data.innovations is list && data.innovations.size() <= 100
-      && (data.innovations.size() == 0 || (
-        data.innovations[0] is map
-        && data.innovations[0].keys().hasOnly(['id', 'projectName', 'innovationType', 'role', 'level', 'recognition', 'year', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt'])
-        && data.innovations[0].id is string && data.innovations[0].id.size() <= 64
-        && data.innovations[0].projectName is string && data.innovations[0].projectName.size() >= 1 && data.innovations[0].projectName.size() <= 240
-        && (!('updatedAt' in data.innovations[0]) || (data.innovations[0].updatedAt is string && data.innovations[0].updatedAt.size() <= 48))
-      ))
-      && data.researchOutputs is list && data.researchOutputs.size() <= 100
-      && (data.researchOutputs.size() == 0 || (
-        data.researchOutputs[0] is map
-        && data.researchOutputs[0].keys().hasOnly(['id', 'outputType', 'title', 'role', 'publisherOrJournal', 'identifier', 'year', 'indexing', 'field', 'url', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt'])
-        && data.researchOutputs[0].id is string && data.researchOutputs[0].id.size() <= 64
-        && data.researchOutputs[0].title is string && data.researchOutputs[0].title.size() >= 1 && data.researchOutputs[0].title.size() <= 300
-        && (!('updatedAt' in data.researchOutputs[0]) || (data.researchOutputs[0].updatedAt is string && data.researchOutputs[0].updatedAt.size() <= 48))
-      ))
-      && data.otherAchievements is list && data.otherAchievements.size() <= 100
-      && (data.otherAchievements.size() == 0 || (
-        data.otherAchievements[0] is map
-        && data.otherAchievements[0].keys().hasOnly(['id', 'title', 'achievementType', 'description', 'role', 'organization', 'level', 'dateOrYear', 'impact', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'notes', 'updatedAt'])
-        && data.otherAchievements[0].id is string && data.otherAchievements[0].id.size() <= 64
-        && data.otherAchievements[0].title is string && data.otherAchievements[0].title.size() >= 1 && data.otherAchievements[0].title.size() <= 240
-        && (!('updatedAt' in data.otherAchievements[0]) || (data.otherAchievements[0].updatedAt is string && data.otherAchievements[0].updatedAt.size() <= 48))
-      ))
-      && data.status in ['active', 'draft']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.id) && isValidId(data.staffId) && data.id == data.staffId)
+          && (isValidString(data.uid, 0, 128) && isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64))
+        ) && (
+          isValidStaffAchievementsLists(data, true)
+          && (data.status in ['active', 'draft'] && isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+        )
+      );
     }
 
     function isValidStaffAchievementsUpdate(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
-      && data.apcAwards is list && data.apcAwards.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['apcAwards']) || data.apcAwards.size() == 0 || (
-        data.apcAwards[0] is map
-        && data.apcAwards[0].keys().hasOnly(['id', 'awardName', 'year', 'certificateId', 'certificateTitle', 'certificateDriveFileId', 'fileName', 'updatedAt'])
-        && data.apcAwards[0].id is string && data.apcAwards[0].id.size() <= 64
-        && data.apcAwards[0].awardName is string && data.apcAwards[0].awardName.size() >= 1 && data.apcAwards[0].awardName.size() <= 160
-        && data.apcAwards[0].year is string && data.apcAwards[0].year.size() <= 16
-        && (!('updatedAt' in data.apcAwards[0]) || (data.apcAwards[0].updatedAt is string && data.apcAwards[0].updatedAt.size() <= 48))
-      ))
-      && data.innovations is list && data.innovations.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['innovations']) || data.innovations.size() == 0 || (
-        data.innovations[0] is map
-        && data.innovations[0].keys().hasOnly(['id', 'projectName', 'innovationType', 'role', 'level', 'recognition', 'year', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt'])
-        && data.innovations[0].id is string && data.innovations[0].id.size() <= 64
-        && data.innovations[0].projectName is string && data.innovations[0].projectName.size() >= 1 && data.innovations[0].projectName.size() <= 240
-        && (!('updatedAt' in data.innovations[0]) || (data.innovations[0].updatedAt is string && data.innovations[0].updatedAt.size() <= 48))
-      ))
-      && data.researchOutputs is list && data.researchOutputs.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['researchOutputs']) || data.researchOutputs.size() == 0 || (
-        data.researchOutputs[0] is map
-        && data.researchOutputs[0].keys().hasOnly(['id', 'outputType', 'title', 'role', 'publisherOrJournal', 'identifier', 'year', 'indexing', 'field', 'url', 'evidenceDriveFileId', 'evidenceFileName', 'updatedAt'])
-        && data.researchOutputs[0].id is string && data.researchOutputs[0].id.size() <= 64
-        && data.researchOutputs[0].title is string && data.researchOutputs[0].title.size() >= 1 && data.researchOutputs[0].title.size() <= 300
-        && (!('updatedAt' in data.researchOutputs[0]) || (data.researchOutputs[0].updatedAt is string && data.researchOutputs[0].updatedAt.size() <= 48))
-      ))
-      && data.otherAchievements is list && data.otherAchievements.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['otherAchievements']) || data.otherAchievements.size() == 0 || (
-        data.otherAchievements[0] is map
-        && data.otherAchievements[0].keys().hasOnly(['id', 'title', 'achievementType', 'description', 'role', 'organization', 'level', 'dateOrYear', 'impact', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName', 'notes', 'updatedAt'])
-        && data.otherAchievements[0].id is string && data.otherAchievements[0].id.size() <= 64
-        && data.otherAchievements[0].title is string && data.otherAchievements[0].title.size() >= 1 && data.otherAchievements[0].title.size() <= 240
-        && (!('updatedAt' in data.otherAchievements[0]) || (data.otherAchievements[0].updatedAt is string && data.otherAchievements[0].updatedAt.size() <= 48))
-      ))
-      && data.status in ['active', 'draft']
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'apcAwards', 'innovations', 'researchOutputs', 'otherAchievements',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
+          && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
+        ) && (
+          isValidStaffAchievementsLists(data, false)
+          && (data.status in ['active', 'draft'] && isValidString(data.updatedBy, 1, 128))
+        )
+      );
     }
 
     function isValidTeachingExperience(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && data.id == data.staffId
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && data.iabTeachingList is list && data.iabTeachingList.size() <= 100
-      && (data.iabTeachingList.size() == 0 || isValidIabTeachingEntry(data.iabTeachingList[0]))
-      && data.schoolTeachingList is list && data.schoolTeachingList.size() <= 100
-      && (data.schoolTeachingList.size() == 0 || isValidSchoolTeachingEntry(data.schoolTeachingList[0]))
-      && data.externalTeachingList is list && data.externalTeachingList.size() <= 100
-      && (data.externalTeachingList.size() == 0 || isValidExternalTeachingEntry(data.externalTeachingList[0]))
-      && data.status in ['active', 'draft']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.id) && isValidId(data.staffId) && data.id == data.staffId)
+          && (isValidString(data.uid, 0, 128) && isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64))
+        ) && (
+          (data.iabTeachingList is list && data.iabTeachingList.size() <= 100 && (data.iabTeachingList.size() == 0 || isValidIabTeachingEntry(data.iabTeachingList[0])))
+          && (data.schoolTeachingList is list && data.schoolTeachingList.size() <= 100 && (data.schoolTeachingList.size() == 0 || isValidSchoolTeachingEntry(data.schoolTeachingList[0])))
+          && (data.externalTeachingList is list && data.externalTeachingList.size() <= 100 && (data.externalTeachingList.size() == 0 || isValidExternalTeachingEntry(data.externalTeachingList[0])))
+        )
+      ) && (
+        data.status in ['active', 'draft'] && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+      );
     }
 
     function isValidTeachingExperienceUpdate(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
-      && data.iabTeachingList is list && data.iabTeachingList.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['iabTeachingList']) || data.iabTeachingList.size() == 0 || isValidIabTeachingEntry(data.iabTeachingList[0]))
-      && data.schoolTeachingList is list && data.schoolTeachingList.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['schoolTeachingList']) || data.schoolTeachingList.size() == 0 || isValidSchoolTeachingEntry(data.schoolTeachingList[0]))
-      && data.externalTeachingList is list && data.externalTeachingList.size() <= 100
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['externalTeachingList']) || data.externalTeachingList.size() == 0 || isValidExternalTeachingEntry(data.externalTeachingList[0]))
-      && data.status in ['active', 'draft']
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'iabTeachingList', 'schoolTeachingList', 'externalTeachingList',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
+          && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
+        ) && (
+          (data.iabTeachingList is list && data.iabTeachingList.size() <= 100 && (!incoming().diff(existing()).affectedKeys().hasAny(['iabTeachingList']) || data.iabTeachingList.size() == 0 || isValidIabTeachingEntry(data.iabTeachingList[0])))
+          && (data.schoolTeachingList is list && data.schoolTeachingList.size() <= 100 && (!incoming().diff(existing()).affectedKeys().hasAny(['schoolTeachingList']) || data.schoolTeachingList.size() == 0 || isValidSchoolTeachingEntry(data.schoolTeachingList[0])))
+          && (data.externalTeachingList is list && data.externalTeachingList.size() <= 100 && (!incoming().diff(existing()).affectedKeys().hasAny(['externalTeachingList']) || data.externalTeachingList.size() == 0 || isValidExternalTeachingEntry(data.externalTeachingList[0])))
+        )
+      ) && (
+        data.status in ['active', 'draft'] && isValidString(data.updatedBy, 1, 128)
+      );
     }
 
     function isValidDigitalEvidenceItem(ev) {
-      return ev is map
+      return (
+        ev is map
         && ev.keys().hasOnly([
           'id', 'evidenceTypeCode', 'evidenceTypeLabel', 'url',
           'driveFileId', 'fileName', 'mimeType', 'fileSize', 'certificateId'
         ])
-        && (!('id' in ev) || (ev.id is string && ev.id.size() <= 128))
-        && (!('evidenceTypeCode' in ev) || (ev.evidenceTypeCode is string && ev.evidenceTypeCode.size() <= 32))
-        && (!('evidenceTypeLabel' in ev) || (ev.evidenceTypeLabel is string && ev.evidenceTypeLabel.size() <= 300))
-        && (!('url' in ev) || (ev.url is string && ev.url.size() <= 2048))
-        && (!('driveFileId' in ev) || (ev.driveFileId is string && ev.driveFileId.size() <= 256))
-        && (!('fileName' in ev) || (ev.fileName is string && ev.fileName.size() <= 500))
-        && (!('mimeType' in ev) || (ev.mimeType is string && ev.mimeType.size() <= 200))
-        && (!('fileSize' in ev) || ev.fileSize == null || ((ev.fileSize is int || ev.fileSize is float) && ev.fileSize >= 0 && ev.fileSize <= 52428800))
-        && (!('certificateId' in ev) || (ev.certificateId is string && ev.certificateId.size() <= 128));
+      ) && (
+        (
+          (!('id' in ev) || (ev.id is string && ev.id.size() <= 128))
+          && (!('evidenceTypeCode' in ev) || (ev.evidenceTypeCode is string && ev.evidenceTypeCode.size() <= 32))
+        ) && (
+          (!('evidenceTypeLabel' in ev) || (ev.evidenceTypeLabel is string && ev.evidenceTypeLabel.size() <= 300))
+          && (!('url' in ev) || (ev.url is string && ev.url.size() <= 2048))
+        )
+      ) && (
+        (
+          (!('driveFileId' in ev) || (ev.driveFileId is string && ev.driveFileId.size() <= 256))
+          && (!('fileName' in ev) || (ev.fileName is string && ev.fileName.size() <= 500))
+        ) && (
+          (!('mimeType' in ev) || (ev.mimeType is string && ev.mimeType.size() <= 200))
+          && (!('fileSize' in ev) || ev.fileSize == null || ((ev.fileSize is int || ev.fileSize is float) && ev.fileSize >= 0 && ev.fileSize <= 52428800))
+          && (!('certificateId' in ev) || (ev.certificateId is string && ev.certificateId.size() <= 128))
+        )
+      );
     }
 
     function isValidDigitalExpertiseEntry(entry) {
-      return entry is map
+      return (
+        entry is map
         && entry.keys().hasOnly([
           'id', 'categoryCode', 'categoryName', 'domainCode', 'domainName',
           'subExpertise', 'isCustomSubExpertise', 'customProposalId', 'details', 'evidences',
           'updatedAt'
         ])
-        && 'id' in entry && entry.id is string && entry.id.size() >= 1 && entry.id.size() <= 128
-        && 'categoryCode' in entry && entry.categoryCode is string && entry.categoryCode.size() >= 1 && entry.categoryCode.size() <= 32
-        && 'categoryName' in entry && entry.categoryName is string && entry.categoryName.size() >= 1 && entry.categoryName.size() <= 240
-        && 'domainCode' in entry && entry.domainCode is string && entry.domainCode.size() >= 1 && entry.domainCode.size() <= 32
-        && 'domainName' in entry && entry.domainName is string && entry.domainName.size() >= 1 && entry.domainName.size() <= 240
-        && 'subExpertise' in entry && entry.subExpertise is string && entry.subExpertise.size() >= 1 && entry.subExpertise.size() <= 320
-        && (!('isCustomSubExpertise' in entry) || entry.isCustomSubExpertise is bool)
-        && (!('customProposalId' in entry) || (entry.customProposalId is string && entry.customProposalId.size() <= 128))
-        && 'details' in entry && entry.details is string && entry.details.size() >= 1 && entry.details.size() <= 6000
-        && (!('evidences' in entry) || (
-          entry.evidences is list && entry.evidences.size() <= 20
-          && (entry.evidences.size() == 0 || isValidDigitalEvidenceItem(entry.evidences[0]))
-        ))
-        && (!('updatedAt' in entry) || (entry.updatedAt is string && entry.updatedAt.size() <= 48));
+      ) && (
+        (
+          ('id' in entry && entry.id is string && entry.id.size() >= 1 && entry.id.size() <= 128)
+          && ('categoryCode' in entry && entry.categoryCode is string && entry.categoryCode.size() >= 1 && entry.categoryCode.size() <= 32)
+        ) && (
+          ('categoryName' in entry && entry.categoryName is string && entry.categoryName.size() >= 1 && entry.categoryName.size() <= 240)
+          && ('domainCode' in entry && entry.domainCode is string && entry.domainCode.size() >= 1 && entry.domainCode.size() <= 32)
+        )
+      ) && (
+        (
+          ('domainName' in entry && entry.domainName is string && entry.domainName.size() >= 1 && entry.domainName.size() <= 240)
+          && ('subExpertise' in entry && entry.subExpertise is string && entry.subExpertise.size() >= 1 && entry.subExpertise.size() <= 320)
+        ) && (
+          (!('isCustomSubExpertise' in entry) || entry.isCustomSubExpertise is bool)
+          && (!('customProposalId' in entry) || (entry.customProposalId is string && entry.customProposalId.size() <= 128))
+          && ('details' in entry && entry.details is string && entry.details.size() >= 1 && entry.details.size() <= 6000)
+          && (!('evidences' in entry) || (entry.evidences is list && entry.evidences.size() <= 20 && (entry.evidences.size() == 0 || isValidDigitalEvidenceItem(entry.evidences[0]))))
+          && (!('updatedAt' in entry) || (entry.updatedAt is string && entry.updatedAt.size() <= 48))
+        )
+      );
     }
 
     function isValidDigitalExpertise(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && data.id == data.staffId
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && data.entries is list && data.entries.size() <= 50
-      && (data.entries.size() == 0 || isValidDigitalExpertiseEntry(data.entries[0]))
-      && data.status in ['active', 'draft']
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (isValidId(data.id) && isValidId(data.staffId) && data.id == data.staffId)
+        && (isValidString(data.uid, 0, 128) && isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64))
+      ) && (
+        (data.entries is list && data.entries.size() <= 50 && (data.entries.size() == 0 || isValidDigitalExpertiseEntry(data.entries[0])))
+        && (data.status in ['active', 'draft'] && isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+      );
     }
 
     function isValidDigitalExpertiseUpdate(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
-        'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
-      && data.entries is list && data.entries.size() <= 50
-      && (!incoming().diff(existing()).affectedKeys().hasAny(['entries']) || data.entries.size() == 0 || isValidDigitalExpertiseEntry(data.entries[0]))
-      && data.status in ['active', 'draft']
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId', 'entries',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (!incoming().diff(existing()).affectedKeys().hasAny(['centerId']) || isValidString(data.centerId, 0, 64))
+        && (!incoming().diff(existing()).affectedKeys().hasAny(['departmentId']) || isValidString(data.departmentId, 0, 64))
+      ) && (
+        (data.entries is list && data.entries.size() <= 50 && (!incoming().diff(existing()).affectedKeys().hasAny(['entries']) || data.entries.size() == 0 || isValidDigitalExpertiseEntry(data.entries[0])))
+        && (data.status in ['active', 'draft'] && isValidString(data.updatedBy, 1, 128))
+      );
     }
 
     function isValidDigitalExpertiseEntryRecordCore(data) {
-      return isValidString(data.centerId, 0, 64)
-        && isValidString(data.departmentId, 0, 64)
-        && isValidString(data.categoryCode, 1, 32)
-        && isValidString(data.categoryName, 1, 240)
-        && isValidString(data.domainCode, 1, 32)
-        && isValidString(data.domainName, 1, 240)
-        && isValidString(data.subExpertise, 1, 320)
-        && (!('isCustomSubExpertise' in data) || data.isCustomSubExpertise is bool)
-        && (!('customProposalId' in data) || isValidString(data.customProposalId, 0, 128))
-        && isValidString(data.details, 1, 6000)
-        && data.evidences is list && data.evidences.size() <= 20
-        && (data.evidences.size() == 0 || isValidDigitalEvidenceItem(data.evidences[0]))
-        && data.status in ['active', 'deleted'];
+      return (
+        (
+          (isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64))
+          && (isValidString(data.categoryCode, 1, 32) && isValidString(data.categoryName, 1, 240))
+        ) && (
+          (isValidString(data.domainCode, 1, 32) && isValidString(data.domainName, 1, 240))
+          && (isValidString(data.subExpertise, 1, 320) && (!('isCustomSubExpertise' in data) || data.isCustomSubExpertise is bool))
+        )
+      ) && (
+        (
+          (!('customProposalId' in data) || isValidString(data.customProposalId, 0, 128))
+          && isValidString(data.details, 1, 6000)
+        ) && (
+          (data.evidences is list && data.evidences.size() <= 20 && (data.evidences.size() == 0 || isValidDigitalEvidenceItem(data.evidences[0])))
+          && (data.status in ['active', 'deleted'])
+        )
+      );
     }
 
     function isValidDigitalExpertiseEntryRecord(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'categoryCode', 'categoryName', 'domainCode', 'domainName',
-        'subExpertise', 'isCustomSubExpertise', 'customProposalId',
-        'details', 'evidences', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'categoryCode', 'categoryName', 'domainCode', 'domainName',
-        'subExpertise', 'isCustomSubExpertise', 'customProposalId',
-        'details', 'evidences', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 0, 128)
-      && isValidDigitalExpertiseEntryRecordCore(data)
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'categoryCode', 'categoryName', 'domainCode', 'domainName',
+          'subExpertise', 'isCustomSubExpertise', 'customProposalId',
+          'details', 'evidences', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'categoryCode', 'categoryName', 'domainCode', 'domainName',
+          'subExpertise', 'isCustomSubExpertise', 'customProposalId',
+          'details', 'evidences', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (isValidId(data.id) && isValidId(data.staffId) && isValidString(data.uid, 0, 128))
+        && (isValidDigitalExpertiseEntryRecordCore(data) && isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+      );
     }
 
     function isValidDigitalExpertiseEntryRecordUpdate(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'categoryCode', 'categoryName', 'domainCode', 'domainName',
-        'subExpertise', 'isCustomSubExpertise', 'customProposalId',
-        'details', 'evidences', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'centerId', 'departmentId',
-        'categoryCode', 'categoryName', 'domainCode', 'domainName',
-        'subExpertise', 'isCustomSubExpertise', 'customProposalId',
-        'details', 'evidences', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidDigitalExpertiseEntryRecordCore(data)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'categoryCode', 'categoryName', 'domainCode', 'domainName',
+          'subExpertise', 'isCustomSubExpertise', 'customProposalId',
+          'details', 'evidences', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'centerId', 'departmentId',
+          'categoryCode', 'categoryName', 'domainCode', 'domainName',
+          'subExpertise', 'isCustomSubExpertise', 'customProposalId',
+          'details', 'evidences', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        isValidDigitalExpertiseEntryRecordCore(data)
+        && isValidString(data.updatedBy, 1, 128)
+      );
     }
 
     function isValidSubkepakaranProposal(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'staffName', 'centerId', 'departmentId',
-        'categoryCode', 'categoryName', 'domainCode', 'domainName',
-        'proposedName', 'mainRecordId', 'status', 'reviewNotes', 'reviewedBy', 'reviewedAt',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'staffName', 'centerId', 'departmentId',
-        'categoryCode', 'categoryName', 'domainCode', 'domainName',
-        'proposedName', 'mainRecordId', 'status', 'reviewNotes', 'reviewedBy', 'reviewedAt',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.staffName, 1, 160)
-      && isValidString(data.centerId, 0, 64)
-      && isValidString(data.departmentId, 0, 64)
-      && isValidString(data.categoryCode, 2, 16)
-      && isValidString(data.categoryName, 1, 160)
-      && isValidString(data.domainCode, 4, 24)
-      && isValidString(data.domainName, 1, 160)
-      && isValidString(data.proposedName, 1, 240)
-      && isValidString(data.mainRecordId, 0, 64)
-      && data.status in ['pending', 'approved', 'rejected']
-      && isValidString(data.reviewNotes, 0, 500)
-      && isValidString(data.reviewedBy, 0, 128)
-      && isValidString(data.reviewedAt, 0, 64)
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'departmentId',
+          'categoryCode', 'categoryName', 'domainCode', 'domainName',
+          'proposedName', 'mainRecordId', 'status', 'reviewNotes', 'reviewedBy', 'reviewedAt',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'departmentId',
+          'categoryCode', 'categoryName', 'domainCode', 'domainName',
+          'proposedName', 'mainRecordId', 'status', 'reviewNotes', 'reviewedBy', 'reviewedAt',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (isValidId(data.id) && isValidId(data.staffId))
+          && (isValidString(data.uid, 0, 128) && isValidString(data.staffName, 1, 160))
+        ) && (
+          (isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64))
+          && (isValidString(data.categoryCode, 2, 16) && isValidString(data.categoryName, 1, 160))
+        )
+      ) && (
+        (
+          (isValidString(data.domainCode, 4, 24) && isValidString(data.domainName, 1, 160))
+          && (isValidString(data.proposedName, 1, 240) && isValidString(data.mainRecordId, 0, 64))
+        ) && (
+          (data.status in ['pending', 'approved', 'rejected'] && isValidString(data.reviewNotes, 0, 500))
+          && (isValidString(data.reviewedBy, 0, 128) && isValidString(data.reviewedAt, 0, 64))
+          && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
+        )
+      );
     }
 
     function isValidExternalContributionMeta(data) {
@@ -1397,23 +1417,23 @@ service cloud.firestore {
       );
     }
 
+    function isValidExternalContributionForms(forms) {
+      return (
+        (forms is list && (forms.size() >= 1 && forms.size() <= 10))
+        && (forms[0] is string && (forms[0].size() >= 1 && forms[0].size() <= 80))
+      ) && (
+        forms[forms.size() - 1] is string
+        && (forms[forms.size() - 1].size() >= 1 && forms[forms.size() - 1].size() <= 80)
+      );
+    }
+
     function isValidExternalContributionDetails(data) {
       return (
         (
           (data.dateOrDuration is string && data.dateOrDuration.size() >= 1 && data.dateOrDuration.size() <= 120)
           && (data.year is string && data.year.size() >= 4 && data.year.size() <= 16)
         ) && (
-          (
-            data.contributionForms is list
-            && data.contributionForms.size() >= 1
-            && data.contributionForms.size() <= 10
-            && data.contributionForms[0] is string
-            && data.contributionForms[0].size() >= 1
-            && data.contributionForms[0].size() <= 80
-            && data.contributionForms[data.contributionForms.size() - 1] is string
-            && data.contributionForms[data.contributionForms.size() - 1].size() >= 1
-            && data.contributionForms[data.contributionForms.size() - 1].size() <= 80
-          )
+          isValidExternalContributionForms(data.contributionForms)
           && (data.notes is string && data.notes.size() <= 2000)
         )
       ) && (
@@ -1462,7 +1482,8 @@ service cloud.firestore {
           && ((data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 36500) || (data.durationDays is float && data.durationDays >= 1.0 && data.durationDays <= 36500.0))
         )
       ) && (
-        isValidExternalContributionCore(data)
+        isValidExternalContributionMeta(data)
+        && isValidExternalContributionDetails(data)
         && (data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128)
         && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
       );
@@ -1486,7 +1507,8 @@ service cloud.firestore {
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
       ) && (
-        isValidExternalContributionCore(data)
+        isValidExternalContributionMeta(data)
+        && isValidExternalContributionDetails(data)
         && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
       );
     }
@@ -1649,31 +1671,24 @@ service cloud.firestore {
         && incoming().id == staffId
         && canCreateOwnedStaffRecord(staffId, incoming());
 
-      allow update: if isVerified()
-        && isValidId(staffId)
-        && isValidStaffProfileUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && (
-          isAdmin()
-          || (
-            hasUserDoc()
-            && isUserDataActive(userDoc())
-            && (
-              (('uid' in existing()) && existing().uid == request.auth.uid)
-              || (userHasAnyStaffId() && staffId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-            )
-            && incoming().updatedBy == request.auth.uid
-            && incoming().status == existing().status
+      allow update: if (
+        (isVerified() && isValidId(staffId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidStaffProfileUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && (
+        isAdmin()
+        || (
+          canActiveUserUpdateStaffDoc(staffId, true)
+          && (
+            incoming().status == existing().status
             && (
               (!('role' in existing()) && !('role' in incoming()))
               || (('role' in existing()) && ('role' in incoming()) && incoming().role == existing().role)
             )
-            && preservesOrHealsCreatedBy()
-            && isStaffOwnerClaimOrPreserveUid(staffId, true)
           )
-        );
+        )
+      );
 
       allow delete: if isAdmin() && isValidId(staffId);
 
@@ -1692,26 +1707,14 @@ service cloud.firestore {
         allow create: if isVerified() && isValidId(staffId) && isValidId(docId) && isValidStaffPrivatePII(incoming()) && hasCreatedTimestamps(incoming())
           && incoming().staffId == staffId
           && canCreateOwnedStaffRecord(staffId, incoming());
-        allow update: if isVerified()
-          && isValidId(staffId)
-          && isValidId(docId)
-          && isValidStaffPrivatePII(incoming())
-          && hasUpdatedTimestamps(incoming())
-          && incoming().staffId == existing().staffId
-          && (
-            isAdmin()
-            || (
-              hasUserDoc()
-              && isUserDataActive(userDoc())
-              && (
-                (('uid' in existing()) && existing().uid == request.auth.uid)
-                || (userHasAnyStaffId() && staffId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-              )
-              && incoming().updatedBy == request.auth.uid
-              && preservesOrHealsCreatedBy()
-              && isStaffOwnerClaimOrPreserveUid(staffId, true)
-            )
-          );
+        allow update: if (
+          (isVerified() && isValidId(staffId))
+          && (isValidId(docId) && incoming().staffId == existing().staffId)
+        ) && (
+          isValidStaffPrivatePII(incoming()) && hasUpdatedTimestamps(incoming())
+        ) && (
+          isAdmin() || canActiveUserUpdateStaffDoc(staffId, true)
+        );
         allow delete: if isAdmin() && isValidId(staffId) && isValidId(docId);
       }
     }
@@ -1748,26 +1751,19 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(qualId) && isValidQualification(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == qualId
         && canCreateOwnedStaffRecord(incoming().staffId, incoming());
-      allow update: if isAdmin()
-        && isValidId(qualId)
-        && isValidQualification(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(qualId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidQualification(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(qualId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidQualification(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
+      allow update: if (
+        isValidId(qualId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidQualification(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc('', false);
       allow delete: if isVerified() && isValidId(qualId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId))));
     }
 
@@ -1787,26 +1783,19 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(expId) && isValidExpertise(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == expId
         && canCreateOwnedStaffRecord(expId, incoming());
-      allow update: if isAdmin()
-        && isValidId(expId)
-        && isValidExpertise(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(expId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidExpertise(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(expId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && expId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidExpertise(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(expId, true);
+      allow update: if (
+        isValidId(expId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidExpertise(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
     }
 
@@ -1826,26 +1815,19 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(compId) && isValidCompetency(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == compId
         && canCreateOwnedStaffRecord(compId, incoming());
-      allow update: if isAdmin()
-        && isValidId(compId)
-        && isValidCompetency(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(compId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidCompetency(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(compId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && compId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidCompetency(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(compId, true);
+      allow update: if (
+        isValidId(compId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidCompetency(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc(compId, true);
       allow delete: if isAdmin() && isValidId(compId);
     }
 
@@ -1865,26 +1847,19 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(expId) && isValidDigitalExpertise(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == expId
         && canCreateOwnedStaffRecord(expId, incoming());
-      allow update: if isAdmin()
-        && isValidId(expId)
-        && isValidDigitalExpertiseUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(expId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidDigitalExpertiseUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(expId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && expId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidDigitalExpertiseUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(expId, true);
+      allow update: if (
+        isValidId(expId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidDigitalExpertiseUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
     }
 
@@ -1908,26 +1883,19 @@ service cloud.firestore {
         && hasCreatedTimestamps(incoming())
         && incoming().id == entryId
         && canCreateOwnedStaffRecord(incoming().staffId, incoming());
-      allow update: if isAdmin()
-        && isValidId(entryId)
-        && isValidDigitalExpertiseEntryRecordUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(entryId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidDigitalExpertiseEntryRecordUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(entryId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidDigitalExpertiseEntryRecordUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
+      allow update: if (
+        isValidId(entryId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidDigitalExpertiseEntryRecordUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc('', false);
       allow delete: if isVerified() && isValidId(entryId) && (
         isAdmin()
         || (isActiveUser() && (
@@ -1991,26 +1959,19 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(compId) && isValidIabCompetency(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == compId
         && canCreateOwnedStaffRecord(compId, incoming());
-      allow update: if isAdmin()
-        && isValidId(compId)
-        && isValidIabCompetency(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(compId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidIabCompetency(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(compId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && compId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidIabCompetency(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(compId, true);
+      allow update: if (
+        isValidId(compId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidIabCompetency(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc(compId, true);
       allow delete: if isAdmin() && isValidId(compId);
     }
 
@@ -2030,26 +1991,19 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(fnId) && isValidStaffFunctions(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == fnId
         && canCreateOwnedStaffRecord(fnId, incoming());
-      allow update: if isAdmin()
-        && isValidId(fnId)
-        && isValidStaffFunctionsUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(fnId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidStaffFunctionsUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(fnId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && fnId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidStaffFunctionsUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(fnId, true);
+      allow update: if (
+        isValidId(fnId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidStaffFunctionsUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc(fnId, true);
       allow delete: if isAdmin() && isValidId(fnId);
     }
 
@@ -2069,26 +2023,19 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(achId) && isValidStaffAchievements(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == achId
         && canCreateOwnedStaffRecord(achId, incoming());
-      allow update: if isAdmin()
-        && isValidId(achId)
-        && isValidStaffAchievementsUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(achId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidStaffAchievementsUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(achId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && achId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidStaffAchievementsUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(achId, true);
+      allow update: if (
+        isValidId(achId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidStaffAchievementsUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc(achId, true);
       allow delete: if isAdmin() && isValidId(achId);
     }
 
@@ -2108,26 +2055,19 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(expId) && isValidTeachingExperience(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == expId
         && canCreateOwnedStaffRecord(expId, incoming());
-      allow update: if isAdmin()
-        && isValidId(expId)
-        && isValidTeachingExperienceUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(expId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidTeachingExperienceUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(expId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && expId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidTeachingExperienceUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(expId, true);
+      allow update: if (
+        isValidId(expId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidTeachingExperienceUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc(expId, true);
       allow delete: if isAdmin() && isValidId(expId);
     }
 
@@ -2147,26 +2087,19 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(pubId) && isValidPublication(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == pubId
         && canCreateOwnedStaffRecord(incoming().staffId, incoming());
-      allow update: if isAdmin()
-        && isValidId(pubId)
-        && isValidPublication(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId;
+      allow update: if (
+        (isAdmin() && isValidId(pubId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidPublication(incoming()) && hasUpdatedTimestamps(incoming())
+      );
 
-      allow update: if isActiveUser()
-        && isValidId(pubId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidPublication(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
+      allow update: if (
+        isValidId(pubId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidPublication(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc('', false);
       allow delete: if isVerified() && isValidId(pubId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId))));
     }
 
@@ -2185,28 +2118,21 @@ service cloud.firestore {
         ));
       allow create: if isVerified() && isValidId(certId) && isValidCertificate(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == certId
         && canCreateOwnedStaffRecord(incoming().staffId, incoming());
-      allow update: if isAdmin()
-        && isValidId(certId)
-        && isValidCertificate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && (!('uploadedBy' in existing()) || !(existing().uploadedBy is string) || existing().uploadedBy == '' || incoming().uploadedBy == existing().uploadedBy);
-
-      allow update: if isActiveUser()
-        && isValidId(certId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
-        && isValidCertificate(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
+      allow update: if (
+        (isAdmin() && isValidId(certId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        (isValidCertificate(incoming()) && hasUpdatedTimestamps(incoming()))
         && (!('uploadedBy' in existing()) || !(existing().uploadedBy is string) || existing().uploadedBy == '' || incoming().uploadedBy == existing().uploadedBy)
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(existing().staffId, false);
+      );
+
+      allow update: if (
+        isValidId(certId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        (isValidCertificate(incoming()) && hasUpdatedTimestamps(incoming()))
+        && (!('uploadedBy' in existing()) || !(existing().uploadedBy is string) || existing().uploadedBy == '' || incoming().uploadedBy == existing().uploadedBy)
+      ) && canActiveUserUpdateStaffDoc('', false);
       allow delete: if isVerified() && isValidId(certId) && (isAdmin() || (isActiveUser() && (existing().uid == request.auth.uid || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId))));
     }
 
@@ -2227,30 +2153,18 @@ service cloud.firestore {
       allow create: if isVerified() && isValidId(photoId) && isValidProfilePhoto(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == photoId
         && canCreateOwnedStaffRecord(photoId, incoming());
       allow update: if (
-        isAdmin()
-        && isValidId(photoId)
-        && isValidProfilePhoto(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
+        (isAdmin() && isValidId(photoId))
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
+      ) && (
+        isValidProfilePhoto(incoming()) && hasUpdatedTimestamps(incoming())
       );
 
       allow update: if (
-        isActiveUser()
-        && isValidId(photoId)
-        && (
-          (('uid' in existing()) && existing().uid == request.auth.uid)
-          || (userHasAnyStaffId() && photoId == userDoc().staffId && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-        )
+        isValidId(photoId)
+        && (incoming().id == existing().id && incoming().staffId == existing().staffId)
       ) && (
-        isValidProfilePhoto(incoming())
-        && hasUpdatedTimestamps(incoming())
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
-        && incoming().updatedBy == request.auth.uid
-        && preservesOrHealsCreatedBy()
-        && isStaffOwnerClaimOrPreserveUid(photoId, true)
-      );
+        isValidProfilePhoto(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc(photoId, true);
       allow delete: if isVerified() && isValidId(photoId) && (
         isAdmin()
         || (isActiveUser() && (
@@ -2346,27 +2260,18 @@ service cloud.firestore {
         )
       );
       allow update: if (
-        isVerified()
-        && isValidId(contribId)
-        && incoming().id == existing().id
-        && incoming().staffId == existing().staffId
+        (isAdmin() && isValidId(contribId))
+        && ((!('id' in existing()) || incoming().id == existing().id) && incoming().staffId == existing().staffId)
       ) && (
-        isValidExternalContributionUpdate(incoming())
-        && hasUpdatedTimestamps(incoming())
-      ) && (
-        isAdmin()
-        || (
-          hasUserDoc()
-          && isUserDataActive(userDoc())
-          && (
-            (('uid' in existing()) && existing().uid == request.auth.uid)
-            || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
-          )
-          && incoming().updatedBy == request.auth.uid
-          && preservesOrHealsCreatedBy()
-          && isStaffOwnerClaimOrPreserveUid(existing().staffId, false)
-        )
+        isValidExternalContributionUpdate(incoming()) && hasUpdatedTimestamps(incoming())
       );
+
+      allow update: if (
+        isValidId(contribId)
+        && ((!('id' in existing()) || incoming().id == existing().id) && incoming().staffId == existing().staffId)
+      ) && (
+        isValidExternalContributionUpdate(incoming()) && hasUpdatedTimestamps(incoming())
+      ) && canActiveUserUpdateStaffDoc('', false);
       allow delete: if isVerified() && isValidId(contribId) && (
         isAdmin()
         || (isActiveUser() && (
@@ -2401,159 +2306,203 @@ service cloud.firestore {
       );
       allow update: if isVerified() && isValidId(probeId) && (
         (
-          (probeId == 'probe_ext_c1' && isValidExternalContributionMeta(incoming()))
-          || (probeId == 'probe_ext_c2' && isValidExternalContributionDetails(incoming()))
-          || (
-            probeId == 'probe_ext_c3'
-            && isActiveUser()
-            && userHasAnyStaffId()
-            && incoming().staffId == userDoc().staffId
-            && incoming().uid == request.auth.uid
-            && incoming().createdBy == request.auth.uid
-            && incoming().updatedBy == request.auth.uid
+          (
+            (
+              (probeId == 'probe_ext_c1' && isValidExternalContributionMeta(incoming()))
+              || (probeId == 'probe_ext_c2' && isValidExternalContributionDetails(incoming()))
+            ) || (
+              (
+                probeId == 'probe_ext_c3'
+                && isActiveUser()
+                && userHasAnyStaffId()
+                && incoming().staffId == userDoc().staffId
+                && incoming().uid == request.auth.uid
+                && incoming().createdBy == request.auth.uid
+                && incoming().updatedBy == request.auth.uid
+              ) || (
+                probeId == 'probe_ext_c4'
+                && isValidId(incoming().id)
+                && isValidExternalContribution(incoming())
+                && hasCreatedTimestamps(incoming())
+              )
+            )
+          ) || (
+            (
+              (probeId == 'probe_ext_u1' && isValidExternalContributionMeta(incoming()))
+              || (probeId == 'probe_ext_u2' && isValidExternalContributionDetails(incoming()))
+            ) || (
+              (probeId == 'probe_ext_u3' && isValidExternalContributionUpdate(incoming()))
+              || (
+                probeId == 'probe_ext_u4'
+                && isActiveUser()
+                && userHasAnyStaffId()
+                && incoming().updatedBy == request.auth.uid
+                && incoming().staffId == userDoc().staffId
+                && incoming().uid == request.auth.uid
+              )
+            )
           )
-          || (
-            probeId == 'probe_ext_c4'
-            && isValidId(incoming().id)
-            && isValidExternalContribution(incoming())
-            && hasCreatedTimestamps(incoming())
+        ) || (
+          (
+            (
+              (probeId == 'probe_u_ts' && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
+              || (probeId == 'probe_u_admin_or_active' && isActiveUser() && incoming().updatedBy == request.auth.uid)
+            ) || (
+              (
+                probeId == 'probe_u_staff_own'
+                && isActiveUser()
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid == request.auth.uid
+                && incoming().updatedBy == request.auth.uid
+              ) || (probeId == 'probe_u_schema' && isValidStaffProfileUpdate(incoming()))
+            )
+          ) || (
+            (
+              (
+                probeId == 'probe_u_created_at'
+                && isActiveUser()
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && incoming().createdAt == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.createdAt
+              ) || (
+                probeId == 'probe_u_created_by'
+                && isActiveUser()
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && incoming().createdBy == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.createdBy
+              )
+            ) || (
+              (
+                probeId == 'probe_sp_p1'
+                && isActiveUser()
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && isValidStaffProfileUpdate(incoming())
+                && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
+                && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.staffId
+                && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
+              ) || (
+                probeId == 'probe_sp_p2'
+                && isActiveUser()
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && (
+                  !('createdAt' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data)
+                  || (('createdAt' in incoming()) && !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data).affectedKeys().hasAny(['createdAt']))
+                )
+              )
+            )
           )
         )
-        || (probeId == 'probe_u_ts' && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
-        || (probeId == 'probe_u_admin_or_active' && isActiveUser() && incoming().updatedBy == request.auth.uid)
-        || (
-          probeId == 'probe_u_staff_own'
-          && isActiveUser()
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid == request.auth.uid
-          && incoming().updatedBy == request.auth.uid
-        )
-        || (probeId == 'probe_u_schema' && isValidStaffProfile(incoming()))
-        || (
-          probeId == 'probe_u_created_at'
-          && isActiveUser()
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && incoming().createdAt == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.createdAt
-        )
-        || (
-          probeId == 'probe_u_created_by'
-          && isActiveUser()
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && incoming().createdBy == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.createdBy
-        )
-        || (
-          probeId == 'probe_sp_p1'
-          && isActiveUser()
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && isValidStaffProfile(incoming())
-          && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
-          && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.staffId
-          && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
-        )
-        || (
-          probeId == 'probe_sp_p2'
-          && isActiveUser()
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && (
-            !('createdAt' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data)
-            || (('createdAt' in incoming()) && !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data).affectedKeys().hasAny(['createdAt']))
+      ) || (
+        (
+          (
+            (
+              (
+                probeId == 'probe_sp_p3'
+                && isActiveUser()
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && ('uid' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data)
+                && get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid == request.auth.uid
+                && incoming().updatedBy == request.auth.uid
+              ) || (
+                probeId == 'probe_sp_p4'
+                && isActiveUser()
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && incoming().status == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.status
+                && (
+                  (!('role' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) && !('role' in incoming()))
+                  || (('role' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) && ('role' in incoming()) && incoming().role == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.role)
+                )
+                && (!('createdBy' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) || (('createdBy' in incoming()) && incoming().createdBy == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.createdBy))
+                && incoming().uid == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid
+              )
+            ) || (
+              (
+                probeId == 'probe_sp_min1'
+                && isValidStaffProfile(incoming())
+                && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
+              ) || (
+                (probeId == 'probe_sp_min2' && isActiveUser() && isValidStaffProfile(incoming()))
+                || (probeId == 'probe_sp_min3' && isActiveUser() && isValidStaffProfileUpdate(incoming()))
+              )
+            )
+          ) || (
+            (
+              (probeId == 'probe_adm_is_admin' && isAdmin())
+              || (probeId == 'probe_adm_valid_id' && isAdmin() && isValidId(incoming().staffId))
+            ) || (
+              (probeId == 'probe_adm_sp_schema' && isAdmin() && isValidStaffProfileUpdate(incoming()))
+              || (probeId == 'probe_adm_sp_ids' && isAdmin() && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.id && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.staffId)
+            )
+          )
+        ) || (
+          (
+            (
+              (probeId == 'probe_adm_sp_ts' && isAdmin() && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
+              || (probeId == 'probe_adm_sp_cat_null' && isAdmin() && get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.createdAt == null)
+            ) || (
+              (probeId == 'probe_adm_sp_cat_ts' && isAdmin() && get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.createdAt is timestamp)
+              || (probeId == 'probe_adm_sp_diff' && isAdmin() && !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data).affectedKeys().hasAny(['createdAt']))
+            )
+          ) || (
+            (
+              (
+                probeId == 'probe_sp_comb1'
+                && isActiveUser()
+                && isValidId(incoming().staffId)
+                && isValidStaffProfileUpdate(incoming())
+                && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
+              ) || (
+                probeId == 'probe_sp_comb2'
+                && isActiveUser()
+                && isValidStaffProfileUpdate(incoming())
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
+                && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.staffId
+              )
+            ) || (
+              (
+                probeId == 'probe_sp_comb3'
+                && isActiveUser()
+                && isValidStaffProfileUpdate(incoming())
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data).affectedKeys().hasAny(['createdAt'])
+                && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
+              ) || (
+                probeId == 'probe_sp_comb4'
+                && isActiveUser()
+                && isValidStaffProfileUpdate(incoming())
+                && userHasAnyStaffId()
+                && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
+                && (('uid' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) && get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid == request.auth.uid)
+                && incoming().updatedBy == request.auth.uid
+                && incoming().status == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.status
+                && incoming().uid == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid
+              )
+            ) || (
+              (
+                (probeId == 'probe_sys_adm' && isAdmin())
+                || (probeId == 'probe_sys_val' && isAdmin() && isValidSystemSetting(incoming()))
+              ) || (
+                (probeId == 'probe_sys_req' && isAdmin() && isValidSystemSettingCore(incoming()))
+                || (probeId == 'probe_sys_opt' && isAdmin() && isValidSystemSettingOptional(incoming()))
+              ) || (
+                (probeId == 'probe_sys_ts' && isAdmin() && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
+                || (probeId == 'probe_sys_cat' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && ('createdAt' in get(/databases/$(database)/documents/system_settings/main).data) && (get(/databases/$(database)/documents/system_settings/main).data.createdAt is timestamp))
+              ) || (
+                (probeId == 'probe_sys_exval' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSetting(get(/databases/$(database)/documents/system_settings/main).data))
+                || (probeId == 'probe_sys_exreq' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingCore(get(/databases/$(database)/documents/system_settings/main).data))
+                || (probeId == 'probe_sys_exopt' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOptional(get(/databases/$(database)/documents/system_settings/main).data))
+              )
+            )
           )
         )
-        || (
-          probeId == 'probe_sp_p3'
-          && isActiveUser()
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && ('uid' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data)
-          && get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid == request.auth.uid
-          && incoming().updatedBy == request.auth.uid
-        )
-        || (
-          probeId == 'probe_sp_p4'
-          && isActiveUser()
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && incoming().status == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.status
-          && (
-            (!('role' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) && !('role' in incoming()))
-            || (('role' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) && ('role' in incoming()) && incoming().role == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.role)
-          )
-          && (!('createdBy' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) || (('createdBy' in incoming()) && incoming().createdBy == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.createdBy))
-          && incoming().uid == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid
-        )
-        || (
-          probeId == 'probe_sp_min1'
-          && isValidStaffProfile(incoming())
-          && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
-        )
-        || (
-          probeId == 'probe_sp_min2'
-          && isActiveUser()
-          && isValidStaffProfile(incoming())
-        )
-        || (
-          probeId == 'probe_sp_min3'
-          && isActiveUser()
-          && isValidStaffProfileUpdate(incoming())
-        )
-        || (probeId == 'probe_adm_is_admin' && isAdmin())
-        || (probeId == 'probe_adm_valid_id' && isAdmin() && isValidId(incoming().staffId))
-        || (probeId == 'probe_adm_sp_schema' && isAdmin() && isValidStaffProfileUpdate(incoming()))
-        || (probeId == 'probe_adm_sp_ids' && isAdmin() && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.id && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.staffId)
-        || (probeId == 'probe_adm_sp_ts' && isAdmin() && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
-        || (probeId == 'probe_adm_sp_cat_null' && isAdmin() && get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.createdAt == null)
-        || (probeId == 'probe_adm_sp_cat_ts' && isAdmin() && get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data.createdAt is timestamp)
-        || (probeId == 'probe_adm_sp_diff' && isAdmin() && !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(incoming().staffId)).data).affectedKeys().hasAny(['createdAt']))
-        || (
-          probeId == 'probe_sp_comb1'
-          && isActiveUser()
-          && isValidId(incoming().staffId)
-          && isValidStaffProfileUpdate(incoming())
-          && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
-        )
-        || (
-          probeId == 'probe_sp_comb2'
-          && isActiveUser()
-          && isValidStaffProfileUpdate(incoming())
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && incoming().id == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.id
-          && incoming().staffId == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.staffId
-        )
-        || (
-          probeId == 'probe_sp_comb3'
-          && isActiveUser()
-          && isValidStaffProfileUpdate(incoming())
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && !incoming().diff(get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data).affectedKeys().hasAny(['createdAt'])
-          && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt))
-        )
-        || (
-          probeId == 'probe_sp_comb4'
-          && isActiveUser()
-          && isValidStaffProfileUpdate(incoming())
-          && userHasAnyStaffId()
-          && exists(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId))
-          && (('uid' in get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data) && get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid == request.auth.uid)
-          && incoming().updatedBy == request.auth.uid
-          && incoming().status == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.status
-          && incoming().uid == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid
-        )
-        || (probeId == 'probe_sys_adm' && isAdmin())
-        || (probeId == 'probe_sys_val' && isAdmin() && isValidSystemSetting(incoming()))
-        || (probeId == 'probe_sys_req' && isAdmin() && isValidSystemSettingCore(incoming()))
-        || (probeId == 'probe_sys_opt' && isAdmin() && isValidSystemSettingOptional(incoming()))
-        || (probeId == 'probe_sys_ts' && isAdmin() && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
-        || (probeId == 'probe_sys_cat' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && ('createdAt' in get(/databases/$(database)/documents/system_settings/main).data) && (get(/databases/$(database)/documents/system_settings/main).data.createdAt is timestamp))
-        || (probeId == 'probe_sys_exval' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSetting(get(/databases/$(database)/documents/system_settings/main).data))
-        || (probeId == 'probe_sys_exreq' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingCore(get(/databases/$(database)/documents/system_settings/main).data))
-        || (probeId == 'probe_sys_exopt' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOptional(get(/databases/$(database)/documents/system_settings/main).data))
       );
       allow list, create, delete: if false;
     }

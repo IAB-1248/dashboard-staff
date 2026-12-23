@@ -3095,6 +3095,13 @@ export async function saveBasicStaffProfile(params: {
       if (!('expertiseKeywords' in existingProfileData)) {
         healMissing.expertiseKeywords = safeKeywords;
       }
+      const exProfileCreatedAt = existingProfileData.createdAt as { toDate?: unknown } | undefined;
+      if (!exProfileCreatedAt || typeof exProfileCreatedAt.toDate !== 'function') {
+        healMissing.createdAt = serverTimestamp();
+      }
+      if (typeof existingProfileData.createdBy !== 'string' || !existingProfileData.createdBy.trim()) {
+        healMissing.createdBy = existingUid || actorUid;
+      }
       const adminOnlyOverrides: Record<string, unknown> = {};
       if (actorUserData?.isAdmin) {
         adminOnlyOverrides.status =
@@ -3192,9 +3199,19 @@ export async function saveBasicStaffProfile(params: {
       const isOwnerSaving = isOwnStaffRecord || (Boolean(params.pii.uid) && params.pii.uid === actorUid);
       const shouldClaimUid =
         existingUid === '' || !('uid' in existingPiiData) || (isOwnerSaving && existingUid !== actorUid);
-      piiWritePayload = shouldClaimUid
-        ? { uid: String(params.pii.uid || actorUid).slice(0, 128), ...piiMutableFields }
-        : piiMutableFields;
+      const exPiiCreatedAt = existingPiiData.createdAt as { toDate?: unknown } | undefined;
+      const healPiiMeta: Record<string, unknown> = {};
+      if (!exPiiCreatedAt || typeof exPiiCreatedAt.toDate !== 'function') {
+        healPiiMeta.createdAt = serverTimestamp();
+      }
+      if (typeof existingPiiData.createdBy !== 'string' || !existingPiiData.createdBy.trim()) {
+        healPiiMeta.createdBy = existingUid || actorUid;
+      }
+      piiWritePayload = {
+        ...healPiiMeta,
+        ...(shouldClaimUid ? { uid: String(params.pii.uid || actorUid).slice(0, 128) } : {}),
+        ...piiMutableFields,
+      };
       await updateDoc(piiRef, piiWritePayload);
     } else {
       piiOp = OperationType.CREATE;
@@ -6951,6 +6968,10 @@ export async function updateExternalContribution(
   const existingData =
     existingSnap && existingSnap.exists() ? (existingSnap.data() as Record<string, unknown>) : null;
 
+  const existingId =
+    existingData && typeof existingData.id === 'string' && existingData.id.trim()
+      ? existingData.id.trim()
+      : contribId;
   const serverStaffId =
     existingData && typeof existingData.staffId === 'string' && existingData.staffId.trim()
       ? existingData.staffId.trim()
@@ -6960,7 +6981,7 @@ export async function updateExternalContribution(
   const resolvedUid = actorIsAdmin ? existingUid || actorUid : actorUid;
 
   const clean = sanitizeExternalContributionPayload({
-    id: contribId,
+    id: existingId,
     staffId: serverStaffId,
     uid: resolvedUid,
     staffName: updates.staffName ?? existing.staffName,
@@ -7018,13 +7039,43 @@ export async function updateExternalContribution(
   } catch (err) {
     const baseMsg = err instanceof Error ? err.message : String(err);
     if (baseMsg.toLowerCase().includes('permission')) {
+      const mergedProbeDoc: Record<string, unknown> = {
+        createdAt: existingData?.createdAt ?? serverTimestamp(),
+        createdBy:
+          typeof existingData?.createdBy === 'string' && existingData.createdBy.trim()
+            ? existingData.createdBy
+            : existingUid || actorUid,
+        ...clean,
+        updatedBy: actorUid,
+        updatedAt: serverTimestamp(),
+      };
+      const probeUpd = async (id: string) => {
+        try {
+          await updateDoc(doc(db, '_rules_health', id), mergedProbeDoc);
+          return 'ok';
+        } catch (e: unknown) {
+          const code = (e as { code?: string } | null)?.code;
+          if (code === 'not-found') return 'nf';
+          if (code === 'permission-denied') return 'pd';
+          return code || 'err';
+        }
+      };
+      const [u1, u2, u3, u4] = await Promise.all([
+        probeUpd('probe_ext_u1'),
+        probeUpd('probe_ext_u2'),
+        probeUpd('probe_ext_u3'),
+        probeUpd('probe_ext_u4'),
+      ]);
       const diag = JSON.stringify({
         contribId,
+        exIdMatch: existingId === contribId,
         staffId: serverStaffId,
         userStaffId: actorUserData?.staffId ?? null,
         userStatus: actorUserData?.status ?? null,
         userIsAdmin: actorUserData?.isAdmin ?? null,
         uidMatch: clean.uid === actorUid,
+        exUidMatch: existingUid === actorUid,
+        exCreatedByLen: typeof existingData?.createdBy === 'string' ? existingData.createdBy.length : null,
         formsLen: clean.contributionForms.length,
         startLen: clean.startDate.length,
         endLen: clean.endDate.length,
@@ -7033,6 +7084,7 @@ export async function updateExternalContribution(
         evDriveLen: clean.evidenceDriveFileId.length,
         evSize: clean.evidenceFileSize,
         hasExDoc: Boolean(existingData),
+        probes: `${u1}/${u2}/${u3}/${u4}`,
       });
       handleFirestoreError(new Error(`${baseMsg} [extDiag:${diag}]`), OperationType.UPDATE, path);
     }
