@@ -1361,85 +1361,126 @@ service cloud.firestore {
       && isValidString(data.updatedBy, 1, 128);
     }
 
+    function isValidExternalContributionMeta(data) {
+      return (
+        (
+          (data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 160)
+          && (data.centerId is string && data.centerId.size() <= 64)
+        ) && (
+          (data.centerName is string && data.centerName.size() <= 160)
+          && (data.departmentId is string && data.departmentId.size() <= 64)
+        )
+      ) && (
+        (
+          (data.departmentName is string && data.departmentName.size() <= 160)
+          && (data.activityName is string && data.activityName.size() >= 1 && data.activityName.size() <= 300)
+        ) && (
+          (data.contributionType is string && data.contributionType.size() >= 1 && data.contributionType.size() <= 160)
+          && (data.role is string && data.role.size() >= 1 && data.role.size() <= 160)
+        )
+      ) && (
+        (
+          (data.level is string && data.level.size() >= 1 && data.level.size() <= 160)
+          && (!('startDate' in data) || (data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 16))
+        ) && (
+          (!('endDate' in data) || (data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 16))
+          && (!('durationDays' in data) || ((data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 36500) || (data.durationDays is float && data.durationDays >= 1.0 && data.durationDays <= 36500.0)))
+        )
+      );
+    }
+
+    function isValidExternalContributionDetails(data) {
+      return (
+        (
+          (data.dateOrDuration is string && data.dateOrDuration.size() >= 1 && data.dateOrDuration.size() <= 120)
+          && (data.year is string && data.year.size() >= 4 && data.year.size() <= 16)
+        ) && (
+          (
+            data.contributionForms is list
+            && data.contributionForms.size() >= 1
+            && data.contributionForms.size() <= 10
+            && data.contributionForms[0] is string
+            && data.contributionForms[0].size() >= 1
+            && data.contributionForms[0].size() <= 80
+            && data.contributionForms[data.contributionForms.size() - 1] is string
+            && data.contributionForms[data.contributionForms.size() - 1].size() >= 1
+            && data.contributionForms[data.contributionForms.size() - 1].size() <= 80
+          )
+          && (data.notes is string && data.notes.size() <= 2000)
+        )
+      ) && (
+        (
+          (data.evidenceUrl is string && data.evidenceUrl.size() <= 2000)
+          && (data.evidenceDriveFileId is string && data.evidenceDriveFileId.size() <= 200)
+          && (data.evidenceUrl.size() > 0 || data.evidenceDriveFileId.size() > 0)
+        ) && (
+          (data.evidenceFileName is string && data.evidenceFileName.size() <= 500)
+          && (data.evidenceMimeType is string && data.evidenceMimeType.size() <= 160)
+          && ((data.evidenceFileSize is int && data.evidenceFileSize >= 0 && data.evidenceFileSize <= 52428800) || (data.evidenceFileSize is float && data.evidenceFileSize >= 0.0 && data.evidenceFileSize <= 52428800.0))
+          && (data.status in ['active', 'archived'])
+        )
+      );
+    }
+
     function isValidExternalContributionCore(data) {
-      return isValidString(data.staffName, 1, 160)
-        && isValidString(data.centerId, 0, 64)
-        && isValidString(data.centerName, 0, 160)
-        && isValidString(data.departmentId, 0, 64)
-        && isValidString(data.departmentName, 0, 160)
-        && isValidString(data.activityName, 1, 300)
-        && isValidString(data.contributionType, 1, 160)
-        && isValidString(data.role, 1, 160)
-        && isValidString(data.level, 1, 160)
-        && (!('startDate' in data) || isValidString(data.startDate, 8, 16))
-        && (!('endDate' in data) || isValidString(data.endDate, 8, 16))
-        && (!('durationDays' in data) || isValidNumberRange(data.durationDays, 1, 36500, 1.0, 36500.0))
-        && isValidString(data.dateOrDuration, 1, 120)
-        && isValidString(data.year, 4, 16)
-        && data.contributionForms is list
-        && data.contributionForms.size() >= 1
-        && data.contributionForms.size() <= 10
-        && data.contributionForms[0] is string
-        && data.contributionForms[0].size() >= 1
-        && data.contributionForms[0].size() <= 80
-        && data.contributionForms[data.contributionForms.size() - 1] is string
-        && data.contributionForms[data.contributionForms.size() - 1].size() >= 1
-        && data.contributionForms[data.contributionForms.size() - 1].size() <= 80
-        && isValidString(data.notes, 0, 2000)
-        && isValidString(data.evidenceUrl, 0, 2000)
-        && isValidString(data.evidenceDriveFileId, 0, 200)
-        && (data.evidenceUrl.size() > 0 || data.evidenceDriveFileId.size() > 0)
-        && isValidString(data.evidenceFileName, 0, 500)
-        && isValidString(data.evidenceMimeType, 0, 160)
-        && isValidNumberRange(data.evidenceFileSize, 0, 52428800, 0.0, 52428800.0)
-        && data.status in ['active', 'archived'];
+      return isValidExternalContributionMeta(data) && isValidExternalContributionDetails(data);
     }
 
     function isValidExternalContribution(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
-        'departmentId', 'departmentName', 'activityName', 'contributionType',
-        'role', 'level', 'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year', 'contributionForms',
-        'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
-        'evidenceMimeType', 'evidenceFileSize', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
-        'departmentId', 'departmentName', 'activityName', 'contributionType',
-        'role', 'level', 'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year', 'contributionForms',
-        'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
-        'evidenceMimeType', 'evidenceFileSize', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidId(data.id)
-      && isValidId(data.staffId)
-      && isValidString(data.uid, 0, 128)
-      && isValidString(data.startDate, 8, 16)
-      && isValidString(data.endDate, 8, 16)
-      && isValidNumberRange(data.durationDays, 1, 36500, 1.0, 36500.0)
-      && isValidExternalContributionCore(data)
-      && isValidString(data.createdBy, 1, 128)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'activityName', 'contributionType',
+          'role', 'level', 'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year', 'contributionForms',
+          'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'activityName', 'contributionType',
+          'role', 'level', 'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year', 'contributionForms',
+          'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (
+          (data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_-]+$'))
+          && (data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128 && data.staffId.matches('^[a-zA-Z0-9_-]+$'))
+          && (data.uid is string && data.uid.size() <= 128)
+        ) && (
+          (data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 16)
+          && (data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 16)
+          && ((data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 36500) || (data.durationDays is float && data.durationDays >= 1.0 && data.durationDays <= 36500.0))
+        )
+      ) && (
+        isValidExternalContributionCore(data)
+        && (data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128)
+        && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
+      );
     }
 
     function isValidExternalContributionUpdate(data) {
-      return data.keys().hasAll([
-        'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
-        'departmentId', 'departmentName', 'activityName', 'contributionType',
-        'role', 'level', 'dateOrDuration', 'year', 'contributionForms',
-        'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
-        'evidenceMimeType', 'evidenceFileSize', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ]) && data.keys().hasOnly([
-        'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
-        'departmentId', 'departmentName', 'activityName', 'contributionType',
-        'role', 'level', 'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year', 'contributionForms',
-        'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
-        'evidenceMimeType', 'evidenceFileSize', 'status',
-        'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-      ])
-      && isValidExternalContributionCore(data)
-      && isValidString(data.updatedBy, 1, 128);
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'activityName', 'contributionType',
+          'role', 'level', 'dateOrDuration', 'year', 'contributionForms',
+          'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'activityName', 'contributionType',
+          'role', 'level', 'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year', 'contributionForms',
+          'notes', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        isValidExternalContributionCore(data)
+        && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
+      );
     }
 
     // =========================================================
@@ -2257,11 +2298,13 @@ service cloud.firestore {
           || userCenterIdMatches(resource.data.centerId)
           || userDepartmentIdMatches(resource.data.departmentId)
         ));
-      allow create: if isVerified()
+      allow create: if (
+        isVerified()
         && isValidId(contribId)
-        && isValidExternalContribution(incoming())
-        && hasCreatedTimestamps(incoming())
         && incoming().id == contribId
+        && hasCreatedTimestamps(incoming())
+      ) && (
+        isValidExternalContribution(incoming())
         && (
           authEmail() == 'iab-1248@moe-dl.edu.my'
           || (
@@ -2278,7 +2321,8 @@ service cloud.firestore {
               )
             )
           )
-        );
+        )
+      );
       allow update: if isVerified()
         && isValidId(contribId)
         && isValidExternalContributionUpdate(incoming())
@@ -2332,7 +2376,26 @@ service cloud.firestore {
         )
       );
       allow update: if isVerified() && isValidId(probeId) && (
-        (probeId == 'probe_u_ts' && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
+        (
+          (probeId == 'probe_ext_c1' && isValidExternalContributionMeta(incoming()))
+          || (probeId == 'probe_ext_c2' && isValidExternalContributionDetails(incoming()))
+          || (
+            probeId == 'probe_ext_c3'
+            && isActiveUser()
+            && userHasAnyStaffId()
+            && incoming().staffId == userDoc().staffId
+            && incoming().uid == request.auth.uid
+            && incoming().createdBy == request.auth.uid
+            && incoming().updatedBy == request.auth.uid
+          )
+          || (
+            probeId == 'probe_ext_c4'
+            && isValidId(incoming().id)
+            && isValidExternalContribution(incoming())
+            && hasCreatedTimestamps(incoming())
+          )
+        )
+        || (probeId == 'probe_u_ts' && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
         || (probeId == 'probe_u_admin_or_active' && isActiveUser() && incoming().updatedBy == request.auth.uid)
         || (
           probeId == 'probe_u_staff_own'
@@ -2457,36 +2520,6 @@ service cloud.firestore {
           && incoming().updatedBy == request.auth.uid
           && incoming().status == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.status
           && incoming().uid == get(/databases/$(database)/documents/staff_profiles/$(userDoc().staffId)).data.uid
-        )
-        || (
-          probeId == 'probe_ext_c1'
-          && isValidExternalContribution(incoming())
-        )
-        || (
-          probeId == 'probe_ext_c2'
-          && isValidId(incoming().id)
-          && isValidExternalContribution(incoming())
-          && hasCreatedTimestamps(incoming())
-        )
-        || (
-          probeId == 'probe_ext_c3'
-          && isActiveUser()
-          && userHasAnyStaffId()
-          && incoming().staffId == userDoc().staffId
-          && incoming().uid == request.auth.uid
-          && incoming().createdBy == request.auth.uid
-          && incoming().updatedBy == request.auth.uid
-        )
-        || (
-          probeId == 'probe_ext_c4'
-          && isValidId(incoming().id)
-          && isValidExternalContribution(incoming())
-          && hasCreatedTimestamps(incoming())
-          && hasUserDoc()
-          && isUserDataActive(userDoc())
-          && userHasAnyStaffId()
-          && incoming().staffId == userDoc().staffId
-          && incoming().uid == request.auth.uid
         )
         || (probeId == 'probe_sys_adm' && isAdmin())
         || (probeId == 'probe_sys_val' && isAdmin() && isValidSystemSetting(incoming()))

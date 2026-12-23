@@ -6691,6 +6691,23 @@ export async function createExternalContribution(
         probeUpd('probe_ext_c3'),
         probeUpd('probe_ext_c4'),
       ]);
+      const jsFail: string[] = [];
+      if (!/^[a-zA-Z0-9_-]+$/.test(clean.id)) jsFail.push('id');
+      if (!/^[a-zA-Z0-9_-]+$/.test(clean.staffId)) jsFail.push('staffId');
+      if (!clean.staffName || clean.staffName.length > 160) jsFail.push('staffName');
+      if (clean.centerId.length > 64) jsFail.push('centerId');
+      if (clean.centerName.length > 160) jsFail.push('centerName');
+      if (clean.departmentId.length > 64) jsFail.push('departmentId');
+      if (clean.departmentName.length > 160) jsFail.push('departmentName');
+      if (!clean.activityName || clean.activityName.length > 300) jsFail.push('activityName');
+      if (!clean.contributionType || clean.contributionType.length > 160) jsFail.push('contributionType');
+      if (!clean.role || clean.role.length > 160) jsFail.push('role');
+      if (!clean.level || clean.level.length > 160) jsFail.push('level');
+      if (clean.dateOrDuration.length < 1 || clean.dateOrDuration.length > 120) jsFail.push('dateOrDuration');
+      if (clean.year.length < 4 || clean.year.length > 16) jsFail.push('year');
+      if (clean.evidenceFileName.length > 500) jsFail.push('evidenceFileName');
+      if (clean.evidenceMimeType.length > 160) jsFail.push('evidenceMimeType');
+
       const diag = {
         contribId,
         staffId: clean.staffId,
@@ -6706,6 +6723,7 @@ export async function createExternalContribution(
         evUrlLen: clean.evidenceUrl.length,
         evDriveLen: clean.evidenceDriveFileId.length,
         evSize: clean.evidenceFileSize,
+        jsFail,
         probes: `${c1}/${c2}/${c3}/${c4}`,
       };
       handleFirestoreError(new Error(`${baseMsg} [extDiag:${JSON.stringify(diag)}]`), OperationType.CREATE, path);
