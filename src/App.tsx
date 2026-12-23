@@ -6,7 +6,7 @@ import { LayoutShell } from './components/LayoutShell';
 import { filterScopedProfilesForViewer } from './components/StaffScopeSelector';
 import { ToastProvider } from './components/Toast';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { isCountableStaff } from './lib/constants';
+import { BOOTSTRAP_ADMIN_EMAIL, isCountableStaff } from './lib/constants';
 import { testConnection } from './lib/firebase';
 import { AcademicQualificationsPage } from './pages/AcademicQualificationsPage';
 import { AdminPage } from './pages/AdminPage';
@@ -277,6 +277,9 @@ const AppContent: React.FC = () => {
       const expectedCenterName = targetCenterName || (centerChanged ? '' : existing.centerName || '');
       const expectedDeptName = targetDeptName || (deptChanged ? '' : existing.departmentName || '');
 
+      const isSuperAdmin =
+        u.role === 'L0' || targetEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+
       if (
         existing.staffId !== sid ||
         existing.uid !== u.uid ||
@@ -287,10 +290,14 @@ const AppContent: React.FC = () => {
         existing.centerName !== expectedCenterName ||
         existing.departmentId !== targetDeptId ||
         existing.departmentName !== expectedDeptName ||
-        existing.status !== targetStatus
+        existing.status !== targetStatus ||
+        (isSuperAdmin &&
+          (existing.unit !== 'TIADA MAKLUMAT' ||
+            existing.orgPosition !== 'TIADA MAKLUMAT' ||
+            existing.headOfDepartment !== 'TIADA MAKLUMAT'))
       ) {
         diffParts.push(
-          `U:${existing.staffId}->${sid}:${u.uid}:${targetName}:${u.role}:${targetCenterId}:${targetDeptId}:${targetStatus}`
+          `U:${existing.staffId}->${sid}:${u.uid}:${targetName}:${u.role}:${targetCenterId}:${targetDeptId}:${targetStatus}${isSuperAdmin ? ':SA' : ''}`
         );
       }
     }
@@ -355,8 +362,12 @@ const AppContent: React.FC = () => {
       const deptChanged = existing ? existing.departmentId !== departmentId : true;
       const centerName = org?.name || (centerChanged ? '' : existing?.centerName || '');
       const departmentName = dept?.name || (deptChanged ? '' : existing?.departmentName || '');
+      const isSuperAdmin =
+        u.role === 'L0' || rawEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
       const headOfCenter = org?.headName || (centerChanged ? '' : existing?.headOfCenter || '');
-      const headOfDepartment = dept?.headName || (deptChanged ? '' : existing?.headOfDepartment || '');
+      const headOfDepartment = isSuperAdmin
+        ? 'TIADA MAKLUMAT'
+        : dept?.headName || (deptChanged ? '' : existing?.headOfDepartment || '');
       const mappedStatus = mapAccountStatusToProfileStatus(u.status);
       const isLecturer =
         typeof existing?.isLecturer === 'boolean' ? existing.isLecturer : isLecturerRole(u.role);
@@ -377,6 +388,9 @@ const AppContent: React.FC = () => {
           centerName,
           departmentId,
           departmentName,
+          ...(isSuperAdmin
+            ? { unit: 'TIADA MAKLUMAT', orgPosition: 'TIADA MAKLUMAT' }
+            : {}),
           headOfCenter,
           headOfDepartment,
           status: mappedStatus,
@@ -398,8 +412,8 @@ const AppContent: React.FC = () => {
           centerName,
           departmentId,
           departmentName,
-          unit: '',
-          orgPosition: '',
+          unit: isSuperAdmin ? 'TIADA MAKLUMAT' : '',
+          orgPosition: isSuperAdmin ? 'TIADA MAKLUMAT' : '',
           headOfCenter,
           headOfDepartment,
           highestQualification: '',

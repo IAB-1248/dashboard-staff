@@ -392,7 +392,7 @@ export function generateProfessionalProfilePdf(
       ['Gred Hakiki', profile.grade],
       ['Gred KUP', profile.kupGrade],
       ['Skim Perkhidmatan', profile.scheme],
-      ['Tarikh Lantikan', pii?.appointmentDate],
+      ['Tarikh Lantikan Pertama', pii?.appointmentDate],
       ['Status Perkhidmatan', pii?.serviceStatus],
       ['Pengalaman Perkhidmatan', yearsVal],
       ['Pusat', profile.centerName],

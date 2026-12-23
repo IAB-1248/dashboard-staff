@@ -363,7 +363,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
         { label: 'Gred Hakiki', value: p.grade, mono: true },
         { label: 'Gred KUP', value: p.kupGrade, mono: true },
         { label: 'Skim Perkhidmatan', value: p.scheme },
-        { label: 'Tarikh Lantikan', value: pii?.appointmentDate, mono: true },
+        { label: 'Tarikh Lantikan Pertama', value: pii?.appointmentDate, mono: true },
         { label: 'Status Perkhidmatan', value: pii?.serviceStatus },
         {
           label: 'Pengalaman Perkhidmatan',

@@ -1152,6 +1152,13 @@ export function isLecturerRole(role?: UserRole): boolean {
   return role === 'L1' || role === 'L2' || role === 'L3';
 }
 
+export function isSuperAdminIdentity(role?: UserRole, email?: string): boolean {
+  return (
+    role === 'L0' ||
+    (email || '').trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
+  );
+}
+
 function buildBaselineStaffProfilePayload(params: {
   staffId: string;
   uid: string;
@@ -1175,6 +1182,7 @@ function buildBaselineStaffProfilePayload(params: {
     rawEmail.length >= 3 ? rawEmail : `${params.staffId.toLowerCase()}@iab.moe.gov.my`,
     200
   );
+  const superAdmin = isSuperAdminIdentity(params.role, safeEmail);
   return {
     id: clipUtf8(params.staffId, 128),
     staffId: clipUtf8(params.staffId, 128),
@@ -1193,10 +1201,12 @@ function buildBaselineStaffProfilePayload(params: {
     centerName: clipUtf8((params.centerName || '').trim(), 160),
     departmentId: clipUtf8(params.departmentId || '', 64),
     departmentName: clipUtf8((params.departmentName || '').trim(), 160),
-    unit: '',
-    orgPosition: '',
+    unit: superAdmin ? 'TIADA MAKLUMAT' : '',
+    orgPosition: superAdmin ? 'TIADA MAKLUMAT' : '',
     headOfCenter: clipUtf8((params.headOfCenter || '').trim(), 160),
-    headOfDepartment: clipUtf8((params.headOfDepartment || '').trim(), 160),
+    headOfDepartment: superAdmin
+      ? 'TIADA MAKLUMAT'
+      : clipUtf8((params.headOfDepartment || '').trim(), 160),
     highestQualification: '',
     primaryExpertise: '',
     secondaryExpertise: '',
@@ -1739,10 +1749,16 @@ export async function adminUpdateUserAccount(
           centerName: centerName || (centerChanged ? '' : clipUtf8(existing.centerName, 160)),
           departmentId: nextDepartmentId,
           departmentName: departmentName || (deptChanged ? '' : clipUtf8(existing.departmentName, 160)),
-          unit: clipUtf8(existing.unit, 120),
-          orgPosition: clipUtf8(existing.orgPosition, 120),
+          unit: isSuperAdminIdentity(nextRole, safeEmailForProfile)
+            ? 'TIADA MAKLUMAT'
+            : clipUtf8(existing.unit, 120),
+          orgPosition: isSuperAdminIdentity(nextRole, safeEmailForProfile)
+            ? 'TIADA MAKLUMAT'
+            : clipUtf8(existing.orgPosition, 120),
           headOfCenter: orgHeadName || (centerChanged ? '' : clipUtf8(existing.headOfCenter, 160)),
-          headOfDepartment: deptHeadName || (deptChanged ? '' : clipUtf8(existing.headOfDepartment, 160)),
+          headOfDepartment: isSuperAdminIdentity(nextRole, safeEmailForProfile)
+            ? 'TIADA MAKLUMAT'
+            : deptHeadName || (deptChanged ? '' : clipUtf8(existing.headOfDepartment, 160)),
           highestQualification: clipUtf8(existing.highestQualification, 80),
           primaryExpertise: clipUtf8(existing.primaryExpertise, 160),
           secondaryExpertise: clipUtf8(existing.secondaryExpertise, 160),
@@ -2099,8 +2115,11 @@ export async function syncStaffProfilesFromUsers(params: {
       const deptChanged = existing.departmentId !== departmentId;
       const nextCenterName = centerName || (centerChanged ? '' : existing.centerName || '');
       const nextDepartmentName = departmentName || (deptChanged ? '' : existing.departmentName || '');
+      const isSuperAdmin = isSuperAdminIdentity(u.role, targetEmail);
       const nextHeadOfCenter = orgHeadName || (centerChanged ? '' : existing.headOfCenter || '');
-      const nextHeadOfDepartment = deptHeadName || (deptChanged ? '' : existing.headOfDepartment || '');
+      const nextHeadOfDepartment = isSuperAdmin
+        ? 'TIADA MAKLUMAT'
+        : deptHeadName || (deptChanged ? '' : existing.headOfDepartment || '');
 
       const needsUpdate =
         existing.uid !== u.uid ||
@@ -2111,7 +2130,11 @@ export async function syncStaffProfilesFromUsers(params: {
         existing.centerName !== nextCenterName ||
         existing.departmentId !== departmentId ||
         existing.departmentName !== nextDepartmentName ||
-        existing.status !== targetStatus;
+        existing.status !== targetStatus ||
+        (isSuperAdmin &&
+          (existing.unit !== 'TIADA MAKLUMAT' ||
+            existing.orgPosition !== 'TIADA MAKLUMAT' ||
+            existing.headOfDepartment !== 'TIADA MAKLUMAT'));
 
       if (needsUpdate && isValidFirestoreDocId(existing.staffId)) {
         try {
@@ -2126,6 +2149,9 @@ export async function syncStaffProfilesFromUsers(params: {
             centerName: nextCenterName,
             departmentId,
             departmentName: nextDepartmentName,
+            ...(isSuperAdmin
+              ? { unit: 'TIADA MAKLUMAT', orgPosition: 'TIADA MAKLUMAT' }
+              : {}),
             headOfCenter: nextHeadOfCenter,
             headOfDepartment: nextHeadOfDepartment,
             status: targetStatus,

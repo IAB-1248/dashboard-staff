@@ -17,6 +17,7 @@ import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  BOOTSTRAP_ADMIN_EMAIL,
   DEFAULT_SERVICE_SCHEMES,
   DEFAULT_SERVICE_STATUSES,
   SERVICE_GRADES_HAKIKI,
@@ -263,6 +264,15 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       setScheme(p?.scheme || 'Pegawai Perkhidmatan Pendidikan');
       const resolvedStubRole =
         p?.role || targetStub?.role || (isOwnProfile ? userAccount.role : undefined);
+      const resolvedTargetEmail = (
+        p?.officialEmail ||
+        (isOwnProfile ? userAccount.email : targetStub?.officialEmail || '')
+      )
+        .trim()
+        .toLowerCase();
+      const isSuperAdminTarget =
+        resolvedStubRole === 'L0' ||
+        resolvedTargetEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
       setIsLecturer(
         typeof p?.isLecturer === 'boolean'
           ? p.isLecturer
@@ -286,10 +296,18 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       const did = p?.departmentId || targetStub?.departmentId || (isOwnProfile ? userAccount.departmentId : '') || '';
       setCenterId(cid);
       setDepartmentId(did);
-      setUnit(p?.unit || 'TIADA');
-      setOrgPosition(p?.orgPosition || 'TIADA');
+      setUnit(
+        isSuperAdminTarget
+          ? 'TIADA MAKLUMAT'
+          : p?.unit || 'TIADA'
+      );
+      setOrgPosition(
+        isSuperAdminTarget
+          ? 'TIADA MAKLUMAT'
+          : p?.orgPosition || 'TIADA'
+      );
       setHeadOfCenter(p?.headOfCenter || '');
-      setHeadOfDepartment(p?.headOfDepartment || '');
+      setHeadOfDepartment(isSuperAdminTarget ? 'TIADA MAKLUMAT' : p?.headOfDepartment || '');
 
       setPrimaryExpertise(exp?.primaryExpertise || p?.primaryExpertise || '');
       setSecondaryExpertise(exp?.secondaryExpertise || p?.secondaryExpertise || '');
@@ -329,11 +347,6 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
     [departments, centerId]
   );
 
-  const selectedCenter = organizations.find((c) => c.id === centerId);
-  const selectedDept = departments.find((d) => d.id === departmentId);
-  const resolvedHeadOfCenter = selectedCenter?.headName?.trim() || 'TIADA MAKLUMAT';
-  const resolvedHeadOfDepartment = selectedDept?.headName?.trim() || 'TIADA MAKLUMAT';
-
   const activeProfileStub = useMemo(
     () => profiles.find((x) => x.staffId === effectiveStaffId),
     [profiles, effectiveStaffId]
@@ -341,6 +354,24 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
 
   const resolvedRoleForCompletion =
     profile?.role || activeProfileStub?.role || (isOwnProfile ? userAccount?.role : undefined);
+  const resolvedEmailForSuperAdmin = (
+    officialEmail ||
+    profile?.officialEmail ||
+    activeProfileStub?.officialEmail ||
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  const isSuperAdminProfile =
+    resolvedRoleForCompletion === 'L0' ||
+    resolvedEmailForSuperAdmin === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+
+  const selectedCenter = organizations.find((c) => c.id === centerId);
+  const selectedDept = departments.find((d) => d.id === departmentId);
+  const resolvedHeadOfCenter = selectedCenter?.headName?.trim() || 'TIADA MAKLUMAT';
+  const resolvedHeadOfDepartment = isSuperAdminProfile
+    ? 'TIADA MAKLUMAT'
+    : selectedDept?.headName?.trim() || 'TIADA MAKLUMAT';
 
   const liveCompletion = useMemo(() => {
     return computeProfileCompletion({
@@ -421,7 +452,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       !serviceStatus.trim() ||
       (!isKetuaPusat && !departmentId.trim())
     ) {
-      showToast('error', 'Sila lengkapkan semua maklumat wajib: Nama Penuh, Emel Rasmi, Jantina, Jawatan, Gred Hakiki, Skim Perkhidmatan, Tarikh Lantikan, Status Perkhidmatan dan Jabatan.');
+      showToast('error', 'Sila lengkapkan semua maklumat wajib: Nama Penuh, Emel Rasmi, Jantina, Jawatan, Gred Hakiki, Skim Perkhidmatan, Tarikh Lantikan Pertama, Status Perkhidmatan dan Jabatan.');
       return;
     }
 
@@ -465,8 +496,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
           centerName,
           departmentId: resolvedDeptId,
           departmentName: resolvedDeptName,
-          unit: unit.trim(),
-          orgPosition: orgPosition.trim(),
+          unit: isSuperAdminProfile && (!unit.trim() || unit.trim().toUpperCase() === 'TIADA') ? 'TIADA MAKLUMAT' : unit.trim(),
+          orgPosition: isSuperAdminProfile && (!orgPosition.trim() || orgPosition.trim().toUpperCase() === 'TIADA') ? 'TIADA MAKLUMAT' : orgPosition.trim(),
           headOfCenter: resolvedHeadOfCenter,
           headOfDepartment: resolvedHeadOfDepartment,
           highestQualification:
@@ -768,8 +799,11 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
             )}
           </div>
 
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-[11px] text-slate-500 font-mono-tabular">
+              Kemaskini: {formatKemaskiniTimestamp(profileUpdatedAt) || '-'}
+            </span>
+            {canEdit && (
               <button
                 type="button"
                 onClick={() => setEditModalOpen(true)}
@@ -777,8 +811,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
               >
                 <Edit3 className="w-3.5 h-3.5" /> Kemas Kini
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
@@ -799,14 +833,11 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
             </button>
           )}
         </div>
-        <div className="text-left sm:text-right space-y-0.5">
+        <div className="text-left sm:text-right">
           <p className="text-[11px] text-slate-500">
             {userAccount?.role === 'L4' || userAccount?.role === 'L5'
               ? 'Kelulusan Akademik, Pengalaman Mengajar & Kompetensi boleh diakses terus melalui menu sisi.'
               : 'Kelulusan Akademik, Pengalaman Mengajar, Fungsi 1–6 & Kompetensi boleh diakses terus melalui menu sisi.'}
-          </p>
-          <p className="text-[11px] text-slate-500 font-mono-tabular">
-            Kemaskini: {formatKemaskiniTimestamp(profileUpdatedAt) || '-'}
           </p>
         </div>
       </div>
@@ -890,9 +921,20 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
           <h3 className="text-base font-bold text-[#0B1F3B] mb-4">B. Maklumat Perkhidmatan</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Jawatan <span className="text-red-500">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Jawatan <span className="text-red-500">*</span>
+                </label>
+                {userAccount?.isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('position')}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                  >
+                    <Settings className="w-3 h-3" /> Edit (Admin)
+                  </button>
+                )}
+              </div>
               <select
                 disabled
                 value={position}
@@ -910,9 +952,20 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Gred Hakiki <span className="text-red-500">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Gred Hakiki <span className="text-red-500">*</span>
+                </label>
+                {userAccount?.isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('grade')}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                  >
+                    <Settings className="w-3 h-3" /> Edit (Admin)
+                  </button>
+                )}
+              </div>
               <select
                 disabled
                 value={grade}
@@ -947,9 +1000,20 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Skim Perkhidmatan <span className="text-red-500">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Skim Perkhidmatan <span className="text-red-500">*</span>
+                </label>
+                {userAccount?.isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('scheme')}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                  >
+                    <Settings className="w-3 h-3" /> Edit (Admin)
+                  </button>
+                )}
+              </div>
               <select
                 disabled
                 value={scheme}
@@ -968,7 +1032,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Tarikh Lantikan <span className="text-red-500">*</span>
+                Tarikh Lantikan Pertama <span className="text-red-500">*</span>
               </label>
               <input
                 type="date"
@@ -978,9 +1042,20 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Status Perkhidmatan <span className="text-red-500">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Status Perkhidmatan <span className="text-red-500">*</span>
+                </label>
+                {userAccount?.isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('status')}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                  >
+                    <Settings className="w-3 h-3" /> Edit (Admin)
+                  </button>
+                )}
+              </div>
               <select
                 disabled
                 value={serviceStatus}
@@ -1009,20 +1084,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-100 text-slate-700 cursor-not-allowed font-mono-tabular"
               />
               <p className="text-[11px] text-slate-500 mt-1">
-                Dikira secara automatik berdasarkan Tarikh Lantikan.
+                Dikira secara automatik berdasarkan Tarikh Lantikan Pertama.
               </p>
-            </div>
-            <div className="sm:col-span-2 lg:col-span-3 flex items-center gap-3 pt-1">
-              <input
-                id="isLecturerViewCheck"
-                type="checkbox"
-                disabled
-                checked={isLecturer}
-                className="w-4 h-4 accent-[#0B1F3B]"
-              />
-              <label htmlFor="isLecturerViewCheck" className="text-sm text-slate-700">
-                Pegawai merupakan Pensyarah / Tenaga Pengajar IAB
-              </label>
             </div>
           </div>
         </div>
@@ -1357,7 +1420,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Tarikh Lantikan <span className="text-red-500">*</span>
+                      Tarikh Lantikan Pertama <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="date"
@@ -1415,21 +1478,8 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-slate-100 text-slate-700 cursor-not-allowed font-mono-tabular"
                     />
                     <p className="text-[11px] text-slate-500 mt-1">
-                      Dikira secara automatik berdasarkan Tarikh Lantikan.
+                      Dikira secara automatik berdasarkan Tarikh Lantikan Pertama.
                     </p>
-                  </div>
-                  <div className="sm:col-span-2 lg:col-span-3 flex items-center gap-3 pt-1">
-                    <input
-                      id="isLecturerCheck"
-                      type="checkbox"
-                      disabled={saving}
-                      checked={isLecturer}
-                      onChange={(e) => setIsLecturer(e.target.checked)}
-                      className="w-4 h-4 accent-[#0B1F3B]"
-                    />
-                    <label htmlFor="isLecturerCheck" className="text-sm text-slate-700 cursor-pointer">
-                      Pegawai merupakan Pensyarah / Tenaga Pengajar IAB
-                    </label>
                   </div>
                 </div>
               </div>
