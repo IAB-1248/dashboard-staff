@@ -630,13 +630,63 @@ export async function uploadFileToDrive(params: {
   }
   writeVault(vault);
 
+  const uploadedId = res.data.id;
+  const uploadedName = res.data.name || params.fileName;
+  const uploadedMime = res.data.mimeType || params.mimeType;
+  if (params.isPhoto && uploadedMime.startsWith('image/') && params.buffer.length <= MAX_CACHED_IMAGE_BYTES) {
+    setCachedImageFile(uploadedId, {
+      name: uploadedName,
+      mimeType: uploadedMime,
+      buffer: params.buffer,
+    });
+  }
+
   return {
-    fileId: res.data.id,
+    fileId: uploadedId,
     folderId: staffFolderId,
-    fileName: res.data.name || params.fileName,
-    mimeType: res.data.mimeType || params.mimeType,
+    fileName: uploadedName,
+    mimeType: uploadedMime,
     size: Number(res.data.size || params.buffer.length),
   };
+}
+
+const MAX_CACHED_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_CACHED_IMAGE_ENTRIES = 150;
+const IMAGE_CACHE_TTL_MS = 10 * 60 * 1000;
+
+interface CachedImageEntry {
+  name: string;
+  mimeType: string;
+  buffer: Buffer;
+  expiresAt: number;
+}
+
+const driveImageCache = new Map<string, CachedImageEntry>();
+const pendingDriveDownloads = new Map<
+  string,
+  Promise<{ name: string; mimeType: string; size: number; buffer?: Buffer; stream?: NodeJS.ReadableStream }>
+>();
+
+function setCachedImageFile(fileId: string, entry: Omit<CachedImageEntry, 'expiresAt'>) {
+  if (entry.buffer.length > MAX_CACHED_IMAGE_BYTES) return;
+  if (driveImageCache.has(fileId)) {
+    driveImageCache.delete(fileId);
+  } else if (driveImageCache.size >= MAX_CACHED_IMAGE_ENTRIES) {
+    const oldestKey = driveImageCache.keys().next().value;
+    if (oldestKey) driveImageCache.delete(oldestKey);
+  }
+  driveImageCache.set(fileId, {
+    ...entry,
+    expiresAt: Date.now() + IMAGE_CACHE_TTL_MS,
+  });
+}
+
+export function invalidateDriveFileCache(fileId?: string) {
+  if (!fileId) {
+    driveImageCache.clear();
+    return;
+  }
+  driveImageCache.delete(fileId);
 }
 
 export async function replaceDriveFileContent(params: {
@@ -645,6 +695,7 @@ export async function replaceDriveFileContent(params: {
   fileName: string;
   mimeType: string;
 }) {
+  invalidateDriveFileCache(params.fileId);
   const { drive } = await getAuthenticatedDriveClient();
   const res = await drive.files.update({
     fileId: params.fileId,
@@ -665,32 +716,94 @@ export async function replaceDriveFileContent(params: {
   };
 }
 
-export async function streamDriveFile(fileId: string) {
-  const scriptUrl = getAppsScriptUrl();
-  if (scriptUrl) {
-    const res = await fetch(scriptUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'download', fileId }),
-    });
-    const text = await res.text();
-    if (text.trim().toLowerCase().startsWith('<!doctype') || text.trim().toLowerCase().startsWith('<html')) {
-      throw new Error('Google Apps Script memulangkan halaman HTML.');
-    }
-    const json = JSON.parse(text);
-    if (!res.ok || !json.ok || !json.fileBase64) {
-      throw new Error(json.error || 'Gagal memuat turun fail melalui Google Apps Script.');
-    }
-    const buffer = Buffer.from(json.fileBase64, 'base64');
+async function readStreamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+export async function streamDriveFile(fileId: string): Promise<{
+  name: string;
+  mimeType: string;
+  size: number;
+  buffer?: Buffer;
+  stream: NodeJS.ReadableStream;
+}> {
+  const cached = driveImageCache.get(fileId);
+  if (cached && cached.expiresAt > Date.now()) {
+    // Refresh LRU order
+    driveImageCache.delete(fileId);
+    driveImageCache.set(fileId, cached);
     return {
-      name: json.fileName || 'dokumen',
-      mimeType: json.mimeType || 'application/octet-stream',
-      size: buffer.length,
-      stream: Readable.from(buffer),
+      name: cached.name,
+      mimeType: cached.mimeType,
+      size: cached.buffer.length,
+      buffer: cached.buffer,
+      stream: Readable.from(cached.buffer),
     };
   }
+  if (cached) {
+    driveImageCache.delete(fileId);
+  }
 
-  const { drive, vault } = await getAuthenticatedDriveClient();
+  const pending = pendingDriveDownloads.get(fileId);
+  if (pending) {
+    const resolved = await pending;
+    if (resolved.buffer) {
+      return {
+        name: resolved.name,
+        mimeType: resolved.mimeType,
+        size: resolved.size,
+        buffer: resolved.buffer,
+        stream: Readable.from(resolved.buffer),
+      };
+    }
+  }
+
+  const scriptUrl = getAppsScriptUrl();
+  if (scriptUrl) {
+    const task = (async () => {
+      const res = await fetch(scriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'download', fileId }),
+      });
+      const text = await res.text();
+      if (text.trim().toLowerCase().startsWith('<!doctype') || text.trim().toLowerCase().startsWith('<html')) {
+        throw new Error('Google Apps Script memulangkan halaman HTML.');
+      }
+      const json = JSON.parse(text);
+      if (!res.ok || !json.ok || !json.fileBase64) {
+        throw new Error(json.error || 'Gagal memuat turun fail melalui Google Apps Script.');
+      }
+      const buffer = Buffer.from(json.fileBase64, 'base64');
+      const name = json.fileName || 'dokumen';
+      const mimeType = json.mimeType || 'application/octet-stream';
+      if (mimeType.startsWith('image/') && buffer.length <= MAX_CACHED_IMAGE_BYTES) {
+        setCachedImageFile(fileId, { name, mimeType, buffer });
+      }
+      return {
+        name,
+        mimeType,
+        size: buffer.length,
+        buffer,
+      };
+    })();
+    pendingDriveDownloads.set(fileId, task);
+    try {
+      const result = await task;
+      return {
+        ...result,
+        stream: Readable.from(result.buffer!),
+      };
+    } finally {
+      pendingDriveDownloads.delete(fileId);
+    }
+  }
+
+  const { drive } = await getAuthenticatedDriveClient();
   const meta = await drive.files.get({
     fileId,
     fields: 'id, name, mimeType, size, trashed',
@@ -698,14 +811,45 @@ export async function streamDriveFile(fileId: string) {
   if (meta.data.trashed) {
     throw new Error('FILE_NOT_FOUND: Fail telah dipadam.');
   }
+  const name = meta.data.name || 'dokumen';
+  const mimeType = meta.data.mimeType || 'application/octet-stream';
+  const size = Number(meta.data.size || 0);
+
+  if (mimeType.startsWith('image/') && size <= MAX_CACHED_IMAGE_BYTES) {
+    const task = (async () => {
+      const mediaRes = await drive.files.get(
+        { fileId, alt: 'media' },
+        { responseType: 'stream' }
+      );
+      const buffer = await readStreamToBuffer(mediaRes.data as NodeJS.ReadableStream);
+      setCachedImageFile(fileId, { name, mimeType, buffer });
+      return {
+        name,
+        mimeType,
+        size: buffer.length,
+        buffer,
+      };
+    })();
+    pendingDriveDownloads.set(fileId, task);
+    try {
+      const result = await task;
+      return {
+        ...result,
+        stream: Readable.from(result.buffer!),
+      };
+    } finally {
+      pendingDriveDownloads.delete(fileId);
+    }
+  }
+
   const mediaRes = await drive.files.get(
     { fileId, alt: 'media' },
     { responseType: 'stream' }
   );
   return {
-    name: meta.data.name || 'dokumen',
-    mimeType: meta.data.mimeType || 'application/octet-stream',
-    size: Number(meta.data.size || 0),
+    name,
+    mimeType,
+    size,
     stream: mediaRes.data as NodeJS.ReadableStream,
   };
 }
@@ -724,6 +868,7 @@ export async function getDriveFileMetadata(fileId: string) {
 }
 
 export async function deleteDriveFile(fileId: string) {
+  invalidateDriveFileCache(fileId);
   const scriptUrl = getAppsScriptUrl();
   if (scriptUrl) {
     const res = await fetch(scriptUrl, {

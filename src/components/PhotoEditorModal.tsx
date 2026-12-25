@@ -211,30 +211,31 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
     setSaving(true);
     setErrorMsg(null);
     try {
-      // Render clean 512x512 1:1 output without grid lines
+      // Render compact 360x360 JPEG 1:1 output for fast avatar loading
+      const outSize = 360;
       const outCanvas = document.createElement('canvas');
-      outCanvas.width = 512;
-      outCanvas.height = 512;
+      outCanvas.width = outSize;
+      outCanvas.height = outSize;
       const outCtx = outCanvas.getContext('2d');
       if (!outCtx) throw new Error('Kanvas tidak disokong.');
 
       const previewSize = canvasRef.current?.width || 320;
-      const ratio = 512 / previewSize;
-      const baseScale = Math.max(512 / imageEl.width, 512 / imageEl.height);
+      const ratio = outSize / previewSize;
+      const baseScale = Math.max(outSize / imageEl.width, outSize / imageEl.height);
       const drawW = imageEl.width * baseScale * zoom;
       const drawH = imageEl.height * baseScale * zoom;
-      const dx = (512 - drawW) / 2 + cropX * ratio;
-      const dy = (512 - drawH) / 2 + cropY * ratio;
+      const dx = (outSize - drawW) / 2 + cropX * ratio;
+      const dy = (outSize - drawH) / 2 + cropY * ratio;
 
       outCtx.fillStyle = '#FFFFFF';
-      outCtx.fillRect(0, 0, 512, 512);
+      outCtx.fillRect(0, 0, outSize, outSize);
       outCtx.drawImage(imageEl, dx, dy, drawW, drawH);
 
       const displayBlob = await new Promise<Blob>((resolve, reject) => {
         outCanvas.toBlob(
           (b) => (b ? resolve(b) : reject(new Error('Gagal memproses gambar 1:1.'))),
-          'image/png',
-          0.92
+          'image/jpeg',
+          0.86
         );
       });
 

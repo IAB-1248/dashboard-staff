@@ -171,6 +171,28 @@ export async function firestoreQueryByFieldAsCaller(
   return results;
 }
 
+const USER_DOC_CACHE_TTL_MS = 30 * 1000;
+const userDocCache = new Map<string, { expiresAt: number; userDoc: Record<string, any> | null }>();
+
+const DRIVE_READ_ACCESS_TTL_MS = 60 * 1000;
+const driveReadAccessCache = new Map<
+  string,
+  { expiresAt: number; result: { allowed: boolean; recordType?: string; ownerUid?: string; staffId?: string } }
+>();
+
+export function invalidateDriveAccessCache(driveFileId?: string) {
+  if (!driveFileId) {
+    driveReadAccessCache.clear();
+    return;
+  }
+  const suffix = `:${driveFileId}`;
+  for (const key of driveReadAccessCache.keys()) {
+    if (key.endsWith(suffix)) {
+      driveReadAccessCache.delete(key);
+    }
+  }
+}
+
 export async function verifyBearerCaller(req: Request): Promise<CallerContext> {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
@@ -198,10 +220,20 @@ export async function verifyBearerCaller(req: Request): Promise<CallerContext> {
   }
 
   let userDoc: Record<string, any> | null = null;
-  try {
-    userDoc = await firestoreGetAsCaller(`users/${uid}`, idToken);
-  } catch {
-    userDoc = null;
+  const cachedUser = userDocCache.get(uid);
+  if (cachedUser && cachedUser.expiresAt > Date.now()) {
+    userDoc = cachedUser.userDoc;
+  } else {
+    try {
+      userDoc = await firestoreGetAsCaller(`users/${uid}`, idToken);
+    } catch {
+      userDoc = null;
+    }
+    if (userDocCache.size >= 500) {
+      const oldestKey = userDocCache.keys().next().value;
+      if (oldestKey) userDocCache.delete(oldestKey);
+    }
+    userDocCache.set(uid, { expiresAt: Date.now() + USER_DOC_CACHE_TTL_MS, userDoc });
   }
 
   const isBootstrapAdmin = email === BOOTSTRAP_ADMIN_EMAIL && emailVerified;
@@ -325,8 +357,52 @@ export async function verifyDriveFileAccess(
     return { allowed: true, recordType: 'admin' };
   }
 
-  // 1. Check certificates
-  const certs = await firestoreQueryByFieldAsCaller('certificates', 'driveFileId', driveFileId, caller.idToken, 10);
+  const readCacheKey = `${caller.uid}:${caller.role}:${caller.staffId}:${driveFileId}`;
+  if (mode === 'read') {
+    const cached = driveReadAccessCache.get(readCacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.result;
+    }
+  }
+
+  const cacheAndReturnRead = (result: { allowed: boolean; recordType?: string; ownerUid?: string; staffId?: string }) => {
+    if (mode === 'read' && result.allowed) {
+      if (driveReadAccessCache.size >= 1000) {
+        const oldestKey = driveReadAccessCache.keys().next().value;
+        if (oldestKey) driveReadAccessCache.delete(oldestKey);
+      }
+      driveReadAccessCache.set(readCacheKey, {
+        expiresAt: Date.now() + DRIVE_READ_ACCESS_TTL_MS,
+        result,
+      });
+    }
+    return result;
+  };
+
+  // Run primary equality lookups in parallel so profile photos do not wait behind certificates
+  const [certs, displayPhotos, origPhotos, gens] = await Promise.all([
+    firestoreQueryByFieldAsCaller('certificates', 'driveFileId', driveFileId, caller.idToken, 10),
+    firestoreQueryByFieldAsCaller('profile_photos', 'displayDriveFileId', driveFileId, caller.idToken, 10),
+    firestoreQueryByFieldAsCaller('profile_photos', 'originalDriveFileId', driveFileId, caller.idToken, 10),
+    firestoreQueryByFieldAsCaller('generated_profiles', 'driveFileId', driveFileId, caller.idToken, 10),
+  ]);
+
+  // 1. Check profile photos first (most frequent inline asset requests)
+  if (displayPhotos.length > 0) {
+    const photo = displayPhotos[0];
+    if (mode === 'write') {
+      return { allowed: photo.uid === caller.uid || (Boolean(caller.staffId) && photo.staffId === caller.staffId), recordType: 'profile_photo', ownerUid: String(photo.uid || ''), staffId: String(photo.staffId || '') };
+    }
+    return cacheAndReturnRead({ allowed: caller.isActive, recordType: 'profile_photo', ownerUid: String(photo.uid || ''), staffId: String(photo.staffId || '') });
+  }
+
+  if (origPhotos.length > 0) {
+    const photo = origPhotos[0];
+    const isOwner = photo.uid === caller.uid || (Boolean(caller.staffId) && photo.staffId === caller.staffId);
+    return cacheAndReturnRead({ allowed: mode === 'read' ? (caller.isActive && isOwner) : isOwner, recordType: 'profile_photo_original', ownerUid: String(photo.uid || ''), staffId: String(photo.staffId || '') });
+  }
+
+  // 2. Check certificates
   if (certs.length > 0) {
     const cert = certs[0];
     if (mode === 'write') {
@@ -341,35 +417,17 @@ export async function verifyDriveFileAccess(
        (caller.role === 'L2' && cert.departmentId === caller.departmentId) ||
        caller.role === 'L3' || caller.role === 'L4' || caller.role === 'L5');
     if (readAllowed) {
-      return { allowed: true, recordType: 'certificate', ownerUid: String(cert.uid || ''), staffId: String(cert.staffId || '') };
+      return cacheAndReturnRead({ allowed: true, recordType: 'certificate', ownerUid: String(cert.uid || ''), staffId: String(cert.staffId || '') });
     }
-  }
-
-  // 2. Check profile photos (displayDriveFileId or originalDriveFileId)
-  const displayPhotos = await firestoreQueryByFieldAsCaller('profile_photos', 'displayDriveFileId', driveFileId, caller.idToken, 10);
-  if (displayPhotos.length > 0) {
-    const photo = displayPhotos[0];
-    if (mode === 'write') {
-      return { allowed: photo.uid === caller.uid || (Boolean(caller.staffId) && photo.staffId === caller.staffId), recordType: 'profile_photo', ownerUid: String(photo.uid || ''), staffId: String(photo.staffId || '') };
-    }
-    return { allowed: caller.isActive, recordType: 'profile_photo', ownerUid: String(photo.uid || ''), staffId: String(photo.staffId || '') };
-  }
-
-  const origPhotos = await firestoreQueryByFieldAsCaller('profile_photos', 'originalDriveFileId', driveFileId, caller.idToken, 10);
-  if (origPhotos.length > 0) {
-    const photo = origPhotos[0];
-    const isOwner = photo.uid === caller.uid || (Boolean(caller.staffId) && photo.staffId === caller.staffId);
-    return { allowed: mode === 'read' ? (caller.isActive && isOwner) : isOwner, recordType: 'profile_photo_original', ownerUid: String(photo.uid || ''), staffId: String(photo.staffId || '') };
   }
 
   // 3. Check generated profiles
-  const gens = await firestoreQueryByFieldAsCaller('generated_profiles', 'driveFileId', driveFileId, caller.idToken, 10);
   if (gens.length > 0) {
     const gen = gens[0];
     if (mode === 'write') {
       return { allowed: gen.uid === caller.uid, recordType: 'generated_profile', ownerUid: String(gen.uid || ''), staffId: String(gen.staffId || '') };
     }
-    return { allowed: caller.isActive, recordType: 'generated_profile', ownerUid: String(gen.uid || ''), staffId: String(gen.staffId || '') };
+    return cacheAndReturnRead({ allowed: caller.isActive, recordType: 'generated_profile', ownerUid: String(gen.uid || ''), staffId: String(gen.staffId || '') });
   }
 
   // 3b. Check external_contributions evidence files (strictly owner, L1 center, L2 department, or Admin)

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import dotenv from 'dotenv';
 import {
   firestoreGetAsCaller,
+  invalidateDriveAccessCache,
   requireActiveStaff,
   requireAdmin,
   requireVerifiedAuth,
@@ -421,9 +422,11 @@ app.post(
         uploadedIds.push(originalRes.fileId);
       }
 
+      const displayExt =
+        displayFile.mimetype === 'image/jpeg' || displayFile.mimetype === 'image/jpg' ? 'jpg' : 'png';
       const displayRes = await uploadFileToDrive({
         buffer: displayFile.buffer,
-        fileName: `DISPLAY_1x1_${identity.filePrefix}_${Date.now()}.png`,
+        fileName: `DISPLAY_1x1_${identity.filePrefix}_${Date.now()}.${displayExt}`,
         mimeType: displayFile.mimetype,
         staffId,
         staffName: identity.staffName,
@@ -468,12 +471,18 @@ app.get('/api/drive/file/:id', requireActiveStaff, async (req, res) => {
 
     const file = await streamDriveFile(fileId);
     const download = req.query.download === '1';
+    const isInlineImage = !download && file.mimeType.startsWith('image/');
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader(
       'Content-Disposition',
       `${download ? 'attachment' : 'inline'}; filename="${encodeURIComponent(file.name)}"`
     );
-    res.setHeader('Cache-Control', 'private, max-age=120');
+    res.setHeader('Cache-Control', isInlineImage ? 'private, max-age=86400' : 'private, max-age=120');
+    if (file.buffer) {
+      res.setHeader('Content-Length', String(file.buffer.length));
+      res.send(file.buffer);
+      return;
+    }
     file.stream.pipe(res);
   } catch (err: any) {
     const message = err?.message || 'Fail tidak ditemui atau Drive tidak disambungkan.';
@@ -504,6 +513,7 @@ app.post('/api/drive/replace/:id', uploadLimiter, requireActiveStaff, upload.sin
       return;
     }
 
+    invalidateDriveAccessCache(fileId);
     const updated = await replaceDriveFileContent({
       fileId,
       buffer: file.buffer,
@@ -546,6 +556,7 @@ app.delete('/api/drive/file/:id', requireActiveStaff, async (req, res) => {
       }
     }
 
+    invalidateDriveAccessCache(fileId);
     const result = await deleteDriveFile(fileId);
     res.json({ ok: true, ...result });
   } catch (err: any) {

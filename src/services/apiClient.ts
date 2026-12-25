@@ -254,20 +254,30 @@ export async function uploadStaffPhotosApi(params: {
       .replace(/[\\/:*?"<>|]+/g, ' ')
       .replace(/\s+/g, '_')
       .slice(0, 60) || params.staffId;
-  form.append('display', params.displayBlob, `display_${safePrefix}.png`);
+  const displayExt = params.displayBlob.type === 'image/jpeg' ? 'jpg' : 'png';
+  form.append('display', params.displayBlob, `display_${safePrefix}.${displayExt}`);
 
   const res = await safeFetch(apiUrl('/api/profile/photo'), {
     method: 'POST',
     headers,
     body: form,
   });
-  return parseApiJsonResponse(res, 'Muat naik gambar ke Google Drive gagal.');
+  const data = await parseApiJsonResponse<{
+    ok: boolean;
+    original: { fileId: string; folderId: string; fileName: string; mimeType: string; size: number } | null;
+    display: { fileId: string; folderId: string; fileName: string; mimeType: string; size: number };
+  }>(res, 'Muat naik gambar ke Google Drive gagal.');
+  if (data?.display?.fileId) {
+    primeCachedDriveImage(data.display.fileId, params.displayBlob);
+  }
+  return data;
 }
 
 export async function replaceDriveFileApi(
   driveFileId: string,
   file: File
 ): Promise<{ fileId: string; fileName: string; mimeType: string; size: number }> {
+  evictCachedDriveImage(driveFileId);
   const headers = await getAuthHeaders();
   const form = new FormData();
   form.append('file', file, file.name);
@@ -280,10 +290,84 @@ export async function replaceDriveFileApi(
 }
 
 export async function deleteDriveFileApi(driveFileId: string, orphanCleanup = false): Promise<void> {
+  evictCachedDriveImage(driveFileId);
   const headers = await getAuthHeaders();
   const url = `/api/drive/file/${encodeURIComponent(driveFileId)}${orphanCleanup ? '?orphan=1' : ''}`;
   const res = await safeFetch(apiUrl(url), { method: 'DELETE', headers });
   await parseApiJsonResponse(res, 'Gagal memadam fail dalam Google Drive.');
+}
+
+const MAX_CACHED_DRIVE_IMAGES = 200;
+const driveImageBlobUrlCache = new Map<string, string>();
+const driveImagePendingRequests = new Map<string, Promise<string>>();
+
+export function getCachedDriveImageUrlSync(driveFileId?: string): string | null {
+  if (!driveFileId) return null;
+  const hit = driveImageBlobUrlCache.get(driveFileId);
+  if (!hit) return null;
+  driveImageBlobUrlCache.delete(driveFileId);
+  driveImageBlobUrlCache.set(driveFileId, hit);
+  return hit;
+}
+
+export function evictCachedDriveImage(driveFileId?: string): void {
+  if (!driveFileId) {
+    for (const url of driveImageBlobUrlCache.values()) {
+      URL.revokeObjectURL(url);
+    }
+    driveImageBlobUrlCache.clear();
+    return;
+  }
+  const existing = driveImageBlobUrlCache.get(driveFileId);
+  if (existing) {
+    URL.revokeObjectURL(existing);
+    driveImageBlobUrlCache.delete(driveFileId);
+  }
+}
+
+export function primeCachedDriveImage(driveFileId: string, blob: Blob): string {
+  const objectUrl = URL.createObjectURL(blob);
+  if (driveImageBlobUrlCache.has(driveFileId)) {
+    const old = driveImageBlobUrlCache.get(driveFileId);
+    if (old && old !== objectUrl) URL.revokeObjectURL(old);
+    driveImageBlobUrlCache.delete(driveFileId);
+  } else if (driveImageBlobUrlCache.size >= MAX_CACHED_DRIVE_IMAGES) {
+    const oldestKey = driveImageBlobUrlCache.keys().next().value;
+    if (oldestKey) {
+      const oldestUrl = driveImageBlobUrlCache.get(oldestKey);
+      if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+      driveImageBlobUrlCache.delete(oldestKey);
+    }
+  }
+  driveImageBlobUrlCache.set(driveFileId, objectUrl);
+  return objectUrl;
+}
+
+export async function fetchCachedDriveImageUrl(driveFileId: string): Promise<string> {
+  const cached = getCachedDriveImageUrlSync(driveFileId);
+  if (cached) return cached;
+
+  const pending = driveImagePendingRequests.get(driveFileId);
+  if (pending) return pending;
+
+  const task = (async () => {
+    const headers = await getAuthHeaders();
+    const res = await safeFetch(apiUrl(`/api/drive/file/${encodeURIComponent(driveFileId)}`), {
+      headers,
+    });
+    if (!res.ok) {
+      await parseApiJsonResponse(res, 'Gagal memuat turun gambar daripada Google Drive.');
+    }
+    const blob = await res.blob();
+    return primeCachedDriveImage(driveFileId, blob);
+  })();
+
+  driveImagePendingRequests.set(driveFileId, task);
+  try {
+    return await task;
+  } finally {
+    driveImagePendingRequests.delete(driveFileId);
+  }
 }
 
 export async function fetchDriveFileBlob(

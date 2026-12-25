@@ -175,7 +175,11 @@ export function generateProfessionalProfilePdf(
   // Identity + Optional Photo
   if (photoDataUrl) {
     try {
-      doc.addImage(photoDataUrl, 'PNG', 162, cursorY, 34, 34);
+      const imgFmt =
+        photoDataUrl.startsWith('data:image/jpeg') || photoDataUrl.startsWith('data:image/jpg')
+          ? 'JPEG'
+          : 'PNG';
+      doc.addImage(photoDataUrl, imgFmt, 162, cursorY, 34, 34);
       doc.setDrawColor(198, 151, 56);
       doc.setLineWidth(0.4);
       doc.rect(162, cursorY, 34, 34);
