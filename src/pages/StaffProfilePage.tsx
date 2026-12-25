@@ -28,6 +28,7 @@ import {
   getHighestQualificationFromList,
   toTimestampMillis,
 } from '../lib/constants';
+import { fetchCachedDriveImageUrl } from '../services/apiClient';
 import {
   getStaffProfileBundle,
   getSystemSettings,
@@ -351,6 +352,13 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
     () => profiles.find((x) => x.staffId === effectiveStaffId),
     [profiles, effectiveStaffId]
   );
+
+  const prefetchedPhotoId =
+    photo?.displayDriveFileId || profile?.photoDisplayUrl || activeProfileStub?.photoDisplayUrl || '';
+  useEffect(() => {
+    if (!prefetchedPhotoId) return;
+    fetchCachedDriveImageUrl(prefetchedPhotoId).catch(() => {});
+  }, [prefetchedPhotoId]);
 
   const resolvedRoleForCompletion =
     profile?.role || activeProfileStub?.role || (isOwnProfile ? userAccount?.role : undefined);
@@ -744,7 +752,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="flex items-center gap-4 min-w-0">
           <DriveImage
-            driveFileId={photo?.displayDriveFileId || profile?.photoDisplayUrl}
+            driveFileId={photo?.displayDriveFileId || profile?.photoDisplayUrl || activeProfileStub?.photoDisplayUrl}
             fullName={fullName || 'Pegawai IAB'}
             className="w-20 h-20 rounded-xl"
           />

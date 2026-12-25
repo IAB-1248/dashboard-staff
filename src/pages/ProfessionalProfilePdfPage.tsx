@@ -11,7 +11,7 @@ import {
   sortPublicationsDefault,
   sortQualificationsHighestFirst,
 } from '../lib/constants';
-import { fetchDriveFileBlob } from '../services/apiClient';
+import { fetchCachedDriveImageUrl } from '../services/apiClient';
 import { getStaffProfileBundle } from '../services/firestoreService';
 import {
   formatOrgTitleCase,
@@ -126,6 +126,12 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     [selectableProfiles, selectedStaffId]
   );
 
+  const prefetchedPhotoId = bundle?.profile?.photoDisplayUrl || syncedSelectedProfile?.photoDisplayUrl || '';
+  useEffect(() => {
+    if (!prefetchedPhotoId) return;
+    fetchCachedDriveImageUrl(prefetchedPhotoId).catch(() => {});
+  }, [prefetchedPhotoId]);
+
   const resolvedProfile = useMemo<StaffProfile | null>(() => {
     if (bundle?.profile && syncedSelectedProfile) {
       return {
@@ -140,6 +146,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
         departmentName: syncedSelectedProfile.departmentName || bundle.profile.departmentName,
         headOfCenter: syncedSelectedProfile.headOfCenter || bundle.profile.headOfCenter,
         headOfDepartment: syncedSelectedProfile.headOfDepartment || bundle.profile.headOfDepartment,
+        photoDisplayUrl: bundle.profile.photoDisplayUrl || syncedSelectedProfile.photoDisplayUrl,
         status: syncedSelectedProfile.status,
       };
     }
@@ -175,15 +182,14 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
       let photoDataUrl: string | null = null;
       if (resolvedProfile.photoDisplayUrl) {
         try {
-          const imgRes = await fetchDriveFileBlob(resolvedProfile.photoDisplayUrl);
-          const resp = await fetch(imgRes.blobUrl);
+          const cachedUrl = await fetchCachedDriveImageUrl(resolvedProfile.photoDisplayUrl);
+          const resp = await fetch(cachedUrl);
           const blob = await resp.blob();
           photoDataUrl = await new Promise<string>((resolve) => {
             const reader = new FileReader();
             reader.onloadend = () => resolve(String(reader.result || ''));
             reader.readAsDataURL(blob);
           });
-          URL.revokeObjectURL(imgRes.blobUrl);
         } catch {
           photoDataUrl = null;
         }

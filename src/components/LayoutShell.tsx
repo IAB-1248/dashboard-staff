@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import {
   Award,
@@ -29,6 +29,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { ROLE_SHORT_LABELS } from '../lib/constants';
 import type { AppRoute } from '../types/iab';
+import { DriveImage } from './DriveImage';
 import { IabCrest } from './IabCrest';
 
 interface LayoutShellProps {
@@ -76,17 +77,26 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   const { userAccount, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [staffPosition, setStaffPosition] = useState<string>('');
+  const [staffPhotoId, setStaffPhotoId] = useState<string>('');
 
   useEffect(() => {
-    if (!userAccount?.staffId) return;
-    getDoc(doc(db, 'staff_profiles', userAccount.staffId))
-      .then((snap) => {
+    if (!userAccount?.staffId) {
+      setStaffPosition('');
+      setStaffPhotoId('');
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'staff_profiles', userAccount.staffId),
+      (snap) => {
         if (snap.exists()) {
           const data = snap.data();
-          if (data.position) setStaffPosition(data.position);
+          setStaffPosition(typeof data.position === 'string' ? data.position : '');
+          setStaffPhotoId(typeof data.photoDisplayUrl === 'string' ? data.photoDisplayUrl : '');
         }
-      })
-      .catch(() => {});
+      },
+      () => {}
+    );
+    return () => unsub();
   }, [userAccount?.staffId]);
 
   if (!userAccount) return null;
@@ -293,7 +303,11 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-[264px] lg:fixed lg:inset-y-0 bg-[#0B1F3B] text-white border-r border-[#14325C] z-30">
         <div className="px-5 py-5 border-b border-white/10 flex items-center gap-3">
-          <IabCrest className="w-9 h-9 shrink-0" />
+          <DriveImage
+            driveFileId={staffPhotoId}
+            fullName={userAccount.displayName || 'Pegawai IAB'}
+            className="w-9 h-9 rounded-lg shrink-0"
+          />
           <div className="min-w-0">
             <p className="text-sm font-bold tracking-tight text-white truncate">
               Portal Modal Insan
