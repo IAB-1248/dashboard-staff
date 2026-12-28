@@ -19,6 +19,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
+  ATTENDED_COURSE_LEVELS,
   BOOTSTRAP_ADMIN_EMAIL,
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
   DEFAULT_COMPETENCY_CATEGORIES,
@@ -44,6 +45,7 @@ import type {
   AccountStatus,
   AchievementResearchRecord,
   ApcAwardRecord,
+  AttendedCourseRecord,
   AuditLog,
   Certificate,
   CompetencyItem,
@@ -180,6 +182,7 @@ export async function saveSystemSettings(data: {
   institutionCategories?: string[];
   publicationYears?: string[];
   iabModules?: string[];
+  iabModuleContributions?: string[];
   trainingRoleCategories?: string[];
   programManagementRoleCategories?: string[];
   consultationTypeCategories?: string[];
@@ -194,6 +197,7 @@ export async function saveSystemSettings(data: {
   externalContributionTypes?: string[];
   externalContributionRoles?: string[];
   externalContributionLevels?: string[];
+  attendedCourseLevels?: string[];
   positionCategories?: string[];
   gradeCategories?: string[];
   serviceSchemeCategories?: string[];
@@ -256,6 +260,9 @@ export async function saveSystemSettings(data: {
   const safeIabModules = data.iabModules
     ? cleanList(data.iabModules, 100)
     : undefined;
+  const safeIabModuleContributions = data.iabModuleContributions
+    ? cleanList(data.iabModuleContributions, 60)
+    : undefined;
   const safeTrainRoles = data.trainingRoleCategories
     ? cleanList(data.trainingRoleCategories, 40)
     : undefined;
@@ -297,6 +304,9 @@ export async function saveSystemSettings(data: {
     : undefined;
   const safeExtLevels = data.externalContributionLevels
     ? cleanList(data.externalContributionLevels, 40)
+    : undefined;
+  const safeAttendedCourseLevels = data.attendedCourseLevels
+    ? cleanList(data.attendedCourseLevels, 40)
     : undefined;
   const safePositions = data.positionCategories
     ? cleanList(data.positionCategories, 60)
@@ -356,6 +366,7 @@ export async function saveSystemSettings(data: {
   if (safeExtTypes) optionalPayload.externalContributionTypes = safeExtTypes;
   if (safeExtRoles) optionalPayload.externalContributionRoles = safeExtRoles;
   if (safeExtLevels) optionalPayload.externalContributionLevels = safeExtLevels;
+  if (safeAttendedCourseLevels) optionalPayload.attendedCourseLevels = safeAttendedCourseLevels;
   if (safePositions) optionalPayload.positionCategories = safePositions;
   if (safeGrades) optionalPayload.gradeCategories = safeGrades;
   if (safeSchemes) optionalPayload.serviceSchemeCategories = safeSchemes;
@@ -379,6 +390,7 @@ export async function saveSystemSettings(data: {
     institutionCategories: 120,
     publicationYears: 40,
     iabModules: 100,
+    iabModuleContributions: 60,
     positionCategories: 60,
     gradeCategories: 60,
     serviceSchemeCategories: 60,
@@ -405,6 +417,7 @@ export async function saveSystemSettings(data: {
     externalContributionTypes: 40,
     externalContributionRoles: 60,
     externalContributionLevels: 40,
+    attendedCourseLevels: 40,
   };
 
   const ALLOWED_SYSTEM_SETTING_KEYS = new Set<string>([
@@ -510,6 +523,9 @@ export async function saveSystemSettings(data: {
       if (safeInst) updatePayload.institutionCategories = safeInst;
       if (safeYears) updatePayload.publicationYears = safeYears;
       if (safeIabModules) updatePayload.iabModules = safeIabModules;
+      if (safeIabModuleContributions) {
+        updatePayload.iabModuleContributions = safeIabModuleContributions;
+      }
 
       // Sanitize or remove any malformed optional fields remaining on existing doc
       for (const [key, maxItems] of Object.entries(SYSTEM_SETTING_OPTIONAL_LIST_MAX)) {
@@ -586,6 +602,7 @@ export async function saveSystemSettings(data: {
         institutionCategories: safeInst || DEFAULT_INSTITUTION_CATEGORIES,
         publicationYears: safeYears || DEFAULT_PUBLICATION_YEARS,
         iabModules: safeIabModules || DEFAULT_IAB_MODULES,
+        iabModuleContributions: safeIabModuleContributions || IAB_MODULE_CONTRIBUTIONS,
         ...optionalPayload,
         status: 'active',
         createdAt: serverTimestamp(),
@@ -749,6 +766,7 @@ export async function ensureInitialSystemDefaults(adminUid: string): Promise<voi
         institutionCategories: DEFAULT_INSTITUTION_CATEGORIES,
         publicationYears: DEFAULT_PUBLICATION_YEARS,
         iabModules: DEFAULT_IAB_MODULES,
+        iabModuleContributions: IAB_MODULE_CONTRIBUTIONS,
         status: 'active',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1271,6 +1289,7 @@ async function syncStaffScopePlacement(
     'publications',
     'certificates',
     'external_contributions',
+    'attended_courses',
     'digital_expertise_entries',
   ] as const;
   await Promise.allSettled(
@@ -4072,9 +4091,7 @@ export function sanitizeIabModules(modules: IabModuleContribution[]): IabModuleC
       id: String(m.id || '').trim().slice(0, 64) || makeRecordId('MOD'),
       moduleName: String(m.moduleName || '').trim().slice(0, 160),
       year: String(m.year || '').trim().slice(0, 16),
-      contribution: (IAB_MODULE_CONTRIBUTIONS.includes(m.contribution as any)
-        ? m.contribution
-        : 'Ahli') as IabModuleContribution['contribution'],
+      contribution: (String(m.contribution || '').trim().slice(0, 160) || 'Ahli') as IabModuleContribution['contribution'],
       activeStatus: (m.activeStatus === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif') as IabModuleContribution['activeStatus'],
       ...(m.updatedAt ? { updatedAt: clipUtf8(m.updatedAt, 48) } : {}),
     }))
@@ -6341,7 +6358,7 @@ export async function adminDeleteUserAccountAndData(
         ach.otherAchievements?.forEach((o) => collectDriveId(o.evidenceDriveFileId));
       } else if (colName === 'certificates' || colName === 'generated_profiles') {
         collectDriveId(data.driveFileId);
-      } else if (colName === 'external_contributions') {
+      } else if (colName === 'external_contributions' || colName === 'attended_courses') {
         collectDriveId(data.evidenceDriveFileId);
       } else if (colName === 'digital_expertise_entries') {
         const de = data as Partial<DigitalExpertiseEntryRecord>;
@@ -6413,6 +6430,7 @@ export async function adminDeleteUserAccountAndData(
       'generated_profiles',
       'subkepakaran_proposals',
       'external_contributions',
+      'attended_courses',
       'digital_expertise_entries',
     ] as const;
 
@@ -7113,6 +7131,421 @@ export async function deleteExternalContribution(
       staffId: record.staffId,
       outcome: 'success',
       details: `Memadam rekod Sumbangan Luar "${record.activityName}" (${record.id}).`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// =========================================================
+// KURSUS DIHADIRI (ATTENDED COURSES)
+// =========================================================
+
+function sortAttendedCoursesDesc(items: AttendedCourseRecord[]): AttendedCourseRecord[] {
+  return [...items].sort((a, b) => {
+    const yrDiff = (parseInt(b.year || '0', 10) || 0) - (parseInt(a.year || '0', 10) || 0);
+    if (yrDiff !== 0) return yrDiff;
+    const startDiff = (b.startDate || '').localeCompare(a.startDate || '');
+    if (startDiff !== 0) return startDiff;
+    const updDiff = toMillisValue(b.updatedAt) - toMillisValue(a.updatedAt);
+    if (updDiff !== 0) return updDiff;
+    return toMillisValue(b.createdAt) - toMillisValue(a.createdAt);
+  });
+}
+
+function buildScopedAttendedCoursesQuery(viewer: UserAccount) {
+  const col = collection(db, 'attended_courses');
+  if (viewer.isAdmin) {
+    return query(col, limit(500));
+  }
+  if (viewer.role === 'L1' && viewer.centerId) {
+    return query(col, where('centerId', '==', viewer.centerId), limit(500));
+  }
+  if (viewer.role === 'L2' && viewer.departmentId) {
+    return query(col, where('departmentId', '==', viewer.departmentId), limit(500));
+  }
+  if (viewer.staffId) {
+    return query(col, where('staffId', '==', viewer.staffId), limit(300));
+  }
+  return query(col, where('uid', '==', viewer.uid), limit(300));
+}
+
+export function computeAttendedCourseDurationDays(
+  startDateStr: string,
+  endDateStr: string
+): { valid: boolean; days: number; error?: string } {
+  const s = (startDateStr || '').trim();
+  const e = (endDateStr || '').trim();
+  if (!s || !e) {
+    return { valid: false, days: 0, error: 'Sila pilih Tarikh Mula dan Tarikh Akhir.' };
+  }
+  const sMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const eMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e);
+  if (!sMatch || !eMatch) {
+    return { valid: false, days: 0, error: 'Format tarikh tidak sah.' };
+  }
+  const sy = Number(sMatch[1]);
+  const sm = Number(sMatch[2]);
+  const sd = Number(sMatch[3]);
+  const ey = Number(eMatch[1]);
+  const em = Number(eMatch[2]);
+  const ed = Number(eMatch[3]);
+  const startUtc = Date.UTC(sy, sm - 1, sd);
+  const endUtc = Date.UTC(ey, em - 1, ed);
+  if (endUtc < startUtc) {
+    return {
+      valid: false,
+      days: 0,
+      error: 'Tarikh Akhir mestilah sama atau selepas Tarikh Mula.',
+    };
+  }
+  const days = Math.round((endUtc - startUtc) / 86400000) + 1;
+  if (days < 1 || days > 36500) {
+    return { valid: false, days: 0, error: 'Tempoh program/kursus tidak sah.' };
+  }
+  return { valid: true, days };
+}
+
+function sanitizeAttendedCoursePayload(params: {
+  id: string;
+  staffId: string;
+  uid: string;
+  staffName: string;
+  centerId: string;
+  centerName: string;
+  departmentId: string;
+  departmentName: string;
+  courseName: string;
+  level: string;
+  startDate: string;
+  endDate: string;
+  organizer: string;
+  evidenceUrl: string;
+  evidenceDriveFileId: string;
+  evidenceFileName: string;
+  evidenceMimeType: string;
+  evidenceFileSize: number;
+  status?: 'active' | 'archived';
+}) {
+  const cleanCourseName = clipUtf8(params.courseName, 300);
+  if (!cleanCourseName) {
+    throw new Error('Nama Program / Latihan / Kursus / Seminar wajib diisi.');
+  }
+  const cleanLevel = clipUtf8(params.level, 160) || ATTENDED_COURSE_LEVELS[0];
+  if (!cleanLevel) {
+    throw new Error('Peringkat wajib dipilih.');
+  }
+  const cleanOrganizer = clipUtf8(params.organizer, 240);
+  if (!cleanOrganizer) {
+    throw new Error('Nama Penganjur wajib diisi.');
+  }
+
+  const cleanStartDate = clipUtf8(params.startDate, 16);
+  const cleanEndDate = clipUtf8(params.endDate, 16);
+  const durationCalc = computeAttendedCourseDurationDays(cleanStartDate, cleanEndDate);
+  if (!durationCalc.valid) {
+    throw new Error(durationCalc.error || 'Tarikh Mula dan Tarikh Akhir tidak sah.');
+  }
+  const cleanDurationDays = durationCalc.days;
+  const cleanYear = cleanStartDate.slice(0, 4);
+  const cleanDateOrDuration = clipUtf8(
+    formatExternalContributionDateRange(cleanStartDate, cleanEndDate, cleanDurationDays),
+    120
+  );
+
+  const cleanUrl = clipUtf8(params.evidenceUrl, 2000);
+  const cleanDriveId = clipUtf8(params.evidenceDriveFileId, 200);
+  const rawSize = Number(params.evidenceFileSize || 0);
+  const safeSize = Number.isFinite(rawSize) ? Math.max(0, Math.min(52428800, rawSize)) : 0;
+
+  return {
+    id: clipUtf8(params.id, 64),
+    staffId: clipUtf8(params.staffId, 64),
+    uid: clipUtf8(params.uid, 128),
+    staffName: clipUtf8(params.staffName || params.staffId || 'Pegawai IAB', 160) || 'Pegawai IAB',
+    centerId: clipUtf8(params.centerId, 64),
+    centerName: clipUtf8(params.centerName, 160),
+    departmentId: clipUtf8(params.departmentId, 64),
+    departmentName: clipUtf8(params.departmentName, 160),
+    courseName: cleanCourseName,
+    level: cleanLevel,
+    startDate: cleanStartDate,
+    endDate: cleanEndDate,
+    durationDays: cleanDurationDays,
+    dateOrDuration: cleanDateOrDuration,
+    year: cleanYear,
+    organizer: cleanOrganizer,
+    evidenceUrl: cleanUrl,
+    evidenceDriveFileId: cleanDriveId,
+    evidenceFileName: clipUtf8(params.evidenceFileName, 500),
+    evidenceMimeType: clipUtf8(params.evidenceMimeType, 160),
+    evidenceFileSize: safeSize,
+    status: (params.status === 'archived' ? 'archived' : 'active') as 'active' | 'archived',
+  };
+}
+
+export function subscribeScopedAttendedCourses(
+  viewer: UserAccount,
+  onData: (items: AttendedCourseRecord[]) => void,
+  onError?: (err: unknown) => void
+) {
+  const q = buildScopedAttendedCoursesQuery(viewer);
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as AttendedCourseRecord)
+        .filter((item) => item.status !== 'archived');
+      onData(sortAttendedCoursesDesc(items));
+    },
+    (err) => {
+      if (onError) onError(err);
+      else handleFirestoreError(err, OperationType.LIST, 'attended_courses');
+    }
+  );
+}
+
+export async function listScopedAttendedCourses(
+  viewer: UserAccount
+): Promise<AttendedCourseRecord[]> {
+  try {
+    const q = buildScopedAttendedCoursesQuery(viewer);
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .map((d) => d.data() as AttendedCourseRecord)
+      .filter((item) => item.status !== 'archived');
+    return sortAttendedCoursesDesc(items);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'attended_courses');
+  }
+}
+
+export async function createAttendedCourse(
+  params: Omit<
+    AttendedCourseRecord,
+    'id' | 'dateOrDuration' | 'year' | 'durationDays' | 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'
+  > & {
+    id?: string;
+    startDate: string;
+    endDate: string;
+  }
+): Promise<AttendedCourseRecord> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula.');
+  }
+  const courseId = (params.id || '').trim() || makeRecordId('KRS');
+  const path = `attended_courses/${courseId}`;
+  let resolvedStaffId = (params.staffId || '').trim();
+  const actorUserRef = doc(db, 'users', actorUid);
+  const actorUserSnap = await getDocFromServer(actorUserRef)
+    .catch(() => getDoc(actorUserRef))
+    .catch(() => null);
+  const actorUserData =
+    actorUserSnap && actorUserSnap.exists() ? (actorUserSnap.data() as Partial<UserAccount>) : null;
+  if (actorUserData && !actorUserData.isAdmin && actorUserData.staffId) {
+    resolvedStaffId = actorUserData.staffId.trim();
+  }
+  if (!resolvedStaffId) {
+    throw new Error(
+      'ID Staf bagi akaun anda belum ditetapkan. Sila hubungi Pentadbir Sistem untuk mengemas kini akaun anda.'
+    );
+  }
+  const resolvedUid = actorUserData && !actorUserData.isAdmin ? actorUid : params.uid || actorUid;
+  const clean = sanitizeAttendedCoursePayload({
+    ...params,
+    id: courseId,
+    staffId: resolvedStaffId,
+    uid: resolvedUid,
+  });
+
+  const payload = {
+    ...clean,
+    createdBy: actorUid,
+    updatedBy: actorUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'attended_courses', courseId), payload);
+    await logAudit({
+      actionType: 'CREATE_ATTENDED_COURSE',
+      targetType: 'attended_courses',
+      targetId: courseId,
+      staffId: clean.staffId,
+      outcome: 'success',
+      details: `Menambah rekod Kursus Dihadiri "${clean.courseName}" (${clean.level}).`,
+    });
+    return {
+      ...clean,
+      createdBy: actorUid,
+      updatedBy: actorUid,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+const ALLOWED_ATTENDED_COURSE_KEYS = new Set([
+  'id',
+  'staffId',
+  'uid',
+  'staffName',
+  'centerId',
+  'centerName',
+  'departmentId',
+  'departmentName',
+  'courseName',
+  'level',
+  'startDate',
+  'endDate',
+  'durationDays',
+  'dateOrDuration',
+  'year',
+  'organizer',
+  'evidenceUrl',
+  'evidenceDriveFileId',
+  'evidenceFileName',
+  'evidenceMimeType',
+  'evidenceFileSize',
+  'status',
+  'createdAt',
+  'updatedAt',
+  'createdBy',
+  'updatedBy',
+]);
+
+export async function updateAttendedCourse(
+  existing: AttendedCourseRecord,
+  updates: {
+    staffName?: string;
+    centerId?: string;
+    centerName?: string;
+    departmentId?: string;
+    departmentName?: string;
+    courseName: string;
+    level: string;
+    startDate: string;
+    endDate: string;
+    organizer: string;
+    evidenceUrl: string;
+    evidenceDriveFileId: string;
+    evidenceFileName: string;
+    evidenceMimeType: string;
+    evidenceFileSize: number;
+  }
+): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula.');
+  }
+  const courseId = existing.id;
+  const path = `attended_courses/${courseId}`;
+  const courseRef = doc(db, 'attended_courses', courseId);
+
+  const actorUserRef = doc(db, 'users', actorUid);
+  const actorUserSnap = await getDocFromServer(actorUserRef)
+    .catch(() => getDoc(actorUserRef))
+    .catch(() => null);
+  const actorUserData =
+    actorUserSnap && actorUserSnap.exists() ? (actorUserSnap.data() as Partial<UserAccount>) : null;
+  const actorIsAdmin = Boolean(actorUserData?.isAdmin || actorUserData?.role === 'L0');
+
+  const existingSnap = await getDocFromServer(courseRef)
+    .catch(() => getDoc(courseRef))
+    .catch(() => null);
+  const existingData =
+    existingSnap && existingSnap.exists() ? (existingSnap.data() as Record<string, unknown>) : null;
+
+  const existingId =
+    existingData && typeof existingData.id === 'string' && existingData.id.trim()
+      ? existingData.id.trim()
+      : courseId;
+  const serverStaffId =
+    existingData && typeof existingData.staffId === 'string' && existingData.staffId.trim()
+      ? existingData.staffId.trim()
+      : existing.staffId;
+  const existingUid =
+    existingData && typeof existingData.uid === 'string' ? existingData.uid.trim() : existing.uid || '';
+  const resolvedUid = actorIsAdmin ? existingUid || actorUid : actorUid;
+
+  const clean = sanitizeAttendedCoursePayload({
+    id: existingId,
+    staffId: serverStaffId,
+    uid: resolvedUid,
+    staffName: updates.staffName ?? existing.staffName,
+    centerId: updates.centerId ?? existing.centerId,
+    centerName: updates.centerName ?? existing.centerName,
+    departmentId: updates.departmentId ?? existing.departmentId,
+    departmentName: updates.departmentName ?? existing.departmentName,
+    courseName: updates.courseName,
+    level: updates.level,
+    startDate: updates.startDate,
+    endDate: updates.endDate,
+    organizer: updates.organizer,
+    evidenceUrl: updates.evidenceUrl,
+    evidenceDriveFileId: updates.evidenceDriveFileId,
+    evidenceFileName: updates.evidenceFileName,
+    evidenceMimeType: updates.evidenceMimeType,
+    evidenceFileSize: updates.evidenceFileSize,
+    status: existing.status || 'active',
+  });
+
+  const updatePayload: Record<string, unknown> = {
+    ...clean,
+    updatedBy: actorUid,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (existingData) {
+    const existingCreatedAt = existingData.createdAt as { toDate?: unknown } | undefined;
+    if (!existingCreatedAt || typeof existingCreatedAt.toDate !== 'function') {
+      updatePayload.createdAt = serverTimestamp();
+    }
+    if (typeof existingData.createdBy !== 'string' || !existingData.createdBy.trim()) {
+      updatePayload.createdBy = existingUid || actorUid;
+    }
+    for (const extraKey of Object.keys(existingData)) {
+      if (!ALLOWED_ATTENDED_COURSE_KEYS.has(extraKey)) {
+        updatePayload[extraKey] = deleteField();
+      }
+    }
+  }
+
+  try {
+    await updateDoc(courseRef, updatePayload);
+    await logAudit({
+      actionType: 'UPDATE_ATTENDED_COURSE',
+      targetType: 'attended_courses',
+      targetId: courseId,
+      staffId: serverStaffId,
+      outcome: 'success',
+      details: `Mengemas kini rekod Kursus Dihadiri "${clean.courseName}" (${courseId}).`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAttendedCourse(record: AttendedCourseRecord): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula.');
+  }
+  const path = `attended_courses/${record.id}`;
+  try {
+    await deleteDoc(doc(db, 'attended_courses', record.id));
+    if (record.evidenceDriveFileId) {
+      await deleteDriveFileApi(record.evidenceDriveFileId).catch(() => {});
+    }
+    await logAudit({
+      actionType: 'DELETE_ATTENDED_COURSE',
+      targetType: 'attended_courses',
+      targetId: record.id,
+      staffId: record.staffId,
+      outcome: 'success',
+      details: `Memadam rekod Kursus Dihadiri "${record.courseName}" (${record.id}).`,
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);

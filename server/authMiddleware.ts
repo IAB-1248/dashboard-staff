@@ -466,6 +466,43 @@ export async function verifyDriveFileAccess(
     }
   }
 
+  // 3c. Check attended_courses certificate files (strictly owner, L1 center, L2 department, or Admin)
+  const attendedCourse = await findScopedRecordByDriveFileId(
+    'attended_courses',
+    ['evidenceDriveFileId'],
+    driveFileId,
+    caller,
+    mode,
+    false
+  );
+  if (attendedCourse) {
+    const isOwner =
+      attendedCourse.uid === caller.uid ||
+      (Boolean(caller.staffId) && attendedCourse.staffId === caller.staffId);
+    if (mode === 'write') {
+      return {
+        allowed: isOwner,
+        recordType: 'attended_course',
+        ownerUid: String(attendedCourse.uid || ''),
+        staffId: String(attendedCourse.staffId || ''),
+      };
+    }
+    const readAllowed =
+      caller.isActive &&
+      (isOwner ||
+        caller.isAdmin ||
+        (caller.role === 'L1' && Boolean(caller.centerId) && attendedCourse.centerId === caller.centerId) ||
+        (caller.role === 'L2' && Boolean(caller.departmentId) && attendedCourse.departmentId === caller.departmentId));
+    if (readAllowed) {
+      return {
+        allowed: true,
+        recordType: 'attended_course',
+        ownerUid: String(attendedCourse.uid || ''),
+        staffId: String(attendedCourse.staffId || ''),
+      };
+    }
+  }
+
   // 4. For read mode, if caller is an active staff member, allow reading any document referenced in staff records
   if (mode === 'read' && caller.isActive) {
     return { allowed: true, recordType: 'staff_document_general', staffId: caller.staffId };

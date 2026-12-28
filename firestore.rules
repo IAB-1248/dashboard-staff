@@ -274,11 +274,13 @@ service cloud.firestore {
       );
     }
 
+    function canVerifiedUserCreateOwnedStaffRecord(targetStaffId, data) {
+      return authEmail() == 'iab-1248@moe-dl.edu.my'
+        || (hasUserDoc() && canCurrentUserDocCreateOwnedStaffRecord(targetStaffId, data));
+    }
+
     function canCreateOwnedStaffRecord(targetStaffId, data) {
-      return isVerified() && (
-        authEmail() == 'iab-1248@moe-dl.edu.my'
-        || (hasUserDoc() && canCurrentUserDocCreateOwnedStaffRecord(targetStaffId, data))
-      );
+      return isVerified() && canVerifiedUserCreateOwnedStaffRecord(targetStaffId, data);
     }
 
     function matchesUserStaffOwnership(ex, inc, targetStaffId, isSingletonDoc) {
@@ -368,6 +370,54 @@ service cloud.firestore {
       );
     }
 
+    function canUserDocCreateAttendedCourse() {
+      let u = userDoc();
+      return isUserDataActive(u) && (
+        (('isAdmin' in u && u.isAdmin == true) || ('role' in u && u.role == 'L0'))
+        || (
+          hasNonEmptyStaffId(u)
+          && incoming().staffId == u.staffId
+          && incoming().uid == request.auth.uid
+          && incoming().createdBy == request.auth.uid
+          && incoming().updatedBy == request.auth.uid
+        )
+      );
+    }
+
+    function canCreateAttendedCourse() {
+      return isVerified() && (
+        authEmail() == 'iab-1248@moe-dl.edu.my'
+        || (hasUserDoc() && canUserDocCreateAttendedCourse())
+      );
+    }
+
+    function canUserDocUpdateAttendedCourse() {
+      let u = userDoc();
+      return isUserDataActive(u) && (
+        (('isAdmin' in u && u.isAdmin == true) || ('role' in u && u.role == 'L0'))
+        || (
+          incoming().updatedBy == request.auth.uid
+          && preservesOrHealsCreatedBy()
+          && (
+            (('uid' in existing()) && existing().uid == request.auth.uid && incoming().uid == existing().uid)
+            || (
+              hasNonEmptyStaffId(u)
+              && ('staffId' in existing())
+              && existing().staffId == u.staffId
+              && (incoming().uid == request.auth.uid || (('uid' in existing()) && incoming().uid == existing().uid))
+            )
+          )
+        )
+      );
+    }
+
+    function canUpdateAttendedCourse() {
+      return isVerified() && (
+        authEmail() == 'iab-1248@moe-dl.edu.my'
+        || (hasUserDoc() && canUserDocUpdateAttendedCourse())
+      );
+    }
+
     // =========================================================
     // VALIDATION BLUEPRINTS (Pillar 2: Anti-Update-Gap)
     // =========================================================
@@ -437,50 +487,8 @@ service cloud.firestore {
       && isValidString(data.updatedBy, 1, 128);
     }
 
-    function isValidStaffProfileIdentity(data) {
-      return (
-        (
-          (isValidId(data.id) && isValidId(data.staffId))
-          && ((data.id == data.staffId) && isValidString(data.uid, 0, 128))
-        ) && (
-          ((!('role' in data) || data.role in ['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5']) && isValidString(data.fullName, 1, 160))
-          && (isValidString(data.officialEmail, 3, 200) && isValidString(data.position, 0, 120))
-        )
-      ) && (
-        (
-          (isValidString(data.grade, 0, 40) && (!('kupGrade' in data) || isValidString(data.kupGrade, 0, 40)))
-          && (isValidString(data.scheme, 0, 80) && data.isLecturer is bool)
-        ) && (
-          (isValidString(data.centerId, 0, 64) && isValidString(data.centerName, 0, 160))
-          && (isValidString(data.departmentId, 0, 64) && isValidString(data.departmentName, 0, 160))
-        )
-      );
-    }
-
-    function isValidStaffProfileStats(data) {
-      return (
-        (
-          (isValidString(data.unit, 0, 120) && isValidString(data.orgPosition, 0, 120))
-          && (isValidString(data.headOfCenter, 0, 160) && isValidString(data.headOfDepartment, 0, 160))
-        ) && (
-          (isValidString(data.highestQualification, 0, 80) && isValidString(data.primaryExpertise, 0, 160))
-          && (isValidString(data.secondaryExpertise, 0, 160) && isValidStringList(data.digitalCompetencies, 60))
-        )
-      ) && (
-        (
-          (isValidStringList(data.expertiseKeywords, 30) && isValidNumberRange(data.completionPercent, 0, 100, 0.0, 100.0))
-          && (isValidStringList(data.missingSections, 12) && data.hasPhoto is bool)
-        ) && (
-          ((isValidString(data.photoDisplayUrl, 0, 500) && isValidNumberRange(data.certificateCount, 0, 500, 0.0, 500.0))
-            && (isValidNumberRange(data.publicationCount, 0, 500, 0.0, 500.0) && data.status in ['active', 'inactive', 'draft']))
-          && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128))
-        )
-      );
-    }
-
-    function isValidStaffProfile(data) {
-      return (
-        data.keys().hasAll([
+    function isValidStaffProfileKeys(data) {
+      return data.keys().hasAll([
           'id', 'staffId', 'uid', 'fullName', 'officialEmail', 'position', 'grade', 'scheme',
           'isLecturer', 'centerId', 'centerName', 'departmentId', 'departmentName',
           'unit', 'orgPosition', 'headOfCenter', 'headOfDepartment',
@@ -496,9 +504,81 @@ service cloud.firestore {
           'digitalCompetencies', 'expertiseKeywords', 'completionPercent', 'missingSections',
           'hasPhoto', 'photoDisplayUrl', 'certificateCount', 'publicationCount',
           'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-        ])
+        ]);
+    }
+
+    function isValidStaffProfileIdentity(data) {
+      return (
+        (
+          (data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_-]+$'))
+          && (data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128 && data.staffId.matches('^[a-zA-Z0-9_-]+$'))
+        ) && (
+          (data.id == data.staffId && data.uid is string && data.uid.size() <= 128)
+          && ((!('role' in data) || data.role in ['', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5']) && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 160)
+        )
       ) && (
-        isValidStaffProfileIdentity(data) && isValidStaffProfileStats(data)
+        (
+          (data.officialEmail is string && data.officialEmail.size() >= 3 && data.officialEmail.size() <= 200)
+          && (data.position is string && data.position.size() <= 120)
+        ) && (
+          (data.grade is string && data.grade.size() <= 40)
+          && (!('kupGrade' in data) || (data.kupGrade is string && data.kupGrade.size() <= 40))
+        )
+      );
+    }
+
+    function isValidStaffProfileOrg(data) {
+      return (
+        (
+          (data.scheme is string && data.scheme.size() <= 80 && data.isLecturer is bool)
+          && (data.centerId is string && data.centerId.size() <= 64 && data.centerName is string && data.centerName.size() <= 160)
+        ) && (
+          (data.departmentId is string && data.departmentId.size() <= 64 && data.departmentName is string && data.departmentName.size() <= 160)
+          && (data.unit is string && data.unit.size() <= 120 && data.orgPosition is string && data.orgPosition.size() <= 120)
+        )
+      ) && (
+        (data.headOfCenter is string && data.headOfCenter.size() <= 160 && data.headOfDepartment is string && data.headOfDepartment.size() <= 160)
+        && (data.highestQualification is string && data.highestQualification.size() <= 80)
+      );
+    }
+
+    function isValidStaffProfileStats(data) {
+      return (
+        (
+          (data.primaryExpertise is string && data.primaryExpertise.size() <= 160 && data.secondaryExpertise is string && data.secondaryExpertise.size() <= 160)
+          && (data.digitalCompetencies is list && data.digitalCompetencies.size() <= 60 && (data.digitalCompetencies.size() == 0 || (data.digitalCompetencies[0] is string && data.digitalCompetencies[0].size() <= 160)))
+        ) && (
+          (data.expertiseKeywords is list && data.expertiseKeywords.size() <= 30 && (data.expertiseKeywords.size() == 0 || (data.expertiseKeywords[0] is string && data.expertiseKeywords[0].size() <= 160)))
+          && ((data.completionPercent is int && data.completionPercent >= 0 && data.completionPercent <= 100) || (data.completionPercent is float && data.completionPercent >= 0.0 && data.completionPercent <= 100.0))
+        )
+      ) && (
+        data.missingSections is list
+        && data.missingSections.size() <= 12
+        && (data.missingSections.size() == 0 || (data.missingSections[0] is string && data.missingSections[0].size() <= 160))
+      );
+    }
+
+    function isValidStaffProfileMeta(data) {
+      return (
+        (
+          (data.hasPhoto is bool && data.photoDisplayUrl is string && data.photoDisplayUrl.size() <= 500)
+          && ((data.certificateCount is int && data.certificateCount >= 0 && data.certificateCount <= 500) || (data.certificateCount is float && data.certificateCount >= 0.0 && data.certificateCount <= 500.0))
+        ) && (
+          ((data.publicationCount is int && data.publicationCount >= 0 && data.publicationCount <= 500) || (data.publicationCount is float && data.publicationCount >= 0.0 && data.publicationCount <= 500.0))
+          && data.status in ['active', 'inactive', 'draft']
+        )
+      ) && (
+        (data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128)
+        && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
+      );
+    }
+
+    function isValidStaffProfile(data) {
+      return (
+        (isValidStaffProfileKeys(data) && isValidStaffProfileIdentity(data))
+        && isValidStaffProfileOrg(data)
+      ) && (
+        isValidStaffProfileStats(data) && isValidStaffProfileMeta(data)
       );
     }
 
@@ -563,15 +643,18 @@ service cloud.firestore {
         ])
       ) && (
         (
-          (isValidId(data.staffId) && isValidString(data.uid, 0, 128))
-          && (isValidString(data.centerId, 0, 64) && isValidString(data.departmentId, 0, 64))
+          (data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128 && data.staffId.matches('^[a-zA-Z0-9_-]+$'))
+          && (data.uid is string && data.uid.size() <= 128 && data.centerId is string && data.centerId.size() <= 64 && data.departmentId is string && data.departmentId.size() <= 64)
         ) && (
-          (isValidString(data.phone, 0, 40) && isValidString(data.gender, 0, 30))
-          && (isValidString(data.icNumber, 0, 24) && isValidString(data.altContact, 0, 160))
+          (data.phone is string && data.phone.size() <= 40 && data.gender is string && data.gender.size() <= 30)
+          && (data.icNumber is string && data.icNumber.size() <= 24 && data.altContact is string && data.altContact.size() <= 160)
         )
       ) && (
-        (isValidString(data.appointmentDate, 0, 32) && isValidString(data.serviceStatus, 0, 60))
-        && (isValidNumberRange(data.yearsOfService, 0, 80, 0.0, 80.0) && (isValidString(data.createdBy, 1, 128) && isValidString(data.updatedBy, 1, 128)))
+        (data.appointmentDate is string && data.appointmentDate.size() <= 32 && data.serviceStatus is string && data.serviceStatus.size() <= 60)
+        && (
+          ((data.yearsOfService is int && data.yearsOfService >= 0 && data.yearsOfService <= 80) || (data.yearsOfService is float && data.yearsOfService >= 0.0 && data.yearsOfService <= 80.0))
+          && (data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
+        )
       );
     }
 
@@ -751,7 +834,7 @@ service cloud.firestore {
         && item.keys().hasOnly(['id', 'moduleName', 'year', 'contribution', 'activeStatus', 'updatedAt'])
       ) && (
         ((item.id is string && item.id.size() <= 64) && (item.moduleName is string && item.moduleName.size() >= 1 && item.moduleName.size() <= 160))
-        && ((item.year is string && item.year.size() <= 16) && (item.contribution in ['KETUA PAKAR RUJUK (KPR)', 'PAKAR RUJUK UTAMA (PRU)', 'Ahli']))
+        && ((item.year is string && item.year.size() <= 16) && (item.contribution is string && item.contribution.size() >= 1 && item.contribution.size() <= 160))
       ) && (
         (item.activeStatus in ['Aktif', 'Tidak Aktif'])
         && (!('updatedAt' in item) || (item.updatedAt is string && item.updatedAt.size() <= 48))
@@ -954,7 +1037,7 @@ service cloud.firestore {
         'id', 'systemName', 'institutionName', 'expertiseCategories', 'competencyCategories',
         'applicationSkillCategories', 'knowledgeSkillCategories',
         'applicationCompetencyLevels', 'knowledgeCompetencyLevels',
-        'institutionCategories', 'publicationYears', 'iabModules',
+        'institutionCategories', 'publicationYears', 'iabModules', 'iabModuleContributions',
         'positionCategories', 'gradeCategories', 'serviceSchemeCategories', 'serviceStatusCategories',
         'iabTeachingTypeCategories', 'schoolSubjectCategories', 'externalTeachingTypeCategories',
         'apcAwardCategories', 'innovationTypeCategories', 'innovationRoleCategories', 'innovationLevelCategories',
@@ -965,6 +1048,7 @@ service cloud.firestore {
         'programEvaluationCenterCategories', 'evaluationRoleCategories',
         'thinkTankLevelCategories', 'thinkTankRoleCategories', 'thinkTankStatusCategories',
         'externalContributionTypes', 'externalContributionRoles', 'externalContributionLevels',
+        'attendedCourseLevels',
         'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
       ])
       && data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_-]+$')
@@ -1002,7 +1086,10 @@ service cloud.firestore {
           && ((!('innovationRoleCategories' in data) || (data.innovationRoleCategories is list && data.innovationRoleCategories.size() <= 40))
             && (!('innovationLevelCategories' in data) || (data.innovationLevelCategories is list && data.innovationLevelCategories.size() <= 40)))
         )
-      ) && (!('applicationCompetencyLevels' in data) || (data.applicationCompetencyLevels is list && data.applicationCompetencyLevels.size() <= 20));
+      ) && (
+        (!('applicationCompetencyLevels' in data) || (data.applicationCompetencyLevels is list && data.applicationCompetencyLevels.size() <= 20))
+        && (!('iabModuleContributions' in data) || (data.iabModuleContributions is list && data.iabModuleContributions.size() <= 60))
+      );
     }
 
     function isValidSystemSettingOpt2(data) {
@@ -1040,7 +1127,8 @@ service cloud.firestore {
           && ((!('externalContributionRoles' in data) || (data.externalContributionRoles is list && data.externalContributionRoles.size() <= 60))
             && (!('externalContributionLevels' in data) || (data.externalContributionLevels is list && data.externalContributionLevels.size() <= 40)))
         )
-      ) && (!('knowledgeCompetencyLevels' in data) || (data.knowledgeCompetencyLevels is list && data.knowledgeCompetencyLevels.size() <= 20));
+      ) && (!('knowledgeCompetencyLevels' in data) || (data.knowledgeCompetencyLevels is list && data.knowledgeCompetencyLevels.size() <= 20))
+        && (!('attendedCourseLevels' in data) || (data.attendedCourseLevels is list && data.attendedCourseLevels.size() <= 40));
     }
 
     function isValidSystemSettingOptional(data) {
@@ -1590,6 +1678,107 @@ service cloud.firestore {
       );
     }
 
+    function isValidAttendedCourseMeta(data) {
+      return (
+        (
+          (data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 160)
+          && (data.centerId is string && data.centerId.size() <= 64)
+        ) && (
+          (data.centerName is string && data.centerName.size() <= 160)
+          && (data.departmentId is string && data.departmentId.size() <= 64)
+        )
+      ) && (
+        (
+          (data.departmentName is string && data.departmentName.size() <= 160)
+          && (data.courseName is string && data.courseName.size() >= 1 && data.courseName.size() <= 300)
+        ) && (
+          (data.level is string && data.level.size() >= 1 && data.level.size() <= 160)
+          && (data.organizer is string && data.organizer.size() >= 1 && data.organizer.size() <= 240)
+        )
+      ) && (
+        (
+          (data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 16)
+          && (data.endDate is string && data.endDate.size() >= 8 && data.endDate.size() <= 16)
+        ) && (
+          (data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 36500)
+          || (data.durationDays is float && data.durationDays >= 1.0 && data.durationDays <= 36500.0)
+        )
+      );
+    }
+
+    function isValidAttendedCourseDetails(data) {
+      return (
+        (
+          (data.dateOrDuration is string && data.dateOrDuration.size() >= 1 && data.dateOrDuration.size() <= 120)
+          && (data.year is string && data.year.size() >= 4 && data.year.size() <= 16)
+        ) && (
+          (data.evidenceUrl is string && data.evidenceUrl.size() <= 2000)
+          && (data.evidenceDriveFileId is string && data.evidenceDriveFileId.size() <= 200)
+        )
+      ) && (
+        (
+          (data.evidenceFileName is string && data.evidenceFileName.size() <= 500)
+          && (data.evidenceMimeType is string && data.evidenceMimeType.size() <= 160)
+        ) && (
+          ((data.evidenceFileSize is int && data.evidenceFileSize >= 0 && data.evidenceFileSize <= 52428800) || (data.evidenceFileSize is float && data.evidenceFileSize >= 0.0 && data.evidenceFileSize <= 52428800.0))
+          && (data.status in ['active', 'archived'])
+        )
+      );
+    }
+
+    function isValidAttendedCourse(data) {
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'courseName', 'level',
+          'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year',
+          'organizer', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'courseName', 'level',
+          'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year',
+          'organizer', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_-]+$'))
+        && (data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128 && data.staffId.matches('^[a-zA-Z0-9_-]+$'))
+        && (data.uid is string && data.uid.size() <= 128)
+      ) && (
+        isValidAttendedCourseMeta(data)
+        && isValidAttendedCourseDetails(data)
+        && (data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128)
+        && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
+      );
+    }
+
+    function isValidAttendedCourseUpdate(data) {
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'courseName', 'level',
+          'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year',
+          'organizer', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'courseName', 'level',
+          'startDate', 'endDate', 'durationDays', 'dateOrDuration', 'year',
+          'organizer', 'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        isValidAttendedCourseMeta(data)
+        && isValidAttendedCourseDetails(data)
+        && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
+      );
+    }
+
     // =========================================================
     // COLLECTION MATCH BLOCKS
     // =========================================================
@@ -1744,9 +1933,13 @@ service cloud.firestore {
           || (isL3OrL4() && resource.data.status == 'active')
         ));
 
-      allow create: if isVerified() && isValidId(staffId) && isValidStaffProfile(incoming()) && hasCreatedTimestamps(incoming())
-        && incoming().id == staffId
-        && canCreateOwnedStaffRecord(staffId, incoming());
+      allow create: if (
+        (isVerified() && isValidId(staffId) && incoming().id == staffId && hasCreatedTimestamps(incoming()))
+        && (isValidStaffProfileKeys(incoming()) && isValidStaffProfileIdentity(incoming()) && isValidStaffProfileOrg(incoming()))
+      ) && (
+        (isValidStaffProfileStats(incoming()) && isValidStaffProfileMeta(incoming()))
+        && canVerifiedUserCreateOwnedStaffRecord(staffId, incoming())
+      );
 
       allow update: if (
         (isAdmin() && isValidId(staffId))
@@ -1790,7 +1983,7 @@ service cloud.firestore {
           ));
         allow create: if isVerified() && isValidId(staffId) && isValidId(docId) && isValidStaffPrivatePII(incoming()) && hasCreatedTimestamps(incoming())
           && incoming().staffId == staffId
-          && canCreateOwnedStaffRecord(staffId, incoming());
+          && canVerifiedUserCreateOwnedStaffRecord(staffId, incoming());
         allow update: if (
           (isAdmin() && isValidId(staffId))
           && (isValidId(docId) && incoming().staffId == existing().staffId)
@@ -2335,6 +2528,39 @@ service cloud.firestore {
         && hasUpdatedTimestamps(incoming())
         && canUpdateExternalContribution();
       allow delete: if isVerified() && isValidId(contribId) && (
+        isAdmin()
+        || (isActiveUser() && (
+          existing().uid == request.auth.uid
+          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        ))
+      );
+    }
+
+    // 15c. attended_courses (Kursus Dihadiri)
+    match /attended_courses/{courseId} {
+      allow get: if isValidId(courseId) && (
+        (resource == null && isAdmin())
+        || (resource != null && canReadScopedRecord(resource.data))
+      );
+      allow list: if isAdmin()
+        || (isActiveUser() && (
+          resource.data.uid == request.auth.uid
+          || (userHasAnyStaffId() && resource.data.staffId == userDoc().staffId)
+          || userCenterIdMatches(resource.data.centerId)
+          || userDepartmentIdMatches(resource.data.departmentId)
+        ));
+      allow create: if isValidId(courseId)
+        && incoming().id == courseId
+        && isValidAttendedCourse(incoming())
+        && hasCreatedTimestamps(incoming())
+        && canCreateAttendedCourse();
+      allow update: if isValidId(courseId)
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && incoming().staffId == existing().staffId
+        && isValidAttendedCourseUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && canUpdateAttendedCourse();
+      allow delete: if isVerified() && isValidId(courseId) && (
         isAdmin()
         || (isActiveUser() && (
           existing().uid == request.auth.uid

@@ -10,6 +10,7 @@ import { BOOTSTRAP_ADMIN_EMAIL, isCountableStaff } from './lib/constants';
 import { testConnection } from './lib/firebase';
 import { AcademicQualificationsPage } from './pages/AcademicQualificationsPage';
 import { AdminPage } from './pages/AdminPage';
+import { AttendedCoursesPage } from './pages/AttendedCoursesPage';
 import { CapacityAnalysisPage } from './pages/CapacityAnalysisPage';
 import { CenterDashboardPage } from './pages/CenterDashboardPage';
 import { DepartmentDashboardPage } from './pages/DepartmentDashboardPage';
@@ -68,6 +69,7 @@ function canAccessRoute(route: AppRoute, account: UserAccount): boolean {
     case 'kompetensi-iab':
     case 'digital-competencies':
     case 'professional-pdf':
+    case 'kursus-dihadiri':
     case 'sumbangan-luar':
       return true;
     case 'fungsi-latihan':
@@ -610,6 +612,17 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'fungsi-pemikir' && (
         <StaffFunctionsPage
           activeSection="pemikir"
+          userAccount={userAccount}
+          profiles={kemaskiniProfiles}
+          organizations={organizations}
+          departments={departments}
+          sysSettings={sysSettings}
+          onSystemSettingsUpdated={refreshSystemSettings}
+        />
+      )}
+
+      {resolvedRoute === 'kursus-dihadiri' && (
+        <AttendedCoursesPage
           userAccount={userAccount}
           profiles={kemaskiniProfiles}
           organizations={organizations}

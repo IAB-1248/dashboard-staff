@@ -775,11 +775,11 @@ export const DEFAULT_IAB_MODULES: string[] = [
   'Modul Analitik Data',
 ];
 
-export const IAB_MODULE_CONTRIBUTIONS = [
+export const IAB_MODULE_CONTRIBUTIONS: string[] = [
   'KETUA PAKAR RUJUK (KPR)',
   'PAKAR RUJUK UTAMA (PRU)',
   'Ahli',
-] as const;
+];
 
 export interface IabCertDefinition {
   key: IabCertKey;
@@ -1183,4 +1183,14 @@ export const EXTERNAL_CONTRIBUTION_FORMS: ExternalContributionFormType[] = [
   'Khidmat Sukarela',
   'Sumber atau Bahan',
   'Teknologi dan Inovasi',
+];
+
+export const ATTENDED_COURSE_LEVELS: string[] = [
+  'Antarabangsa',
+  'Kebangsaan',
+  'Negeri',
+  'Daerah',
+  'Institusi',
+  'Zon',
+  'Sekolah',
 ];

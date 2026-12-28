@@ -279,10 +279,7 @@ export interface IabCertItem {
   updatedAt?: string;
 }
 
-export type IabModuleContributionRole =
-  | 'KETUA PAKAR RUJUK (KPR)'
-  | 'PAKAR RUJUK UTAMA (PRU)'
-  | 'Ahli';
+export type IabModuleContributionRole = string;
 
 export interface IabModuleContribution {
   id: string;
@@ -450,6 +447,7 @@ export interface SystemSetting {
   institutionCategories?: string[];
   publicationYears?: string[];
   iabModules?: string[];
+  iabModuleContributions?: string[];
   trainingRoleCategories?: string[];
   programManagementRoleCategories?: string[];
   consultationTypeCategories?: string[];
@@ -464,6 +462,7 @@ export interface SystemSetting {
   externalContributionTypes?: string[];
   externalContributionRoles?: string[];
   externalContributionLevels?: string[];
+  attendedCourseLevels?: string[];
   positionCategories?: string[];
   gradeCategories?: string[];
   serviceSchemeCategories?: string[];
@@ -759,6 +758,35 @@ export interface ExternalContributionRecord {
   updatedBy: string;
 }
 
+export interface AttendedCourseRecord {
+  id: string;
+  staffId: string;
+  uid: string;
+  staffName: string;
+  centerId: string;
+  centerName: string;
+  departmentId: string;
+  departmentName: string;
+  courseName: string;
+  level: string;
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  dateOrDuration: string;
+  year: string;
+  organizer: string;
+  evidenceUrl: string;
+  evidenceDriveFileId: string;
+  evidenceFileName: string;
+  evidenceMimeType: string;
+  evidenceFileSize: number;
+  status: 'active' | 'archived';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  createdBy: string;
+  updatedBy: string;
+}
+
 export type AppRoute =
   | 'welcome'
   | 'login'
@@ -771,6 +799,7 @@ export type AppRoute =
   | 'fungsi-penerbitan'
   | 'fungsi-pentaksiran'
   | 'fungsi-pemikir'
+  | 'kursus-dihadiri'
   | 'sumbangan-luar'
   | 'pencapaian'
   | 'kompetensi-iab'

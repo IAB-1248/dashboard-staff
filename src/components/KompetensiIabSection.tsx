@@ -16,6 +16,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { AdminCatalogModal } from './AdminCatalogModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PdfPreviewViewer } from './PdfPreviewViewer';
 import { useToast } from './Toast';
@@ -144,6 +145,10 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
   const [editingAdminModVal, setEditingAdminModVal] = useState('');
   const [savingAdminList, setSavingAdminList] = useState(false);
 
+  // Admin Sumbangan list editor modal
+  const [showContribCatalogModal, setShowContribCatalogModal] = useState(false);
+  const [savingContribList, setSavingContribList] = useState(false);
+
   useEffect(() => {
     setCerts(buildDefaultCerts(record?.certifications, currentYear));
     setModules(record?.modules || []);
@@ -162,6 +167,13 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
     sysSettings?.iabModules && sysSettings.iabModules.length > 0
       ? sysSettings.iabModules
       : DEFAULT_IAB_MODULES;
+
+  const contributionOptions = useMemo(() => {
+    if (sysSettings?.iabModuleContributions && sysSettings.iabModuleContributions.length > 0) {
+      return sysSettings.iabModuleContributions;
+    }
+    return IAB_MODULE_CONTRIBUTIONS;
+  }, [sysSettings?.iabModuleContributions]);
 
   const yearOptions = useMemo(() => {
     if (sysSettings?.publicationYears && sysSettings.publicationYears.length > 0) {
@@ -494,7 +506,9 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
     setEditingModId(null);
     setModName(moduleOptions[0] || '');
     setModYear(yearOptions.includes(String(new Date().getFullYear())) ? String(new Date().getFullYear()) : yearOptions[yearOptions.length - 1] || '2025');
-    setModContribution('Ahli');
+    setModContribution(
+      contributionOptions.includes('Ahli') ? 'Ahli' : contributionOptions[0] || 'Ahli'
+    );
     setModActiveStatus('Aktif');
     setShowModModal(true);
   };
@@ -562,6 +576,33 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
       return false;
     } finally {
       setSavingAdminList(false);
+    }
+  };
+
+  const handleSaveAdminContributions = async (updatedByKey: Record<string, string[]>) => {
+    if (!isAdmin) return;
+    const cleaned = Array.from(
+      new Set((updatedByKey.contributions || []).map((s) => s.trim()).filter(Boolean))
+    );
+    if (cleaned.length === 0) {
+      showToast('error', 'Senarai Sumbangan mesti mengandungi sekurang-kurangnya satu pilihan.');
+      return;
+    }
+    setSavingContribList(true);
+    try {
+      await saveSystemSettings({
+        iabModuleContributions: cleaned,
+      });
+      await onSystemSettingsUpdated?.();
+      if (showModModal && !editingModId && !cleaned.includes(modContribution)) {
+        setModContribution(cleaned[0]);
+      }
+      showToast('success', 'Senarai Sumbangan berjaya dikemas kini.');
+      setShowContribCatalogModal(false);
+    } catch (err: any) {
+      showToast('error', err?.message || 'Gagal mengemas kini senarai Sumbangan.');
+    } finally {
+      setSavingContribList(false);
     }
   };
 
@@ -747,14 +788,24 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {isAdmin && canEdit && (
-              <button
-                type="button"
-                onClick={() => setShowAdminListModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg whitespace-nowrap"
-              >
-                <Settings className="w-3.5 h-3.5" />
-                Edit Senarai Modul (Admin)
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowAdminListModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg whitespace-nowrap"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  Edit Senarai Modul (Admin)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowContribCatalogModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg whitespace-nowrap"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  Edit Senarai Sumbangan (Admin)
+                </button>
+              </>
             )}
             {canEdit && (
               <button
@@ -914,14 +965,29 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Sumbangan *</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">Sumbangan *</label>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setShowContribCatalogModal(true)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-[#0B1F3B] bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded"
+                    >
+                      <Settings className="w-3 h-3" />
+                      Edit Sumbangan (Admin)
+                    </button>
+                  )}
+                </div>
                 <select
                   required
                   value={modContribution}
                   onChange={(e) => setModContribution(e.target.value as IabModuleContributionRole)}
                   className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
-                  {IAB_MODULE_CONTRIBUTIONS.map((role) => (
+                  {modContribution && !contributionOptions.includes(modContribution) && (
+                    <option value={modContribution}>{modContribution}</option>
+                  )}
+                  {contributionOptions.map((role) => (
                     <option key={role} value={role}>
                       {role}
                     </option>
@@ -1428,6 +1494,28 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
         onConfirm={handleConfirmDeleteModule}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {isAdmin && (
+        <AdminCatalogModal
+          open={showContribCatalogModal}
+          title="Edit Senarai Sumbangan Modul / CPD (Admin)"
+          description="Tambah, kemaskini atau padam pilihan Sumbangan bagi Penggubal / Pembangun Modul / CPD."
+          saving={savingContribList}
+          tabs={[
+            {
+              key: 'contributions',
+              label: 'Sumbangan',
+              placeholder: 'Contoh: PENYELARAS MODUL',
+              items: contributionOptions,
+              minItems: 1,
+            },
+          ]}
+          onClose={() => {
+            if (!savingContribList) setShowContribCatalogModal(false);
+          }}
+          onSave={handleSaveAdminContributions}
+        />
+      )}
     </div>
   );
 };

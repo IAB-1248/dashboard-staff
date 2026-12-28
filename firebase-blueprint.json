@@ -412,6 +412,7 @@
         "institutionCategories": { "type": "array" },
         "publicationYears": { "type": "array" },
         "iabModules": { "type": "array" },
+        "iabModuleContributions": { "type": "array" },
         "positionCategories": { "type": "array" },
         "gradeCategories": { "type": "array" },
         "serviceSchemeCategories": { "type": "array" },
@@ -439,6 +440,7 @@
         "externalContributionTypes": { "type": "array" },
         "externalContributionRoles": { "type": "array" },
         "externalContributionLevels": { "type": "array" },
+        "attendedCourseLevels": { "type": "array" },
         "status": { "type": "string", "enum": ["active"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
@@ -635,6 +637,47 @@
         "evidenceMimeType", "evidenceFileSize", "status",
         "createdAt", "updatedAt", "createdBy", "updatedBy"
       ]
+    },
+    "AttendedCourseRecord": {
+      "title": "AttendedCourseRecord",
+      "description": "Rekod Kursus Dihadiri pegawai bagi program, latihan, kursus dan seminar yang dihadiri.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "staffId": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 160 },
+        "centerId": { "type": "string", "maxLength": 64 },
+        "centerName": { "type": "string", "maxLength": 160 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "departmentName": { "type": "string", "maxLength": 160 },
+        "courseName": { "type": "string", "maxLength": 300 },
+        "level": { "type": "string", "maxLength": 160 },
+        "startDate": { "type": "string", "maxLength": 16 },
+        "endDate": { "type": "string", "maxLength": 16 },
+        "durationDays": { "type": "number" },
+        "dateOrDuration": { "type": "string", "maxLength": 120 },
+        "year": { "type": "string", "maxLength": 16 },
+        "organizer": { "type": "string", "maxLength": 240 },
+        "evidenceUrl": { "type": "string", "maxLength": 2000 },
+        "evidenceDriveFileId": { "type": "string", "maxLength": 200 },
+        "evidenceFileName": { "type": "string", "maxLength": 500 },
+        "evidenceMimeType": { "type": "string", "maxLength": 160 },
+        "evidenceFileSize": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "id", "staffId", "uid", "staffName", "centerId", "centerName",
+        "departmentId", "departmentName", "courseName", "level",
+        "startDate", "endDate", "durationDays", "dateOrDuration", "year",
+        "organizer", "evidenceUrl", "evidenceDriveFileId", "evidenceFileName",
+        "evidenceMimeType", "evidenceFileSize", "status",
+        "createdAt", "updatedAt", "createdBy", "updatedBy"
+      ]
     }
   },
   "firestore": {
@@ -737,6 +780,10 @@
     "/external_contributions/{contribId}": {
       "schema": { "$ref": "#/entities/ExternalContributionRecord" },
       "description": "Rekod Sumbangan Luar pegawai bagi penglibatan profesional dan/atau sosial di luar tugas rasmi."
+    },
+    "/attended_courses/{courseId}": {
+      "schema": { "$ref": "#/entities/AttendedCourseRecord" },
+      "description": "Rekod Kursus Dihadiri pegawai bagi program, latihan, kursus dan seminar yang dihadiri."
     }
   }
 }

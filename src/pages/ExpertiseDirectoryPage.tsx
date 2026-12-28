@@ -252,6 +252,16 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     return Array.from(new Set([...base, ...fromRecords]));
   }, [sysSettings?.iabModules, iabCompetencyRecords]);
 
+  const iabModuleRoleOptions = useMemo(() => {
+    const base = sysSettings?.iabModuleContributions?.length
+      ? sysSettings.iabModuleContributions
+      : IAB_MODULE_CONTRIBUTIONS;
+    const fromRecords = iabCompetencyRecords.flatMap((r) =>
+      (r.modules || []).map((m) => m.contribution).filter(Boolean)
+    );
+    return Array.from(new Set([...base, ...fromRecords]));
+  }, [sysSettings?.iabModuleContributions, iabCompetencyRecords]);
+
   const expertiseCategories = sysSettings?.expertiseCategories?.length
     ? sysSettings.expertiseCategories
     : DEFAULT_EXPERTISE_CATEGORIES;
@@ -657,7 +667,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                 >
                   <option value="ALL">Semua Sumbangan Modul</option>
-                  {IAB_MODULE_CONTRIBUTIONS.map((role) => (
+                  {iabModuleRoleOptions.map((role) => (
                     <option key={role} value={role}>
                       {role}
                     </option>

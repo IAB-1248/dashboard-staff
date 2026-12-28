@@ -8,6 +8,7 @@ import {
   BookOpen,
   Briefcase,
   Building2,
+  CalendarDays,
   ClipboardCheck,
   Cpu,
   FileText,
@@ -57,6 +58,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   'fungsi-penerbitan': 'Fungsi 4: Penerbitan',
   'fungsi-pentaksiran': 'Fungsi 5: Pentaksiran',
   'fungsi-pemikir': 'Fungsi 6: Pasukan Pemikir',
+  'kursus-dihadiri': 'Kursus Dihadiri',
   'sumbangan-luar': 'Sumbangan Luar',
   pencapaian: 'Pencapaian',
   'kompetensi-iab': 'Kompetensi IAB',
@@ -242,6 +244,12 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           label: 'Fungsi 6: Pasukan Pemikir',
           icon: Lightbulb,
           visible: canViewFunctions,
+        },
+        {
+          id: 'kursus-dihadiri',
+          label: 'Kursus Dihadiri',
+          icon: CalendarDays,
+          visible: true,
         },
         {
           id: 'sumbangan-luar',
