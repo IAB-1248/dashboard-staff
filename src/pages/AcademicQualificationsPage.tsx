@@ -62,7 +62,7 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
   // Modal Add/Edit Qualification
   const [showQualForm, setShowQualForm] = useState(false);
   const [editingQualId, setEditingQualId] = useState<string | null>(null);
-  const [qLevel, setQLevel] = useState<QualificationLevel>('PhD');
+  const [qLevel, setQLevel] = useState<QualificationLevel>('');
   const [qInst, setQInst] = useState('');
   const [qField, setQField] = useState('');
   const [qYear, setQYear] = useState('');
@@ -139,7 +139,7 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
   const handleSaveQualification = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit || !selectedStaffId) return;
-    if (!qInst.trim() || !qField.trim() || !qYear.trim()) {
+    if (!qLevel.trim() || !qInst.trim() || !qField.trim() || !qYear.trim()) {
       showToast('error', 'Sila lengkapkan Tahap, Institusi, Bidang Pengajian dan Tahun Tamat.');
       return;
     }
@@ -355,8 +355,8 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
                 type="button"
                 onClick={() => {
                   setEditingQualId(null);
-                  setQLevel(qualificationLevelOptions[0] || 'PhD');
-                  setQInst(institutionOptions[0] || '');
+                  setQLevel('');
+                  setQInst('');
                   setQField('');
                   setQYear('');
                   setQNotes('');
@@ -503,10 +503,12 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Tahap *</label>
                   <select
+                    required
                     value={qLevel}
                     onChange={(e) => setQLevel(e.target.value as QualificationLevel)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    <option value="">--Pilih Tahap--</option>
                     {qLevel && !qualificationLevelOptions.includes(qLevel) && (
                       <option value={qLevel}>{qLevel}</option>
                     )}

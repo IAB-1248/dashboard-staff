@@ -220,7 +220,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
   const openAddIab = () => {
     setEditingIabId(null);
     setIabModule('');
-    setIabType(iabTypeOptions[0] || IAB_TEACHING_TYPES[0]);
+    setIabType('');
     setIabYears('1');
     setIabModalOpen(true);
   };
@@ -235,7 +235,10 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
 
   const handleSaveIab = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!iabModule.trim()) return;
+    if (!iabModule.trim() || !iabType.trim()) {
+      showToast('error', 'Sila lengkapkan Bidang/Modul dan Jenis Pengajaran.');
+      return;
+    }
     setSaving(true);
     try {
       const nextEntry: TeachingIabEntry = {
@@ -269,7 +272,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
   // =========================================================
   const openAddSchool = () => {
     setEditingSchoolId(null);
-    setSchoolSubject(schoolSubjectOptions[0] || '');
+    setSchoolSubject('');
     setSchoolYears('1');
     setSchoolModalOpen(true);
   };
@@ -318,7 +321,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
     setEditingExtId(null);
     setExtInstitution('');
     setExtModule('');
-    setExtType(externalTypeOptions[0] || EXTERNAL_TEACHING_TYPES[0]);
+    setExtType('');
     setExtYears('1');
     setExtModalOpen(true);
   };
@@ -334,7 +337,10 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
 
   const handleSaveExternal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!extInstitution.trim() || !extModule.trim()) return;
+    if (!extInstitution.trim() || !extModule.trim() || !extType.trim()) {
+      showToast('error', 'Sila lengkapkan Institusi, Bidang/Modul dan Jenis Pengajaran.');
+      return;
+    }
     setSaving(true);
     try {
       const nextEntry: TeachingExternalEntry = {
@@ -913,10 +919,12 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   Jenis Pengajaran *
                 </label>
                 <select
+                  required
                   value={iabType}
                   onChange={(e) => setIabType(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
+                  <option value="">--Pilih Jenis Pengajaran--</option>
                   {iabType && !iabTypeOptions.includes(iabType) && (
                     <option value={iabType}>{iabType}</option>
                   )}
@@ -1103,10 +1111,12 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
                   Jenis Pengajaran *
                 </label>
                 <select
+                  required
                   value={extType}
                   onChange={(e) => setExtType(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
+                  <option value="">--Pilih Jenis Pengajaran--</option>
                   {extType && !externalTypeOptions.includes(extType) && (
                     <option value={extType}>{extType}</option>
                   )}

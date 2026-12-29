@@ -130,7 +130,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const [editingTrainingId, setEditingTrainingId] = useState<string | null>(null);
   const [trModuleMode, setTrModuleMode] = useState<'select' | 'other'>('select');
   const [trModule, setTrModule] = useState('');
-  const [trRole, setTrRole] = useState(TRAINING_ROLES[0]);
+  const [trRole, setTrRole] = useState('');
   const [trYear, setTrYear] = useState('');
 
   const [programModalOpen, setProgramModalOpen] = useState(false);
@@ -138,16 +138,16 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const [pgName, setPgName] = useState('');
   const [pgCenterId, setPgCenterId] = useState('');
   const [pgDeptId, setPgDeptId] = useState('');
-  const [pgRole, setPgRole] = useState(PROGRAM_MANAGEMENT_ROLES[0]);
+  const [pgRole, setPgRole] = useState('');
   const [pgYear, setPgYear] = useState('');
 
   const [consultModalOpen, setConsultModalOpen] = useState(false);
   const [editingConsultId, setEditingConsultId] = useState<string | null>(null);
   const [coTitle, setCoTitle] = useState('');
   const [coOrg, setCoOrg] = useState('');
-  const [coType, setCoType] = useState(CONSULTATION_TYPES[0]);
-  const [coLevel, setCoLevel] = useState<string>(FUNCTION_LEVEL_OPTIONS[0]);
-  const [coRole, setCoRole] = useState<string>(DEFAULT_CONSULTATION_ROLES[0]);
+  const [coType, setCoType] = useState('');
+  const [coLevel, setCoLevel] = useState<string>('');
+  const [coRole, setCoRole] = useState<string>('');
   const [coCustomRole, setCoCustomRole] = useState('');
   const [coYear, setCoYear] = useState('');
   const [coImpact, setCoImpact] = useState('');
@@ -161,19 +161,19 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const [evalModalOpen, setEvalModalOpen] = useState(false);
   const [editingEvalId, setEditingEvalId] = useState<string | null>(null);
   const [evName, setEvName] = useState('');
-  const [evCenterName, setEvCenterName] = useState(PROGRAM_EVALUATION_CENTERS[0]);
-  const [evRole, setEvRole] = useState(PROGRAM_MANAGEMENT_ROLES[0]);
+  const [evCenterName, setEvCenterName] = useState('');
+  const [evRole, setEvRole] = useState('');
   const [evYear, setEvYear] = useState('');
   const [evScore, setEvScore] = useState('98.4');
 
   const [thinkModalOpen, setThinkModalOpen] = useState(false);
   const [editingThinkId, setEditingThinkId] = useState<string | null>(null);
   const [thCommittee, setThCommittee] = useState('');
-  const [thLevel, setThLevel] = useState(THINK_TANK_LEVELS[0]);
-  const [thRole, setThRole] = useState(THINK_TANK_ROLES[0]);
+  const [thLevel, setThLevel] = useState('');
+  const [thRole, setThRole] = useState('');
   const [thFocus, setThFocus] = useState('');
   const [thYear, setThYear] = useState('');
-  const [thStatus, setThStatus] = useState<string>('Aktif');
+  const [thStatus, setThStatus] = useState<string>('');
 
   const [adminCatalogKind, setAdminCatalogKind] = useState<
     null | 'latihan' | 'program' | 'konsultasi' | 'npqel' | 'pentaksiran' | 'pemikir'
@@ -354,8 +354,8 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
 
   const handleSaveTraining = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trModule.trim() || !trYear.trim()) {
-      showToast('error', 'Sila lengkapkan Nama Modul / Kursus dan Tahun.');
+    if (!trModule.trim() || !trRole.trim() || !trYear.trim()) {
+      showToast('error', 'Sila lengkapkan Nama Modul / Kursus, Peranan dan Tahun.');
       return;
     }
     const nextItem: TrainingRecord = {
@@ -374,7 +374,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
 
   const handleSaveProgram = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pgName.trim() || !pgYear.trim()) return;
+    if (!pgName.trim() || !pgCenterId.trim() || !pgDeptId.trim() || !pgRole.trim() || !pgYear.trim()) {
+      showToast('error', 'Sila lengkapkan Nama Program, Pusat, Jabatan, Peranan dan Tahun.');
+      return;
+    }
     const center = organizations.find((c) => c.id === pgCenterId);
     const dept = departments.find((d) => d.id === pgDeptId);
     const nextItem: ProgramManagementRecord = {
@@ -397,8 +400,8 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
 
   const handleSaveConsultation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!coTitle.trim() || !coYear.trim() || !coLevel.trim()) {
-      showToast('error', 'Sila lengkapkan Tajuk, Peringkat dan Tahun.');
+    if (!coTitle.trim() || !coType.trim() || !coLevel.trim() || !coYear.trim()) {
+      showToast('error', 'Sila lengkapkan Tajuk, Jenis Khidmat, Peringkat dan Tahun.');
       return;
     }
     const resolvedRole =
@@ -470,7 +473,17 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
 
   const handleSaveThinkTank = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!thCommittee.trim() || !thYear.trim()) return;
+    if (
+      !thCommittee.trim() ||
+      !thLevel.trim() ||
+      !thRole.trim() ||
+      !thFocus.trim() ||
+      !thYear.trim() ||
+      !thStatus.trim()
+    ) {
+      showToast('error', 'Sila lengkapkan semua maklumat wajib Pasukan Pemikir.');
+      return;
+    }
     const nextItem: ThinkTankRecord = {
       id: editingThinkId || makeRecordId('THK'),
       committeeName: thCommittee.trim(),
@@ -519,7 +532,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const meta = SECTION_META[activeSection];
   const HeaderIcon = meta.icon;
   const pgFilteredDepts = departments.filter((d) => !pgCenterId || d.centerId === pgCenterId);
-  const defaultYear = currentYear;
 
   const recordsTabLabel =
     activeSection === 'latihan'
@@ -640,8 +652,8 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                           setEditingTrainingId(null);
                           setTrModuleMode('select');
                           setTrModule('');
-                          setTrRole(trainingRoleOptions[0] || TRAINING_ROLES[0]);
-                          setTrYear(defaultYear);
+                          setTrRole('');
+                          setTrYear('');
                           setTrainingModalOpen(true);
                         }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
@@ -750,21 +762,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const defaultCid =
-                            activeProfile?.centerId ||
-                            userAccount.centerId ||
-                            organizations[0]?.id ||
-                            '';
-                          const defaultDid =
-                            activeProfile?.departmentId ||
-                            departments.find((d) => d.centerId === defaultCid)?.id ||
-                            '';
                           setEditingProgramId(null);
                           setPgName('');
-                          setPgCenterId(defaultCid);
-                          setPgDeptId(defaultDid);
-                          setPgRole(pmRoleOptions[0] || PROGRAM_MANAGEMENT_ROLES[0]);
-                          setPgYear(defaultYear);
+                          setPgCenterId('');
+                          setPgDeptId('');
+                          setPgRole('');
+                          setPgYear('');
                           setProgramModalOpen(true);
                         }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
@@ -883,11 +886,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         setEditingConsultId(null);
                         setCoTitle('');
                         setCoOrg('');
-                        setCoType(consultationTypeOptions[0] || CONSULTATION_TYPES[0]);
-                        setCoLevel(consultationLevelOptions[0] || FUNCTION_LEVEL_OPTIONS[0]);
-                        setCoRole(consultationRoleOptions[0] || DEFAULT_CONSULTATION_ROLES[0]);
+                        setCoType('');
+                        setCoLevel('');
+                        setCoRole('');
                         setCoCustomRole('');
-                        setCoYear(defaultYear);
+                        setCoYear('');
                         setCoImpact('');
                         setConsultModalOpen(true);
                       }}
@@ -1050,7 +1053,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                           setEditingNpqelId(null);
                           setNqName('');
                           setNqClass('');
-                          setNqYear(defaultYear);
+                          setNqYear('');
                           setNpqelModalOpen(true);
                         }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
@@ -1165,9 +1168,9 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         onClick={() => {
                           setEditingEvalId(null);
                           setEvName('');
-                          setEvCenterName(evalCenterOptions[0] || PROGRAM_EVALUATION_CENTERS[0]);
-                          setEvRole(evalRoleOptions[0] || PROGRAM_MANAGEMENT_ROLES[0]);
-                          setEvYear(defaultYear);
+                          setEvCenterName('');
+                          setEvRole('');
+                          setEvYear('');
                           setEvScore('');
                           setEvalModalOpen(true);
                         }}
@@ -1302,11 +1305,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                       onClick={() => {
                         setEditingThinkId(null);
                         setThCommittee('');
-                        setThLevel(thinkTankLevelOptions[0] || THINK_TANK_LEVELS[0]);
-                        setThRole(thinkTankRoleOptions[0] || THINK_TANK_ROLES[0]);
+                        setThLevel('');
+                        setThRole('');
                         setThFocus('');
-                        setThYear(defaultYear);
-                        setThStatus(thinkTankStatusOptions[0] || 'Aktif');
+                        setThYear('');
+                        setThStatus('');
                         setThinkModalOpen(true);
                       }}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
@@ -1528,10 +1531,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Peranan *</label>
                   <select
+                    required
                     value={trRole}
                     onChange={(e) => setTrRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    <option value="">--Pilih Peranan--</option>
                     {trRole && !trainingRoleOptions.includes(trRole) && (
                       <option value={trRole}>{trRole}</option>
                     )}
@@ -1664,10 +1669,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Peranan *</label>
                   <select
+                    required
                     value={pgRole}
                     onChange={(e) => setPgRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    <option value="">--Pilih Peranan--</option>
                     {pgRole && !pmRoleOptions.includes(pgRole) && (
                       <option value={pgRole}>{pgRole}</option>
                     )}
@@ -1779,10 +1786,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     Jenis Khidmat *
                   </label>
                   <select
+                    required
                     value={coType}
                     onChange={(e) => setCoType(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    <option value="">--Pilih Jenis Khidmat--</option>
                     {coType && !consultationTypeOptions.includes(coType) && (
                       <option value={coType}>{coType}</option>
                     )}
@@ -2069,6 +2078,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     onChange={(e) => setEvRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    <option value="">--Pilih Peranan--</option>
                     {evRole && !evalRoleOptions.includes(evRole) && (
                       <option value={evRole}>{evRole}</option>
                     )}
@@ -2193,10 +2203,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     Peringkat *
                   </label>
                   <select
+                    required
                     value={thLevel}
                     onChange={(e) => setThLevel(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    <option value="">--Pilih Peringkat--</option>
                     {thLevel && !thinkTankLevelOptions.includes(thLevel) && (
                       <option value={thLevel}>{thLevel}</option>
                     )}
@@ -2210,10 +2222,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Peranan *</label>
                   <select
+                    required
                     value={thRole}
                     onChange={(e) => setThRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    <option value="">--Pilih Peranan--</option>
                     {thRole && !thinkTankRoleOptions.includes(thRole) && (
                       <option value={thRole}>{thRole}</option>
                     )}
@@ -2257,10 +2271,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Status *</label>
                   <select
+                    required
                     value={thStatus}
                     onChange={(e) => setThStatus(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    <option value="">--Pilih Status--</option>
                     {thStatus && !thinkTankStatusOptions.includes(thStatus) && (
                       <option value={thStatus}>{thStatus}</option>
                     )}

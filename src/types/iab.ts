@@ -478,6 +478,10 @@ export interface SystemSetting {
   innovationTypeCategories?: string[];
   innovationRoleCategories?: string[];
   innovationLevelCategories?: string[];
+  otherAchievementTypeCategories?: string[];
+  otherAchievementRoleCategories?: string[];
+  otherAchievementLevelCategories?: string[];
+  otherAchievementYearCategories?: string[];
   status: 'active';
   createdAt?: unknown;
   updatedAt?: unknown;

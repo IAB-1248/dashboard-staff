@@ -24,6 +24,7 @@ import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import {
   APC_AWARD_PRESETS,
+  DEFAULT_OTHER_ACHIEVEMENT_YEARS,
   INNOVATION_LEVELS,
   INNOVATION_ROLES,
   INNOVATION_TYPES,
@@ -71,7 +72,7 @@ interface PencapaianPageProps {
   onSystemSettingsUpdated?: () => Promise<void> | void;
 }
 
-const YEAR_OPTIONS = Array.from({ length: 41 }, (_, i) => String(2030 - i));
+const YEAR_OPTIONS = DEFAULT_OTHER_ACHIEVEMENT_YEARS;
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
 
 function formatSafeExternalUrl(raw: string): string {
@@ -101,7 +102,9 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const [record, setRecord] = useState<StaffAchievementsRecord | null>(null);
   const [driveStatus, setDriveStatus] = useState<DriveStatusResponse | null>(null);
   const [sysSettings, setSysSettings] = useState<SystemSetting | null>(propSysSettings || null);
-  const [catalogModalKind, setCatalogModalKind] = useState<null | 'apc' | 'innovation'>(null);
+  const [catalogModalKind, setCatalogModalKind] = useState<null | 'apc' | 'innovation' | 'other'>(
+    null
+  );
   const [savingCatalog, setSavingCatalog] = useState(false);
 
   // Preview Modal
@@ -129,9 +132,9 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   // BAHAGIAN A: APC Modal state
   const [apcModalOpen, setApcModalOpen] = useState(false);
   const [editingApcId, setEditingApcId] = useState<string | null>(null);
-  const [apcPreset, setApcPreset] = useState<string>(APC_AWARD_PRESETS[0]);
+  const [apcPreset, setApcPreset] = useState<string>('');
   const [apcCustomName, setApcCustomName] = useState('');
-  const [apcYear, setApcYear] = useState('2025');
+  const [apcYear, setApcYear] = useState('');
   const [apcExistingDriveId, setApcExistingDriveId] = useState('');
   const [apcExistingCertId, setApcExistingCertId] = useState('');
   const [apcExistingFileName, setApcExistingFileName] = useState('');
@@ -142,11 +145,11 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const [invModalOpen, setInvModalOpen] = useState(false);
   const [editingInvId, setEditingInvId] = useState<string | null>(null);
   const [invName, setInvName] = useState('');
-  const [invType, setInvType] = useState<string>(INNOVATION_TYPES[0]);
-  const [invRole, setInvRole] = useState<string>(INNOVATION_ROLES[0]);
-  const [invLevel, setInvLevel] = useState<string>(INNOVATION_LEVELS[0]);
+  const [invType, setInvType] = useState<string>('');
+  const [invRole, setInvRole] = useState<string>('');
+  const [invLevel, setInvLevel] = useState<string>('');
   const [invRecognition, setInvRecognition] = useState('');
-  const [invYear, setInvYear] = useState(String(new Date().getFullYear()));
+  const [invYear, setInvYear] = useState('');
   const [invUrl, setInvUrl] = useState('');
   const [invExistingDriveId, setInvExistingDriveId] = useState('');
   const [invExistingFileName, setInvExistingFileName] = useState('');
@@ -157,12 +160,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const [otherModalOpen, setOtherModalOpen] = useState(false);
   const [editingOtherId, setEditingOtherId] = useState<string | null>(null);
   const [othTitle, setOthTitle] = useState('');
-  const [othType, setOthType] = useState<string>(OTHER_ACHIEVEMENT_TYPES[0]);
+  const [othType, setOthType] = useState<string>('');
   const [othDesc, setOthDesc] = useState('');
-  const [othRole, setOthRole] = useState<string>(OTHER_ACHIEVEMENT_ROLES[0]);
+  const [othRole, setOthRole] = useState<string>('');
   const [othOrg, setOthOrg] = useState('');
-  const [othLevel, setOthLevel] = useState<string>(OTHER_ACHIEVEMENT_LEVELS[0]);
-  const [othDateOrYear, setOthDateOrYear] = useState(String(new Date().getFullYear()));
+  const [othLevel, setOthLevel] = useState<string>('');
+  const [othDateOrYear, setOthDateOrYear] = useState('');
   const [othImpact, setOthImpact] = useState('');
   const [othUrl, setOthUrl] = useState('');
   const [othNotes, setOthNotes] = useState('');
@@ -213,6 +216,38 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
         ? sysSettings.innovationLevelCategories
         : INNOVATION_LEVELS,
     [sysSettings?.innovationLevelCategories]
+  );
+
+  const otherTypeOptions = useMemo(
+    () =>
+      sysSettings?.otherAchievementTypeCategories?.length
+        ? sysSettings.otherAchievementTypeCategories
+        : OTHER_ACHIEVEMENT_TYPES,
+    [sysSettings?.otherAchievementTypeCategories]
+  );
+
+  const otherRoleOptions = useMemo(
+    () =>
+      sysSettings?.otherAchievementRoleCategories?.length
+        ? sysSettings.otherAchievementRoleCategories
+        : OTHER_ACHIEVEMENT_ROLES,
+    [sysSettings?.otherAchievementRoleCategories]
+  );
+
+  const otherLevelOptions = useMemo(
+    () =>
+      sysSettings?.otherAchievementLevelCategories?.length
+        ? sysSettings.otherAchievementLevelCategories
+        : OTHER_ACHIEVEMENT_LEVELS,
+    [sysSettings?.otherAchievementLevelCategories]
+  );
+
+  const otherYearOptions = useMemo(
+    () =>
+      sysSettings?.otherAchievementYearCategories?.length
+        ? sysSettings.otherAchievementYearCategories
+        : DEFAULT_OTHER_ACHIEVEMENT_YEARS,
+    [sysSettings?.otherAchievementYearCategories]
   );
 
   useEffect(() => {
@@ -351,10 +386,9 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   // =========================================================
   const openAddApc = () => {
     setEditingApcId(null);
-    const firstOpt = availableApcOptions[0] || apcOptions[0] || APC_AWARD_PRESETS[0];
-    setApcPreset(firstOpt);
+    setApcPreset('');
     setApcCustomName('');
-    setApcYear(String(new Date().getFullYear()));
+    setApcYear('');
     setApcExistingDriveId('');
     setApcExistingCertId('');
     setApcExistingFileName('');
@@ -493,11 +527,11 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const openAddInnovation = () => {
     setEditingInvId(null);
     setInvName('');
-    setInvType(innovationTypeOptions[0] || INNOVATION_TYPES[0]);
-    setInvRole(innovationRoleOptions[0] || INNOVATION_ROLES[0]);
-    setInvLevel(innovationLevelOptions[0] || INNOVATION_LEVELS[0]);
+    setInvType('');
+    setInvRole('');
+    setInvLevel('');
     setInvRecognition('');
-    setInvYear(String(new Date().getFullYear()));
+    setInvYear('');
     setInvUrl('');
     setInvExistingDriveId('');
     setInvExistingFileName('');
@@ -509,11 +543,11 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const openEditInnovation = (item: InnovationRecord) => {
     setEditingInvId(item.id);
     setInvName(item.projectName);
-    setInvType(item.innovationType || innovationTypeOptions[0] || INNOVATION_TYPES[0]);
-    setInvRole(item.role || innovationRoleOptions[0] || INNOVATION_ROLES[0]);
-    setInvLevel(item.level || innovationLevelOptions[0] || INNOVATION_LEVELS[0]);
+    setInvType(item.innovationType || '');
+    setInvRole(item.role || '');
+    setInvLevel(item.level || '');
     setInvRecognition(item.recognition || '');
-    setInvYear(item.year || String(new Date().getFullYear()));
+    setInvYear(item.year || '');
     setInvUrl(item.evidenceUrl || '');
     setInvExistingDriveId(item.evidenceDriveFileId || '');
     setInvExistingFileName(item.evidenceFileName || '');
@@ -526,6 +560,10 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     e.preventDefault();
     if (!invName.trim()) {
       setInvFormError('Sila masukkan nama inovasi atau projek.');
+      return;
+    }
+    if (!invType.trim() || !invRole.trim() || !invLevel.trim() || !invYear.trim()) {
+      setInvFormError('Sila pilih Jenis Inovasi, Peranan Pegawai, Peringkat dan Tahun.');
       return;
     }
     if (!invFile && !invExistingDriveId) {
@@ -616,12 +654,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const openAddOther = () => {
     setEditingOtherId(null);
     setOthTitle('');
-    setOthType(OTHER_ACHIEVEMENT_TYPES[0]);
+    setOthType('');
     setOthDesc('');
-    setOthRole(OTHER_ACHIEVEMENT_ROLES[0]);
+    setOthRole('');
     setOthOrg('');
-    setOthLevel(OTHER_ACHIEVEMENT_LEVELS[0]);
-    setOthDateOrYear(String(new Date().getFullYear()));
+    setOthLevel('');
+    setOthDateOrYear('');
     setOthImpact('');
     setOthUrl('');
     setOthNotes('');
@@ -635,11 +673,11 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
   const openEditOther = (item: OtherAchievementRecord) => {
     setEditingOtherId(item.id);
     setOthTitle(item.title);
-    setOthType(item.achievementType || OTHER_ACHIEVEMENT_TYPES[0]);
+    setOthType(item.achievementType || '');
     setOthDesc(item.description || '');
-    setOthRole(item.role || OTHER_ACHIEVEMENT_ROLES[0]);
+    setOthRole(item.role || '');
     setOthOrg(item.organization || '');
-    setOthLevel(item.level || OTHER_ACHIEVEMENT_LEVELS[0]);
+    setOthLevel(item.level || '');
     setOthDateOrYear(item.dateOrYear || '');
     setOthImpact(item.impact || '');
     setOthUrl(item.evidenceUrl || '');
@@ -655,6 +693,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     e.preventDefault();
     if (!othTitle.trim()) {
       setOthFormError('Sila masukkan nama atau tajuk pencapaian.');
+      return;
+    }
+    if (!othType.trim() || !othRole.trim() || !othLevel.trim() || !othDateOrYear.trim()) {
+      setOthFormError(
+        'Sila pilih Jenis Pencapaian, Peranan Pegawai, Peringkat dan Tarikh / Tahun.'
+      );
       return;
     }
     if (!othUrl.trim() && !othFile && !othExistingDriveId) {
@@ -689,7 +733,9 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
             departmentId,
             title: `Pencapaian: ${othTitle.trim()} (${othDateOrYear.trim()})`,
             category: 'Sijil Pengiktirafan',
-            certificateDate: `${othDateOrYear.trim() || new Date().getFullYear()}-01-01`,
+            certificateDate: /^\d{4}$/.test(othDateOrYear.trim())
+              ? `${othDateOrYear.trim()}-01-01`
+              : new Date().toISOString().slice(0, 10),
             driveFileId: up.fileId,
             driveFolderId: up.folderId,
             fileName: up.fileName,
@@ -790,6 +836,13 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
           innovationRoleCategories: updatedByKey.innovationRole || [],
           innovationLevelCategories: updatedByKey.innovationLevel || [],
         });
+      } else if (catalogModalKind === 'other') {
+        await saveSystemSettings({
+          otherAchievementTypeCategories: updatedByKey.otherType || [],
+          otherAchievementRoleCategories: updatedByKey.otherRole || [],
+          otherAchievementLevelCategories: updatedByKey.otherLevel || [],
+          otherAchievementYearCategories: updatedByKey.otherYear || [],
+        });
       }
       const latest = await getSystemSettings().catch(() => null);
       if (latest) setSysSettings(latest);
@@ -819,6 +872,39 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
             label: 'Nama Anugerah APC',
             placeholder: 'Contoh: APC Kali Kelima',
             items: apcOptions,
+          },
+        ],
+      };
+    }
+    if (catalogModalKind === 'other') {
+      return {
+        title: 'Urus Senarai Pilihan Lain-lain Pencapaian (Admin)',
+        description:
+          'Urus pilihan Jenis Pencapaian, Peranan Pegawai, Peringkat dan Tarikh / Tahun bagi Bahagian C.',
+        tabs: [
+          {
+            key: 'otherType',
+            label: 'Jenis Pencapaian',
+            placeholder: 'Contoh: Pencapaian dalam bidang kepimpinan',
+            items: otherTypeOptions,
+          },
+          {
+            key: 'otherRole',
+            label: 'Peranan Pegawai',
+            placeholder: 'Contoh: Penyelaras',
+            items: otherRoleOptions,
+          },
+          {
+            key: 'otherLevel',
+            label: 'Peringkat',
+            placeholder: 'Contoh: Zon / Bahagian',
+            items: otherLevelOptions,
+          },
+          {
+            key: 'otherYear',
+            label: 'Tarikh / Tahun',
+            placeholder: 'Contoh: 2026 atau 14/08/2026',
+            items: otherYearOptions,
           },
         ],
       };
@@ -853,6 +939,10 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     innovationTypeOptions,
     innovationRoleOptions,
     innovationLevelOptions,
+    otherTypeOptions,
+    otherRoleOptions,
+    otherLevelOptions,
+    otherYearOptions,
   ]);
 
   return (
@@ -1217,16 +1307,28 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   </p>
                 </div>
               </div>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={openAddOther}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah Pencapaian Lain
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {userAccount.isAdmin && canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogModalKind('other')}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-lg"
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                    Edit Senarai Pencapaian Lain (Admin)
+                  </button>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={openAddOther}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah Pencapaian Lain
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1377,16 +1479,18 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Nama Anugerah *</label>
                 <select
+                  required
                   value={apcPreset}
                   onChange={(e) => setApcPreset(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
+                  <option value="">--Pilih Nama Anugerah--</option>
                   {availableApcOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>
                   ))}
-                  {editingApcId && !availableApcOptions.includes(apcPreset) && apcPreset !== 'Lain-lain' && (
+                  {editingApcId && !availableApcOptions.includes(apcPreset) && apcPreset && apcPreset !== 'Lain-lain' && (
                     <option value={apcPreset}>{apcPreset}</option>
                   )}
                   {!availableApcOptions.includes('Lain-lain') && (
@@ -1408,10 +1512,15 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Tahun Anugerah *</label>
                 <select
+                  required
                   value={apcYear}
                   onChange={(e) => setApcYear(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono-tabular"
                 >
+                  <option value="">--Pilih Tahun--</option>
+                  {apcYear && !YEAR_OPTIONS.includes(apcYear) && (
+                    <option value={apcYear}>{apcYear}</option>
+                  )}
                   {YEAR_OPTIONS.map((yr) => (
                     <option key={yr} value={yr}>
                       {yr}
@@ -1521,10 +1630,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Jenis Inovasi *</label>
                   <select
+                    required
                     value={invType}
                     onChange={(e) => setInvType(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
+                    <option value="">--Pilih Jenis Inovasi--</option>
                     {invType && !innovationTypeOptions.includes(invType) && (
                       <option value={invType}>{invType}</option>
                     )}
@@ -1538,10 +1649,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Peranan Pegawai *</label>
                   <select
+                    required
                     value={invRole}
                     onChange={(e) => setInvRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
+                    <option value="">--Pilih Peranan Pegawai--</option>
                     {invRole && !innovationRoleOptions.includes(invRole) && (
                       <option value={invRole}>{invRole}</option>
                     )}
@@ -1555,10 +1668,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Peringkat *</label>
                   <select
+                    required
                     value={invLevel}
                     onChange={(e) => setInvLevel(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
+                    <option value="">--Pilih Peringkat--</option>
                     {invLevel && !innovationLevelOptions.includes(invLevel) && (
                       <option value={invLevel}>{invLevel}</option>
                     )}
@@ -1572,10 +1687,15 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Tahun *</label>
                   <select
+                    required
                     value={invYear}
                     onChange={(e) => setInvYear(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono-tabular"
                   >
+                    <option value="">--Pilih Tahun--</option>
+                    {invYear && !YEAR_OPTIONS.includes(invYear) && (
+                      <option value={invYear}>{invYear}</option>
+                    )}
                     {YEAR_OPTIONS.map((yr) => (
                       <option key={yr} value={yr}>
                         {yr}
@@ -1711,11 +1831,16 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     2. Jenis Pencapaian *
                   </label>
                   <select
+                    required
                     value={othType}
                     onChange={(e) => setOthType(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
-                    {OTHER_ACHIEVEMENT_TYPES.map((opt) => (
+                    <option value="">--Pilih Jenis Pencapaian--</option>
+                    {othType && !otherTypeOptions.includes(othType) && (
+                      <option value={othType}>{othType}</option>
+                    )}
+                    {otherTypeOptions.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
                       </option>
@@ -1739,11 +1864,16 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     4. Peranan Pegawai *
                   </label>
                   <select
+                    required
                     value={othRole}
                     onChange={(e) => setOthRole(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
-                    {OTHER_ACHIEVEMENT_ROLES.map((opt) => (
+                    <option value="">--Pilih Peranan Pegawai--</option>
+                    {othRole && !otherRoleOptions.includes(othRole) && (
+                      <option value={othRole}>{othRole}</option>
+                    )}
+                    {otherRoleOptions.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
                       </option>
@@ -1765,11 +1895,16 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">6. Peringkat *</label>
                   <select
+                    required
                     value={othLevel}
                     onChange={(e) => setOthLevel(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
-                    {OTHER_ACHIEVEMENT_LEVELS.map((opt) => (
+                    <option value="">--Pilih Peringkat--</option>
+                    {othLevel && !otherLevelOptions.includes(othLevel) && (
+                      <option value={othLevel}>{othLevel}</option>
+                    )}
+                    {otherLevelOptions.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
                       </option>
@@ -1780,14 +1915,22 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                   <label className="block font-semibold text-slate-700 mb-1">
                     7. Tarikh / Tahun *
                   </label>
-                  <input
-                    type="text"
+                  <select
                     required
                     value={othDateOrYear}
                     onChange={(e) => setOthDateOrYear(e.target.value)}
-                    placeholder="Contoh: 2024 atau 14/08/2024"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono-tabular"
-                  />
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono-tabular"
+                  >
+                    <option value="">--Pilih Tarikh / Tahun--</option>
+                    {othDateOrYear && !otherYearOptions.includes(othDateOrYear) && (
+                      <option value={othDateOrYear}>{othDateOrYear}</option>
+                    )}
+                    {otherYearOptions.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-slate-700 mb-1">

@@ -212,6 +212,10 @@ export async function saveSystemSettings(data: {
   innovationTypeCategories?: string[];
   innovationRoleCategories?: string[];
   innovationLevelCategories?: string[];
+  otherAchievementTypeCategories?: string[];
+  otherAchievementRoleCategories?: string[];
+  otherAchievementLevelCategories?: string[];
+  otherAchievementYearCategories?: string[];
 }): Promise<void> {
   const uid = auth.currentUser?.uid || 'system';
   const path = 'system_settings/main';
@@ -353,6 +357,18 @@ export async function saveSystemSettings(data: {
   const safeInvLevels = data.innovationLevelCategories
     ? cleanList(data.innovationLevelCategories, 40)
     : undefined;
+  const safeOtherTypes = data.otherAchievementTypeCategories
+    ? cleanList(data.otherAchievementTypeCategories, 60)
+    : undefined;
+  const safeOtherRoles = data.otherAchievementRoleCategories
+    ? cleanList(data.otherAchievementRoleCategories, 60)
+    : undefined;
+  const safeOtherLevels = data.otherAchievementLevelCategories
+    ? cleanList(data.otherAchievementLevelCategories, 40)
+    : undefined;
+  const safeOtherYears = data.otherAchievementYearCategories
+    ? cleanList(data.otherAchievementYearCategories, 60)
+    : undefined;
 
   const mergedComp =
     safeApp || safeKnow
@@ -393,6 +409,10 @@ export async function saveSystemSettings(data: {
   if (safeInvTypes) optionalPayload.innovationTypeCategories = safeInvTypes;
   if (safeInvRoles) optionalPayload.innovationRoleCategories = safeInvRoles;
   if (safeInvLevels) optionalPayload.innovationLevelCategories = safeInvLevels;
+  if (safeOtherTypes) optionalPayload.otherAchievementTypeCategories = safeOtherTypes;
+  if (safeOtherRoles) optionalPayload.otherAchievementRoleCategories = safeOtherRoles;
+  if (safeOtherLevels) optionalPayload.otherAchievementLevelCategories = safeOtherLevels;
+  if (safeOtherYears) optionalPayload.otherAchievementYearCategories = safeOtherYears;
 
   if (safeAppLevels) optionalPayload.applicationCompetencyLevels = safeAppLevels;
   if (safeKnowLevels) optionalPayload.knowledgeCompetencyLevels = safeKnowLevels;
@@ -436,6 +456,10 @@ export async function saveSystemSettings(data: {
     externalContributionRoles: 60,
     externalContributionLevels: 40,
     attendedCourseLevels: 40,
+    otherAchievementTypeCategories: 60,
+    otherAchievementRoleCategories: 60,
+    otherAchievementLevelCategories: 40,
+    otherAchievementYearCategories: 60,
   };
 
   const ALLOWED_SYSTEM_SETTING_KEYS = new Set<string>([
@@ -644,7 +668,7 @@ export async function saveSystemSettings(data: {
     if (baseMsg.toLowerCase().includes('permission')) {
       const probeUpd = async (id: string, body: Record<string, unknown>) => {
         try {
-          await updateDoc(doc(db, '_rules_health', id), body);
+          await updateDoc(doc(db, '_rules_health_sys', id), body);
           return 'ok';
         } catch (e: unknown) {
           const code = (e as { code?: string } | null)?.code;
@@ -654,16 +678,50 @@ export async function saveSystemSettings(data: {
         }
       };
       const testBody = mergedPreviewForDiag || { updatedAt: serverTimestamp() };
-      const [pAdm, pVal, pReq, pOpt, pTs, pCat, pExVal, pExReq, pExOpt] = await Promise.all([
+      const [
+        pV2,
+        pAdm,
+        pVal,
+        pUpd,
+        pReq,
+        pOpt,
+        pOpt1,
+        pOpt2,
+        pOpt3,
+        pOpt4,
+        pOpt5,
+        pTs,
+        pCat,
+        pExVal,
+        pExReq,
+        pExOpt,
+        pExOpt1,
+        pExOpt2,
+        pExOpt3,
+        pExOpt4,
+        pExOpt5,
+      ] = await Promise.all([
+        probeUpd('probe_sys_v2', { updatedAt: serverTimestamp() }),
         probeUpd('probe_sys_adm', { updatedAt: serverTimestamp() }),
         probeUpd('probe_sys_val', testBody),
+        probeUpd('probe_sys_upd', testBody),
         probeUpd('probe_sys_req', testBody),
         probeUpd('probe_sys_opt', testBody),
+        probeUpd('probe_sys_opt1', testBody),
+        probeUpd('probe_sys_opt2', testBody),
+        probeUpd('probe_sys_opt3', testBody),
+        probeUpd('probe_sys_opt4', testBody),
+        probeUpd('probe_sys_opt5', testBody),
         probeUpd('probe_sys_ts', { updatedAt: serverTimestamp() }),
         probeUpd('probe_sys_cat', { updatedAt: serverTimestamp() }),
         probeUpd('probe_sys_exval', { updatedAt: serverTimestamp() }),
         probeUpd('probe_sys_exreq', { updatedAt: serverTimestamp() }),
         probeUpd('probe_sys_exopt', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_exopt1', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_exopt2', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_exopt3', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_exopt4', { updatedAt: serverTimestamp() }),
+        probeUpd('probe_sys_exopt5', { updatedAt: serverTimestamp() }),
       ]);
       const checkFieldFailures = (obj: Record<string, unknown> | null): string[] => {
         if (!obj) return ['null_obj'];
@@ -757,7 +815,7 @@ export async function saveSystemSettings(data: {
         taxLen: Array.isArray(mergedPreviewForDiag?.digitalExpertiseTaxonomy)
           ? (mergedPreviewForDiag?.digitalExpertiseTaxonomy as unknown[]).length
           : null,
-        probes: `${pAdm}/${pVal}/${pReq}/${pOpt}/${pTs}/${pCat}/${pExVal}/${pExReq}/${pExOpt}`,
+        probes: `${pV2}/${pAdm}/${pVal}/${pUpd}/${pReq}/${pOpt}(${pOpt1},${pOpt2},${pOpt3},${pOpt4},${pOpt5})/${pTs}/${pCat}/${pExVal}/${pExReq}/${pExOpt}(${pExOpt1},${pExOpt2},${pExOpt3},${pExOpt4},${pExOpt5})`,
       };
       handleFirestoreError(
         new Error(`${baseMsg} [sysDiag:${JSON.stringify(diag)}]`),

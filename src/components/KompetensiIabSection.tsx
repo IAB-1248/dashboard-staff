@@ -132,8 +132,8 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
   const [editingModId, setEditingModId] = useState<string | null>(null);
   const [modName, setModName] = useState('');
   const [modYear, setModYear] = useState('');
-  const [modContribution, setModContribution] = useState<IabModuleContributionRole>('Ahli');
-  const [modActiveStatus, setModActiveStatus] = useState<'Aktif' | 'Tidak Aktif'>('Aktif');
+  const [modContribution, setModContribution] = useState<IabModuleContributionRole>('');
+  const [modActiveStatus, setModActiveStatus] = useState<'' | 'Aktif' | 'Tidak Aktif'>('');
 
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState<IabModuleContribution | null>(null);
@@ -504,12 +504,10 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
 
   const openAddModModal = () => {
     setEditingModId(null);
-    setModName(moduleOptions[0] || '');
-    setModYear(yearOptions.includes(String(new Date().getFullYear())) ? String(new Date().getFullYear()) : yearOptions[yearOptions.length - 1] || '2025');
-    setModContribution(
-      contributionOptions.includes('Ahli') ? 'Ahli' : contributionOptions[0] || 'Ahli'
-    );
-    setModActiveStatus('Aktif');
+    setModName('');
+    setModYear('');
+    setModContribution('');
+    setModActiveStatus('');
     setShowModModal(true);
   };
 
@@ -524,8 +522,8 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
 
   const handleSaveModuleModal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!modName.trim() || !modYear.trim()) {
-      showToast('error', 'Sila lengkapkan Nama Modul dan Tahun.');
+    if (!modName.trim() || !modYear.trim() || !modActiveStatus || !modContribution.trim()) {
+      showToast('error', 'Sila lengkapkan Nama Modul, Tahun, Status Aktif dan Sumbangan.');
       return;
     }
     const nextItem: IabModuleContribution = {
@@ -533,7 +531,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
       moduleName: modName.trim(),
       year: modYear.trim(),
       contribution: modContribution,
-      activeStatus: modActiveStatus,
+      activeStatus: modActiveStatus as 'Aktif' | 'Tidak Aktif',
       updatedAt: new Date().toISOString(),
     };
     const nextModules = editingModId
@@ -594,7 +592,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
         iabModuleContributions: cleaned,
       });
       await onSystemSettingsUpdated?.();
-      if (showModModal && !editingModId && !cleaned.includes(modContribution)) {
+      if (showModModal && !editingModId && modContribution && !cleaned.includes(modContribution)) {
         setModContribution(cleaned[0]);
       }
       showToast('success', 'Senarai Sumbangan berjaya dikemas kini.');
@@ -954,10 +952,14 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Status Aktif *</label>
                   <select
+                    required
                     value={modActiveStatus}
-                    onChange={(e) => setModActiveStatus(e.target.value as 'Aktif' | 'Tidak Aktif')}
+                    onChange={(e) =>
+                      setModActiveStatus(e.target.value as '' | 'Aktif' | 'Tidak Aktif')
+                    }
                     className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
+                    <option value="">--Pilih Status Aktif--</option>
                     <option value="Aktif">Aktif</option>
                     <option value="Tidak Aktif">Tidak Aktif</option>
                   </select>
@@ -984,6 +986,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                   onChange={(e) => setModContribution(e.target.value as IabModuleContributionRole)}
                   className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                 >
+                  <option value="">--Pilih Sumbangan--</option>
                   {modContribution && !contributionOptions.includes(modContribution) && (
                     <option value={modContribution}>{modContribution}</option>
                   )}

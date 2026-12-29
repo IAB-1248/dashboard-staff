@@ -205,13 +205,9 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
   const [formError, setFormError] = useState('');
 
   const [formActivityName, setFormActivityName] = useState('');
-  const [formCategory, setFormCategory] = useState<ExternalContributionCategory>(
-    EXTERNAL_CONTRIBUTION_CATEGORIES[0].value
-  );
-  const [formRole, setFormRole] = useState<ExternalContributionRole>(EXTERNAL_CONTRIBUTION_ROLES[0]);
-  const [formLevel, setFormLevel] = useState<ExternalContributionLevel>(
-    EXTERNAL_CONTRIBUTION_LEVELS[0]
-  );
+  const [formCategory, setFormCategory] = useState<ExternalContributionCategory>('');
+  const [formRole, setFormRole] = useState<ExternalContributionRole>('');
+  const [formLevel, setFormLevel] = useState<ExternalContributionLevel>('');
   const [formStartDate, setFormStartDate] = useState('');
   const [formEndDate, setFormEndDate] = useState('');
   const [formContributionForms, setFormContributionForms] = useState<
@@ -545,9 +541,9 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     }
     setEditingRecord(null);
     setFormActivityName('');
-    setFormCategory(contributionTypeOptions[0] || EXTERNAL_CONTRIBUTION_CATEGORIES[0].value);
-    setFormRole(contributionRoleOptions[0] || EXTERNAL_CONTRIBUTION_ROLES[0]);
-    setFormLevel(contributionLevelOptions[0] || EXTERNAL_CONTRIBUTION_LEVELS[0]);
+    setFormCategory('');
+    setFormRole('');
+    setFormLevel('');
     setFormStartDate('');
     setFormEndDate('');
     setFormContributionForms(['Kepakaran']);
@@ -625,6 +621,10 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     const cleanActivity = formActivityName.trim();
     if (!cleanActivity) {
       setFormError('Sila masukkan nama aktiviti atau program.');
+      return;
+    }
+    if (!formCategory.trim() || !formRole.trim() || !formLevel.trim()) {
+      setFormError('Sila pilih Jenis Sumbangan, Peranan Pegawai dan Peringkat Penglibatan.');
       return;
     }
     if (!durationCalc.valid) {
@@ -1811,10 +1811,12 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                     Jenis Sumbangan *
                   </label>
                   <select
+                    required
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value as ExternalContributionCategory)}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
                   >
+                    <option value="">--Pilih Jenis Sumbangan--</option>
                     {formCategory && !contributionTypeOptions.includes(formCategory) && (
                       <option value={formCategory}>{formCategory}</option>
                     )}
@@ -1836,10 +1838,12 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                     Peranan Pegawai *
                   </label>
                   <select
+                    required
                     value={formRole}
                     onChange={(e) => setFormRole(e.target.value as ExternalContributionRole)}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
                   >
+                    <option value="">--Pilih Peranan Pegawai--</option>
                     {formRole && !contributionRoleOptions.includes(formRole) && (
                       <option value={formRole}>{formRole}</option>
                     )}
@@ -1865,10 +1869,12 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                   Peringkat Penglibatan *
                 </label>
                 <select
+                  required
                   value={formLevel}
                   onChange={(e) => setFormLevel(e.target.value as ExternalContributionLevel)}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
                 >
+                  <option value="">--Pilih Peringkat Penglibatan--</option>
                   {formLevel && !contributionLevelOptions.includes(formLevel) && (
                     <option value={formLevel}>{formLevel}</option>
                   )}

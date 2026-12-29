@@ -330,12 +330,10 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
 
   const openAddCompetencyForm = (type: CompetencySkillType) => {
     if (!canEdit) return;
-    const options = type === 'aplikasi' ? applicationSkillOptions : knowledgeSkillOptions;
-    const levelOpts = type === 'aplikasi' ? applicationLevelOptions : knowledgeLevelOptions;
     setCompFormType(type);
     setEditingCompIndex(null);
-    setCCategoryName(options[0] || '');
-    setCLevel(levelOpts.includes('Pertengahan') ? 'Pertengahan' : levelOpts[0] || 'Pertengahan');
+    setCCategoryName('');
+    setCLevel('');
     setCYears(1);
     setCNotes('');
     setCHasCert(false);
@@ -390,6 +388,12 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
     const selectedName = cCategoryName.trim();
     if (!selectedName) {
       const msg = 'Sila pilih kemahiran daripada senarai.';
+      setCompFormError(msg);
+      showToast('error', msg);
+      return;
+    }
+    if (!cLevel.trim()) {
+      const msg = 'Sila pilih Tahap Penguasaan.';
       setCompFormError(msg);
       showToast('error', msg);
       return;
@@ -1141,10 +1145,12 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                     Tahap Penguasaan *
                   </label>
                   <select
+                    required
                     value={cLevel}
                     onChange={(e) => setCLevel(e.target.value)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
                   >
+                    <option value="">--Pilih Tahap Penguasaan--</option>
                     {Array.from(
                       new Set([
                         ...(compFormType === 'aplikasi'

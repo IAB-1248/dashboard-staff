@@ -1051,6 +1051,8 @@ service cloud.firestore {
         'thinkTankLevelCategories', 'thinkTankRoleCategories', 'thinkTankStatusCategories',
         'externalContributionTypes', 'externalContributionRoles', 'externalContributionLevels',
         'attendedCourseLevels',
+        'otherAchievementTypeCategories', 'otherAchievementRoleCategories',
+        'otherAchievementLevelCategories', 'otherAchievementYearCategories',
         'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
       ])
       && data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_-]+$')
@@ -1063,88 +1065,162 @@ service cloud.firestore {
       && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
     }
 
-    function isValidSystemSettingOpt1(data) {
-      return (
-        (
-          ((!('applicationSkillCategories' in data) || (data.applicationSkillCategories is list && data.applicationSkillCategories.size() <= 60))
-            && (!('knowledgeSkillCategories' in data) || (data.knowledgeSkillCategories is list && data.knowledgeSkillCategories.size() <= 60)))
-          && ((!('institutionCategories' in data) || (data.institutionCategories is list && data.institutionCategories.size() <= 120))
-            && (!('publicationYears' in data) || (data.publicationYears is list && data.publicationYears.size() <= 40)))
-        ) && (
-          ((!('iabModules' in data) || (data.iabModules is list && data.iabModules.size() <= 100))
-            && (!('positionCategories' in data) || (data.positionCategories is list && data.positionCategories.size() <= 60)))
-          && ((!('gradeCategories' in data) || (data.gradeCategories is list && data.gradeCategories.size() <= 60))
-            && (!('serviceSchemeCategories' in data) || (data.serviceSchemeCategories is list && data.serviceSchemeCategories.size() <= 60)))
-        )
-      ) && (
-        (
-          ((!('serviceStatusCategories' in data) || (data.serviceStatusCategories is list && data.serviceStatusCategories.size() <= 40))
-            && (!('iabTeachingTypeCategories' in data) || (data.iabTeachingTypeCategories is list && data.iabTeachingTypeCategories.size() <= 60)))
-          && ((!('schoolSubjectCategories' in data) || (data.schoolSubjectCategories is list && data.schoolSubjectCategories.size() <= 100))
-            && (!('externalTeachingTypeCategories' in data) || (data.externalTeachingTypeCategories is list && data.externalTeachingTypeCategories.size() <= 60)))
-        ) && (
-          ((!('apcAwardCategories' in data) || (data.apcAwardCategories is list && data.apcAwardCategories.size() <= 40))
-            && (!('innovationTypeCategories' in data) || (data.innovationTypeCategories is list && data.innovationTypeCategories.size() <= 40)))
-          && ((!('innovationRoleCategories' in data) || (data.innovationRoleCategories is list && data.innovationRoleCategories.size() <= 40))
-            && (!('innovationLevelCategories' in data) || (data.innovationLevelCategories is list && data.innovationLevelCategories.size() <= 40)))
-        )
-      ) && (
-        (!('applicationCompetencyLevels' in data) || (data.applicationCompetencyLevels is list && data.applicationCompetencyLevels.size() <= 20))
-        && (!('iabModuleContributions' in data) || (data.iabModuleContributions is list && data.iabModuleContributions.size() <= 60))
+    function isValidDigitalExpertiseTaxonomyField(data) {
+      return !('digitalExpertiseTaxonomy' in data) || (
+        data.digitalExpertiseTaxonomy is list
+        && data.digitalExpertiseTaxonomy.size() >= 1
+        && data.digitalExpertiseTaxonomy.size() <= 40
+        && data.digitalExpertiseTaxonomy[0] is map
+        && data.digitalExpertiseTaxonomy[0].keys().hasOnly(['code', 'name', 'domains'])
+        && data.digitalExpertiseTaxonomy[0].code is string && data.digitalExpertiseTaxonomy[0].code.size() >= 1 && data.digitalExpertiseTaxonomy[0].code.size() <= 24
+        && data.digitalExpertiseTaxonomy[0].name is string && data.digitalExpertiseTaxonomy[0].name.size() >= 1 && data.digitalExpertiseTaxonomy[0].name.size() <= 240
+        && data.digitalExpertiseTaxonomy[0].domains is list
+        && data.digitalExpertiseTaxonomy[0].domains.size() <= 40
       );
+    }
+
+    function isValidSystemSettingOptA(data) {
+      return (!('applicationSkillCategories' in data) || (data.applicationSkillCategories is list && data.applicationSkillCategories.size() <= 60))
+        && (!('knowledgeSkillCategories' in data) || (data.knowledgeSkillCategories is list && data.knowledgeSkillCategories.size() <= 60))
+        && (!('applicationCompetencyLevels' in data) || (data.applicationCompetencyLevels is list && data.applicationCompetencyLevels.size() <= 20))
+        && (!('knowledgeCompetencyLevels' in data) || (data.knowledgeCompetencyLevels is list && data.knowledgeCompetencyLevels.size() <= 20));
+    }
+
+    function isValidSystemSettingOptB(data) {
+      return (!('institutionCategories' in data) || (data.institutionCategories is list && data.institutionCategories.size() <= 120))
+        && (!('publicationYears' in data) || (data.publicationYears is list && data.publicationYears.size() <= 40))
+        && (!('iabModules' in data) || (data.iabModules is list && data.iabModules.size() <= 100))
+        && (!('iabModuleContributions' in data) || (data.iabModuleContributions is list && data.iabModuleContributions.size() <= 60));
+    }
+
+    function isValidSystemSettingOptC(data) {
+      return (!('positionCategories' in data) || (data.positionCategories is list && data.positionCategories.size() <= 60))
+        && (!('gradeCategories' in data) || (data.gradeCategories is list && data.gradeCategories.size() <= 60))
+        && (!('serviceSchemeCategories' in data) || (data.serviceSchemeCategories is list && data.serviceSchemeCategories.size() <= 60))
+        && (!('serviceStatusCategories' in data) || (data.serviceStatusCategories is list && data.serviceStatusCategories.size() <= 40));
+    }
+
+    function isValidSystemSettingOptD(data) {
+      return (!('iabTeachingTypeCategories' in data) || (data.iabTeachingTypeCategories is list && data.iabTeachingTypeCategories.size() <= 60))
+        && (!('schoolSubjectCategories' in data) || (data.schoolSubjectCategories is list && data.schoolSubjectCategories.size() <= 100))
+        && (!('externalTeachingTypeCategories' in data) || (data.externalTeachingTypeCategories is list && data.externalTeachingTypeCategories.size() <= 60))
+        && (!('qualificationLevelCategories' in data) || (data.qualificationLevelCategories is list && data.qualificationLevelCategories.size() <= 40));
+    }
+
+    function isValidSystemSettingOptE(data) {
+      return (!('apcAwardCategories' in data) || (data.apcAwardCategories is list && data.apcAwardCategories.size() <= 40))
+        && (!('innovationTypeCategories' in data) || (data.innovationTypeCategories is list && data.innovationTypeCategories.size() <= 40))
+        && (!('innovationRoleCategories' in data) || (data.innovationRoleCategories is list && data.innovationRoleCategories.size() <= 40))
+        && (!('innovationLevelCategories' in data) || (data.innovationLevelCategories is list && data.innovationLevelCategories.size() <= 40));
+    }
+
+    function isValidSystemSettingOptF(data) {
+      return (!('trainingRoleCategories' in data) || (data.trainingRoleCategories is list && data.trainingRoleCategories.size() <= 40))
+        && (!('programManagementRoleCategories' in data) || (data.programManagementRoleCategories is list && data.programManagementRoleCategories.size() <= 40))
+        && (!('consultationTypeCategories' in data) || (data.consultationTypeCategories is list && data.consultationTypeCategories.size() <= 40))
+        && (!('consultationRoleCategories' in data) || (data.consultationRoleCategories is list && data.consultationRoleCategories.size() <= 60));
+    }
+
+    function isValidSystemSettingOptG(data) {
+      return (!('consultationLevelCategories' in data) || (data.consultationLevelCategories is list && data.consultationLevelCategories.size() <= 40))
+        && (!('researchCategoryCategories' in data) || (data.researchCategoryCategories is list && data.researchCategoryCategories.size() <= 40))
+        && (!('researchLevelCategories' in data) || (data.researchLevelCategories is list && data.researchLevelCategories.size() <= 40))
+        && (!('writingCategoryCategories' in data) || (data.writingCategoryCategories is list && data.writingCategoryCategories.size() <= 40));
+    }
+
+    function isValidSystemSettingOptH(data) {
+      return (!('writingLevelCategories' in data) || (data.writingLevelCategories is list && data.writingLevelCategories.size() <= 40))
+        && (!('programEvaluationCenterCategories' in data) || (data.programEvaluationCenterCategories is list && data.programEvaluationCenterCategories.size() <= 60))
+        && (!('evaluationRoleCategories' in data) || (data.evaluationRoleCategories is list && data.evaluationRoleCategories.size() <= 40))
+        && (!('thinkTankLevelCategories' in data) || (data.thinkTankLevelCategories is list && data.thinkTankLevelCategories.size() <= 40));
+    }
+
+    function isValidSystemSettingOptI(data) {
+      return (!('thinkTankRoleCategories' in data) || (data.thinkTankRoleCategories is list && data.thinkTankRoleCategories.size() <= 40))
+        && (!('thinkTankStatusCategories' in data) || (data.thinkTankStatusCategories is list && data.thinkTankStatusCategories.size() <= 20))
+        && (!('externalContributionTypes' in data) || (data.externalContributionTypes is list && data.externalContributionTypes.size() <= 40))
+        && (!('externalContributionRoles' in data) || (data.externalContributionRoles is list && data.externalContributionRoles.size() <= 60));
+    }
+
+    function isValidSystemSettingOptJ(data) {
+      return (!('externalContributionLevels' in data) || (data.externalContributionLevels is list && data.externalContributionLevels.size() <= 40))
+        && (!('attendedCourseLevels' in data) || (data.attendedCourseLevels is list && data.attendedCourseLevels.size() <= 40))
+        && isValidDigitalExpertiseTaxonomyField(data);
+    }
+
+    function isValidSystemSettingOptK(data) {
+      return (!('otherAchievementTypeCategories' in data) || (data.otherAchievementTypeCategories is list && data.otherAchievementTypeCategories.size() <= 60))
+        && (!('otherAchievementRoleCategories' in data) || (data.otherAchievementRoleCategories is list && data.otherAchievementRoleCategories.size() <= 60))
+        && (!('otherAchievementLevelCategories' in data) || (data.otherAchievementLevelCategories is list && data.otherAchievementLevelCategories.size() <= 40))
+        && (!('otherAchievementYearCategories' in data) || (data.otherAchievementYearCategories is list && data.otherAchievementYearCategories.size() <= 60));
+    }
+
+    function isValidSystemSettingOpt1(data) {
+      return isValidSystemSettingOptA(data) && isValidSystemSettingOptB(data);
     }
 
     function isValidSystemSettingOpt2(data) {
-      return (
-        (
-          ((!('qualificationLevelCategories' in data) || (data.qualificationLevelCategories is list && data.qualificationLevelCategories.size() <= 40))
-            && (!('digitalExpertiseTaxonomy' in data) || (
-              data.digitalExpertiseTaxonomy is list
-              && data.digitalExpertiseTaxonomy.size() >= 1
-              && data.digitalExpertiseTaxonomy.size() <= 40
-              && data.digitalExpertiseTaxonomy[0] is map
-              && data.digitalExpertiseTaxonomy[0].keys().hasOnly(['code', 'name', 'domains'])
-              && data.digitalExpertiseTaxonomy[0].code is string && data.digitalExpertiseTaxonomy[0].code.size() >= 1 && data.digitalExpertiseTaxonomy[0].code.size() <= 24
-              && data.digitalExpertiseTaxonomy[0].name is string && data.digitalExpertiseTaxonomy[0].name.size() >= 1 && data.digitalExpertiseTaxonomy[0].name.size() <= 240
-              && data.digitalExpertiseTaxonomy[0].domains is list
-              && data.digitalExpertiseTaxonomy[0].domains.size() <= 40
-            )))
-          && ((!('trainingRoleCategories' in data) || (data.trainingRoleCategories is list && data.trainingRoleCategories.size() <= 40))
-            && (!('programManagementRoleCategories' in data) || (data.programManagementRoleCategories is list && data.programManagementRoleCategories.size() <= 40)))
-        ) && (
-          ((!('consultationTypeCategories' in data) || (data.consultationTypeCategories is list && data.consultationTypeCategories.size() <= 40))
-            && (!('consultationRoleCategories' in data) || (data.consultationRoleCategories is list && data.consultationRoleCategories.size() <= 60)))
-          && ((!('researchCategoryCategories' in data) || (data.researchCategoryCategories is list && data.researchCategoryCategories.size() <= 40))
-            && (!('writingCategoryCategories' in data) || (data.writingCategoryCategories is list && data.writingCategoryCategories.size() <= 40)))
-        )
-      ) && (
-        (
-          ((!('programEvaluationCenterCategories' in data) || (data.programEvaluationCenterCategories is list && data.programEvaluationCenterCategories.size() <= 60))
-            && (!('evaluationRoleCategories' in data) || (data.evaluationRoleCategories is list && data.evaluationRoleCategories.size() <= 40)))
-          && ((!('thinkTankLevelCategories' in data) || (data.thinkTankLevelCategories is list && data.thinkTankLevelCategories.size() <= 40))
-            && (!('thinkTankRoleCategories' in data) || (data.thinkTankRoleCategories is list && data.thinkTankRoleCategories.size() <= 40)))
-        ) && (
-          ((!('thinkTankStatusCategories' in data) || (data.thinkTankStatusCategories is list && data.thinkTankStatusCategories.size() <= 20))
-            && (!('externalContributionTypes' in data) || (data.externalContributionTypes is list && data.externalContributionTypes.size() <= 40)))
-          && ((!('externalContributionRoles' in data) || (data.externalContributionRoles is list && data.externalContributionRoles.size() <= 60))
-            && (!('externalContributionLevels' in data) || (data.externalContributionLevels is list && data.externalContributionLevels.size() <= 40)))
-        )
-      ) && (
-        (!('knowledgeCompetencyLevels' in data) || (data.knowledgeCompetencyLevels is list && data.knowledgeCompetencyLevels.size() <= 20))
-        && (!('attendedCourseLevels' in data) || (data.attendedCourseLevels is list && data.attendedCourseLevels.size() <= 40))
-      ) && (
-        (!('consultationLevelCategories' in data) || (data.consultationLevelCategories is list && data.consultationLevelCategories.size() <= 40))
-        && (!('researchLevelCategories' in data) || (data.researchLevelCategories is list && data.researchLevelCategories.size() <= 40))
-        && (!('writingLevelCategories' in data) || (data.writingLevelCategories is list && data.writingLevelCategories.size() <= 40))
-      );
+      return isValidSystemSettingOptC(data) && isValidSystemSettingOptD(data) && isValidSystemSettingOptE(data);
+    }
+
+    function isValidSystemSettingOpt3(data) {
+      return isValidSystemSettingOptF(data) && isValidSystemSettingOptG(data);
+    }
+
+    function isValidSystemSettingOpt4(data) {
+      return isValidSystemSettingOptH(data) && isValidSystemSettingOptI(data) && isValidSystemSettingOptJ(data);
+    }
+
+    function isValidSystemSettingOpt5(data) {
+      return isValidSystemSettingOptK(data);
+    }
+
+    function isValidSystemSettingOptionalByKeys(data, keySet) {
+      return (!keySet.hasAny(['applicationSkillCategories', 'knowledgeSkillCategories', 'applicationCompetencyLevels', 'knowledgeCompetencyLevels']) || isValidSystemSettingOptA(data))
+        && (!keySet.hasAny(['institutionCategories', 'publicationYears', 'iabModules', 'iabModuleContributions']) || isValidSystemSettingOptB(data))
+        && (!keySet.hasAny(['positionCategories', 'gradeCategories', 'serviceSchemeCategories', 'serviceStatusCategories']) || isValidSystemSettingOptC(data))
+        && (!keySet.hasAny(['iabTeachingTypeCategories', 'schoolSubjectCategories', 'externalTeachingTypeCategories', 'qualificationLevelCategories']) || isValidSystemSettingOptD(data))
+        && (!keySet.hasAny(['apcAwardCategories', 'innovationTypeCategories', 'innovationRoleCategories', 'innovationLevelCategories']) || isValidSystemSettingOptE(data))
+        && (!keySet.hasAny(['trainingRoleCategories', 'programManagementRoleCategories', 'consultationTypeCategories', 'consultationRoleCategories']) || isValidSystemSettingOptF(data))
+        && (!keySet.hasAny(['consultationLevelCategories', 'researchCategoryCategories', 'researchLevelCategories', 'writingCategoryCategories']) || isValidSystemSettingOptG(data))
+        && (!keySet.hasAny(['writingLevelCategories', 'programEvaluationCenterCategories', 'evaluationRoleCategories', 'thinkTankLevelCategories']) || isValidSystemSettingOptH(data))
+        && (!keySet.hasAny(['thinkTankRoleCategories', 'thinkTankStatusCategories', 'externalContributionTypes', 'externalContributionRoles']) || isValidSystemSettingOptI(data))
+        && (!keySet.hasAny(['externalContributionLevels', 'attendedCourseLevels', 'digitalExpertiseTaxonomy']) || isValidSystemSettingOptJ(data))
+        && (!keySet.hasAny(['otherAchievementTypeCategories', 'otherAchievementRoleCategories', 'otherAchievementLevelCategories', 'otherAchievementYearCategories']) || isValidSystemSettingOptK(data));
     }
 
     function isValidSystemSettingOptional(data) {
-      return isValidSystemSettingOpt1(data) && isValidSystemSettingOpt2(data);
+      return isValidSystemSettingOptA(data)
+        && isValidSystemSettingOptB(data)
+        && isValidSystemSettingOptC(data)
+        && isValidSystemSettingOptD(data)
+        && isValidSystemSettingOptE(data)
+        && isValidSystemSettingOptF(data)
+        && isValidSystemSettingOptG(data)
+        && isValidSystemSettingOptH(data)
+        && isValidSystemSettingOptI(data)
+        && isValidSystemSettingOptJ(data)
+        && isValidSystemSettingOptK(data);
     }
 
     function isValidSystemSetting(data) {
       return isValidSystemSettingCore(data) && isValidSystemSettingOptional(data);
+    }
+
+    function isValidSystemSettingUpdate(data, exData) {
+      let ak = data.diff(exData).affectedKeys();
+      return isValidSystemSettingCore(data)
+        && (
+          !('createdAt' in exData)
+          || (('createdAt' in data) && !ak.hasAny(['createdAt']))
+          || (
+            (exData.createdAt == null || !(exData.createdAt is timestamp))
+            && ('createdAt' in data)
+            && (data.createdAt == request.time || isServerTimestampWindow(data.createdAt))
+          )
+        )
+        && (data.updatedAt == request.time || isServerTimestampWindow(data.updatedAt))
+        && isValidSystemSettingOptionalByKeys(data, ak);
     }
 
     function isValidTrainingEntryItem(item) {
@@ -2508,7 +2584,7 @@ service cloud.firestore {
       allow get: if (isAdmin() || isActiveUser()) && isValidId(settingId);
       allow list: if isAdmin() || isActiveUser();
       allow create: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasCreatedTimestamps(incoming()) && incoming().id == settingId;
-      allow update: if isAdmin() && isValidId(settingId) && isValidSystemSetting(incoming()) && hasUpdatedTimestamps(incoming()) && incoming().id == settingId;
+      allow update: if isAdmin() && isValidId(settingId) && incoming().id == settingId && isValidSystemSettingUpdate(incoming(), existing());
       allow delete: if false;
     }
 
@@ -2794,26 +2870,38 @@ service cloud.firestore {
                   && (userHasAnyStaffId() && isValidComb4ForStaff(userDoc().staffId))
                 )
               )
-            ) || (
-              (
-                (probeId == 'probe_sys_adm' && isAdmin())
-                || (probeId == 'probe_sys_val' && isAdmin() && isValidSystemSetting(incoming()))
-              ) || (
-                (probeId == 'probe_sys_req' && isAdmin() && isValidSystemSettingCore(incoming()))
-                || (probeId == 'probe_sys_opt' && isAdmin() && isValidSystemSettingOptional(incoming()))
-              ) || (
-                (probeId == 'probe_sys_ts' && isAdmin() && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
-                || (probeId == 'probe_sys_cat' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && ('createdAt' in get(/databases/$(database)/documents/system_settings/main).data) && (get(/databases/$(database)/documents/system_settings/main).data.createdAt is timestamp))
-              ) || (
-                (probeId == 'probe_sys_exval' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSetting(get(/databases/$(database)/documents/system_settings/main).data))
-                || (probeId == 'probe_sys_exreq' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingCore(get(/databases/$(database)/documents/system_settings/main).data))
-                || (probeId == 'probe_sys_exopt' && isAdmin() && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOptional(get(/databases/$(database)/documents/system_settings/main).data))
-              )
             )
           )
         )
       );
       allow list, create, delete: if false;
+    }
+
+    match /_rules_health_sys/{probeId} {
+      allow get, list, create, delete: if false;
+      allow update: if isVerified() && isValidId(probeId) && isAdmin() && (
+        probeId == 'probe_sys_v2'
+        || probeId == 'probe_sys_adm'
+        || (probeId == 'probe_sys_val' && isValidSystemSetting(incoming()))
+        || (probeId == 'probe_sys_upd' && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingUpdate(incoming(), get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_req' && isValidSystemSettingCore(incoming()))
+        || (probeId == 'probe_sys_opt' && isValidSystemSettingOptional(incoming()))
+        || (probeId == 'probe_sys_opt1' && isValidSystemSettingOpt1(incoming()))
+        || (probeId == 'probe_sys_opt2' && isValidSystemSettingOpt2(incoming()))
+        || (probeId == 'probe_sys_opt3' && isValidSystemSettingOpt3(incoming()))
+        || (probeId == 'probe_sys_opt4' && isValidSystemSettingOpt4(incoming()))
+        || (probeId == 'probe_sys_opt5' && isValidSystemSettingOpt5(incoming()))
+        || (probeId == 'probe_sys_ts' && (incoming().updatedAt == request.time || isServerTimestampWindow(incoming().updatedAt)))
+        || (probeId == 'probe_sys_cat' && exists(/databases/$(database)/documents/system_settings/main) && ('createdAt' in get(/databases/$(database)/documents/system_settings/main).data) && (get(/databases/$(database)/documents/system_settings/main).data.createdAt is timestamp))
+        || (probeId == 'probe_sys_exval' && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSetting(get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_exreq' && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingCore(get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_exopt' && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOptional(get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_exopt1' && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOpt1(get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_exopt2' && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOpt2(get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_exopt3' && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOpt3(get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_exopt4' && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOpt4(get(/databases/$(database)/documents/system_settings/main).data))
+        || (probeId == 'probe_sys_exopt5' && exists(/databases/$(database)/documents/system_settings/main) && isValidSystemSettingOpt5(get(/databases/$(database)/documents/system_settings/main).data))
+      );
     }
   }
 }

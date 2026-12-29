@@ -644,6 +644,11 @@ export const OTHER_ACHIEVEMENT_LEVELS: string[] = [
   'Antarabangsa',
 ];
 
+export const DEFAULT_OTHER_ACHIEVEMENT_YEARS: string[] = Array.from(
+  { length: 41 },
+  (_, i) => String(2030 - i)
+);
+
 export const CERTIFICATE_CATEGORIES: CertificateCategory[] = [
   'Sijil Akademik',
   'Sijil Profesional',

@@ -109,8 +109,8 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   // Add/Edit Modal
   const [showPubForm, setShowPubForm] = useState(false);
   const [editingPubId, setEditingPubId] = useState<string | null>(null);
-  const [pType, setPType] = useState<PublicationType>(allowedTypes[0] || '');
-  const [pLevel, setPLevel] = useState<string>(allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]);
+  const [pType, setPType] = useState<PublicationType>('');
+  const [pLevel, setPLevel] = useState<string>('');
   const [pTitle, setPTitle] = useState('');
   const [pVenue, setPVenue] = useState('');
   const [pYear, setPYear] = useState('');
@@ -128,8 +128,8 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   }, [initialSettings]);
 
   useEffect(() => {
-    setPType(allowedTypes[0] || '');
-    setPLevel(allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]);
+    setPType('');
+    setPLevel('');
     setPubSort({ key: 'default', dir: 'asc' });
     setActiveTab('records');
   }, [mode, allowedTypes, allowedLevels]);
@@ -216,8 +216,8 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   const handleSavePublication = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit || !selectedStaffId) return;
-    if (!pTitle.trim() || !pYear.trim() || !pLevel.trim()) {
-      showToast('error', 'Sila lengkapkan Tajuk, Peringkat dan Tahun.');
+    if (!pType.trim() || !pLevel.trim() || !pTitle.trim() || !pYear.trim()) {
+      showToast('error', 'Sila lengkapkan Kategori, Peringkat, Tajuk dan Tahun.');
       return;
     }
 
@@ -253,7 +253,8 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
       );
       setShowPubForm(false);
       setEditingPubId(null);
-      setPLevel(allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]);
+      setPType('');
+      setPLevel('');
       setPTitle('');
       setPVenue('');
       setPYear('');
@@ -387,11 +388,11 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                 type="button"
                 onClick={() => {
                   setEditingPubId(null);
-                  setPType(allowedTypes[0]);
-                  setPLevel(allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]);
+                  setPType('');
+                  setPLevel('');
                   setPTitle('');
                   setPVenue('');
-                  setPYear(currentYear);
+                  setPYear('');
                   setPAchievement('Tidak Berkenaan');
                   setPUrl('');
                   setPDesc('');
@@ -617,10 +618,12 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori *</label>
                   <select
+                    required
                     value={pType}
                     onChange={(e) => setPType(e.target.value as PublicationType)}
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
+                    <option value="">--Pilih Kategori--</option>
                     {pType && !allowedTypes.includes(pType) && (
                       <option value={pType}>{pType}</option>
                     )}

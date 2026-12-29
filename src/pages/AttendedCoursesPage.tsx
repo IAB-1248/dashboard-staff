@@ -452,7 +452,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
     }
     setEditingRecord(null);
     setFormCourseName('');
-    setFormLevel(levelOptions[0] || ATTENDED_COURSE_LEVELS[0]);
+    setFormLevel('');
     setFormStartDate('');
     setFormEndDate('');
     setFormOrganizer('');
@@ -1406,6 +1406,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
                   onChange={(e) => setFormLevel(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1F3B]/20 focus:border-[#0B1F3B]"
                 >
+                  <option value="">--Pilih Peringkat--</option>
                   {levelOptions.map((lvl) => (
                     <option key={lvl} value={lvl}>
                       {lvl}

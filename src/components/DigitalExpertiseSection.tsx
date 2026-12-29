@@ -144,7 +144,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
   const [details, setDetails] = useState('');
   // Field 7 (Bukti atau Portfolio - repeatable multi-item)
   const [evidences, setEvidences] = useState<StagedEvidenceItem[]>([]);
-  const [draftEvTypeCode, setDraftEvTypeCode] = useState(DIGITAL_EVIDENCE_TYPES[0].code);
+  const [draftEvTypeCode, setDraftEvTypeCode] = useState('');
   const [draftEvUrl, setDraftEvUrl] = useState('');
   const [draftEvFile, setDraftEvFile] = useState<File | null>(null);
   const [draftEvError, setDraftEvError] = useState('');
@@ -205,7 +205,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
     setCustomSubExpertiseText('');
     setDetails('');
     setEvidences([]);
-    setDraftEvTypeCode(DIGITAL_EVIDENCE_TYPES[0].code);
+    setDraftEvTypeCode('');
     setDraftEvUrl('');
     setDraftEvFile(null);
     setDraftEvError('');
@@ -244,7 +244,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
         pendingFile: null,
       }))
     );
-    setDraftEvTypeCode(DIGITAL_EVIDENCE_TYPES[0].code);
+    setDraftEvTypeCode('');
     setDraftEvUrl('');
     setDraftEvFile(null);
     setDraftEvError('');
@@ -314,8 +314,13 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
       }
     }
 
-    const evType =
-      DIGITAL_EVIDENCE_TYPES.find((t) => t.code === draftEvTypeCode) || DIGITAL_EVIDENCE_TYPES[0];
+    const evType = DIGITAL_EVIDENCE_TYPES.find((t) => t.code === draftEvTypeCode);
+    if (!evType) {
+      return {
+        item: null,
+        error: 'Sila pilih Jenis Bukti / Portfolio.',
+      };
+    }
 
     return {
       item: {
@@ -346,6 +351,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
       return;
     }
     setEvidences((prev) => [...prev, res.item!]);
+    setDraftEvTypeCode('');
     setDraftEvUrl('');
     setDraftEvFile(null);
     setDraftEvError('');
@@ -1102,6 +1108,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                         onChange={(e) => setDraftEvTypeCode(e.target.value)}
                         className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
                       >
+                        <option value="">--Pilih Jenis Bukti / Portfolio--</option>
                         {DIGITAL_EVIDENCE_TYPES.map((t) => (
                           <option key={t.code} value={t.code}>
                             {t.label}
