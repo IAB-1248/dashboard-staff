@@ -76,6 +76,7 @@ import type {
   ProgramManagementRecord,
   Publication,
   Qualification,
+  ServiceHistoryRecord,
   StaffAchievementsRecord,
   StaffFunctionsRecord,
   StaffPrivatePII,
@@ -2352,7 +2353,8 @@ function buildScopedStaffSubQuery(
     | 'certificates'
     | 'digital_expertise_entries'
     | 'external_contributions'
-    | 'attended_courses',
+    | 'attended_courses'
+    | 'service_history',
   staffId: string,
   viewer?: UserAccount | null
 ) {
@@ -2370,7 +2372,8 @@ function buildScopedStaffSubQuery(
     (viewer.role === 'L3' || viewer.role === 'L4') &&
     collectionName !== 'certificates' &&
     collectionName !== 'external_contributions' &&
-    collectionName !== 'attended_courses'
+    collectionName !== 'attended_courses' &&
+    collectionName !== 'service_history'
   ) {
     return query(col, where('status', '==', 'active'));
   }
@@ -2522,6 +2525,7 @@ export async function getStaffProfileBundle(
   certificates: Certificate[];
   externalContributions: ExternalContributionRecord[];
   attendedCourses: AttendedCourseRecord[];
+  serviceHistory: ServiceHistoryRecord[];
   photo: ProfilePhoto | null;
 }> {
   try {
@@ -2555,6 +2559,9 @@ export async function getStaffProfileBundle(
     const attendedCoursesQuery = canAccessPiiAndCerts
       ? buildScopedStaffSubQuery('attended_courses', staffId, viewer)
       : null;
+    const serviceHistoryQuery = canAccessPiiAndCerts
+      ? buildScopedStaffSubQuery('service_history', staffId, viewer)
+      : null;
 
     const [
       qualSnap,
@@ -2570,6 +2577,7 @@ export async function getStaffProfileBundle(
       certSnap,
       extContribSnap,
       attendedCoursesSnap,
+      serviceHistorySnap,
       photoSnap,
     ] = await Promise.all([
       qualQuery ? getDocs(qualQuery) : Promise.resolve(null),
@@ -2585,6 +2593,7 @@ export async function getStaffProfileBundle(
       certQuery ? getDocs(certQuery).catch(() => null) : Promise.resolve(null),
       extContribQuery ? getDocs(extContribQuery).catch(() => null) : Promise.resolve(null),
       attendedCoursesQuery ? getDocs(attendedCoursesQuery).catch(() => null) : Promise.resolve(null),
+      serviceHistoryQuery ? getDocs(serviceHistoryQuery).catch(() => null) : Promise.resolve(null),
       getDoc(doc(db, 'profile_photos', staffId)).catch(() => null),
     ]);
 
@@ -2609,6 +2618,14 @@ export async function getStaffProfileBundle(
           attendedCoursesSnap.docs
             .map((d) => d.data() as AttendedCourseRecord)
             .filter((ac) => ac.staffId === staffId && ac.status === 'active')
+        )
+      : [];
+
+    const staffServiceHistory = serviceHistorySnap
+      ? sortServiceHistoryDesc(
+          serviceHistorySnap.docs
+            .map((d) => d.data() as ServiceHistoryRecord)
+            .filter((sh) => sh.staffId === staffId && sh.status === 'active')
         )
       : [];
 
@@ -2651,6 +2668,7 @@ export async function getStaffProfileBundle(
         : [],
       externalContributions: staffExternalContribs,
       attendedCourses: staffAttendedCourses,
+      serviceHistory: staffServiceHistory,
       photo: photoSnap && photoSnap.exists() ? (photoSnap.data() as ProfilePhoto) : null,
     };
   } catch (err) {
@@ -6454,7 +6472,11 @@ export async function adminDeleteUserAccountAndData(
         ach.otherAchievements?.forEach((o) => collectDriveId(o.evidenceDriveFileId));
       } else if (colName === 'certificates' || colName === 'generated_profiles') {
         collectDriveId(data.driveFileId);
-      } else if (colName === 'external_contributions' || colName === 'attended_courses') {
+      } else if (
+        colName === 'external_contributions' ||
+        colName === 'attended_courses' ||
+        colName === 'service_history'
+      ) {
         collectDriveId(data.evidenceDriveFileId);
       } else if (colName === 'digital_expertise_entries') {
         const de = data as Partial<DigitalExpertiseEntryRecord>;
@@ -6527,6 +6549,7 @@ export async function adminDeleteUserAccountAndData(
       'subkepakaran_proposals',
       'external_contributions',
       'attended_courses',
+      'service_history',
       'digital_expertise_entries',
     ] as const;
 
@@ -7642,6 +7665,412 @@ export async function deleteAttendedCourse(record: AttendedCourseRecord): Promis
       staffId: record.staffId,
       outcome: 'success',
       details: `Memadam rekod Kursus Dihadiri "${record.courseName}" (${record.id}).`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+// =========================================================
+// SEJARAH PERKHIDMATAN (SERVICE HISTORY)
+// =========================================================
+
+function sortServiceHistoryDesc(items: ServiceHistoryRecord[]): ServiceHistoryRecord[] {
+  return [...items].sort((a, b) => {
+    const endDiff = (parseInt(b.endYear || '0', 10) || 0) - (parseInt(a.endYear || '0', 10) || 0);
+    if (endDiff !== 0) return endDiff;
+    const startDiff =
+      (parseInt(b.startYear || '0', 10) || 0) - (parseInt(a.startYear || '0', 10) || 0);
+    if (startDiff !== 0) return startDiff;
+    const updDiff = toMillisValue(b.updatedAt) - toMillisValue(a.updatedAt);
+    if (updDiff !== 0) return updDiff;
+    return toMillisValue(b.createdAt) - toMillisValue(a.createdAt);
+  });
+}
+
+function buildScopedServiceHistoryQuery(viewer: UserAccount) {
+  const col = collection(db, 'service_history');
+  if (viewer.isAdmin) {
+    return query(col, limit(500));
+  }
+  if (viewer.role === 'L1' && viewer.centerId) {
+    return query(col, where('centerId', '==', viewer.centerId), limit(500));
+  }
+  if (viewer.role === 'L2' && viewer.departmentId) {
+    return query(col, where('departmentId', '==', viewer.departmentId), limit(500));
+  }
+  if (viewer.staffId) {
+    return query(col, where('staffId', '==', viewer.staffId), limit(300));
+  }
+  return query(col, where('uid', '==', viewer.uid), limit(300));
+}
+
+export function computeServiceHistoryDuration(
+  startYearStr: string,
+  endYearStr: string
+): { valid: boolean; years: number; display: string; error?: string } {
+  const s = (startYearStr || '').trim();
+  const e = (endYearStr || '').trim();
+  if (!s || !e) {
+    return {
+      valid: false,
+      years: 0,
+      display: '',
+      error: 'Sila pilih Tahun Mula dan Tahun Akhir.',
+    };
+  }
+  if (!/^\d{4}$/.test(s) || !/^\d{4}$/.test(e)) {
+    return {
+      valid: false,
+      years: 0,
+      display: '',
+      error: 'Format tahun mestilah 4 digit (contoh: 2020).',
+    };
+  }
+  const sy = parseInt(s, 10);
+  const ey = parseInt(e, 10);
+  const maxAllowedYear = new Date().getFullYear() + 1;
+  if (sy < 1950 || ey < 1950 || sy > maxAllowedYear || ey > maxAllowedYear) {
+    return {
+      valid: false,
+      years: 0,
+      display: '',
+      error: `Tahun Mula dan Tahun Akhir mestilah di antara 1950 hingga ${maxAllowedYear}.`,
+    };
+  }
+  if (ey < sy) {
+    return {
+      valid: false,
+      years: 0,
+      display: '',
+      error: 'Tahun Akhir mestilah sama atau selepas Tahun Mula.',
+    };
+  }
+  const diff = ey - sy;
+  const display = diff === 0 ? '< 1 tahun' : `${diff} tahun`;
+  return { valid: true, years: diff, display };
+}
+
+function sanitizeServiceHistoryPayload(params: {
+  id: string;
+  staffId: string;
+  uid: string;
+  staffName: string;
+  centerId: string;
+  centerName: string;
+  departmentId: string;
+  departmentName: string;
+  positionTitle: string;
+  organizationName: string;
+  startYear: string;
+  endYear: string;
+  evidenceUrl: string;
+  evidenceDriveFileId: string;
+  evidenceFileName: string;
+  evidenceMimeType: string;
+  evidenceFileSize: number;
+  status?: 'active' | 'archived';
+}) {
+  const cleanPositionTitle = clipUtf8(params.positionTitle, 240);
+  if (!cleanPositionTitle) {
+    throw new Error('Nama Jawatan wajib diisi.');
+  }
+  const cleanOrganizationName = clipUtf8(params.organizationName, 240);
+  if (!cleanOrganizationName) {
+    throw new Error('Nama Organisasi wajib diisi.');
+  }
+  const cleanStartYear = clipUtf8(params.startYear, 8);
+  const cleanEndYear = clipUtf8(params.endYear, 8);
+  const durationCalc = computeServiceHistoryDuration(cleanStartYear, cleanEndYear);
+  if (!durationCalc.valid) {
+    throw new Error(durationCalc.error || 'Tahun Mula dan Tahun Akhir tidak sah.');
+  }
+
+  const cleanUrl = clipUtf8(params.evidenceUrl, 2000);
+  const cleanDriveId = clipUtf8(params.evidenceDriveFileId, 200);
+  const rawSize = Number(params.evidenceFileSize || 0);
+  const safeSize = Number.isFinite(rawSize) ? Math.max(0, Math.min(52428800, rawSize)) : 0;
+
+  return {
+    id: clipUtf8(params.id, 64),
+    staffId: clipUtf8(params.staffId, 64),
+    uid: clipUtf8(params.uid, 128),
+    staffName: clipUtf8(params.staffName || params.staffId || 'Pegawai IAB', 160) || 'Pegawai IAB',
+    centerId: clipUtf8(params.centerId, 64),
+    centerName: clipUtf8(params.centerName, 160),
+    departmentId: clipUtf8(params.departmentId, 64),
+    departmentName: clipUtf8(params.departmentName, 160),
+    positionTitle: cleanPositionTitle,
+    organizationName: cleanOrganizationName,
+    startYear: cleanStartYear,
+    endYear: cleanEndYear,
+    durationYears: durationCalc.years,
+    durationDisplay: clipUtf8(durationCalc.display, 64),
+    evidenceUrl: cleanUrl,
+    evidenceDriveFileId: cleanDriveId,
+    evidenceFileName: clipUtf8(params.evidenceFileName, 500),
+    evidenceMimeType: clipUtf8(params.evidenceMimeType, 160),
+    evidenceFileSize: safeSize,
+    status: (params.status === 'archived' ? 'archived' : 'active') as 'active' | 'archived',
+  };
+}
+
+export function subscribeScopedServiceHistory(
+  viewer: UserAccount,
+  onData: (items: ServiceHistoryRecord[]) => void,
+  onError?: (err: unknown) => void
+) {
+  const q = buildScopedServiceHistoryQuery(viewer);
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as ServiceHistoryRecord)
+        .filter((item) => item.status !== 'archived');
+      onData(sortServiceHistoryDesc(items));
+    },
+    (err) => {
+      if (onError) onError(err);
+      else handleFirestoreError(err, OperationType.LIST, 'service_history');
+    }
+  );
+}
+
+export async function listScopedServiceHistory(
+  viewer: UserAccount
+): Promise<ServiceHistoryRecord[]> {
+  try {
+    const q = buildScopedServiceHistoryQuery(viewer);
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .map((d) => d.data() as ServiceHistoryRecord)
+      .filter((item) => item.status !== 'archived');
+    return sortServiceHistoryDesc(items);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'service_history');
+  }
+}
+
+export async function createServiceHistory(
+  params: Omit<
+    ServiceHistoryRecord,
+    'id' | 'durationYears' | 'durationDisplay' | 'createdAt' | 'updatedAt' | 'createdBy' | 'updatedBy'
+  > & {
+    id?: string;
+  }
+): Promise<ServiceHistoryRecord> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula.');
+  }
+  const recordId = (params.id || '').trim() || makeRecordId('SJH');
+  const path = `service_history/${recordId}`;
+  let resolvedStaffId = (params.staffId || '').trim();
+  const actorUserRef = doc(db, 'users', actorUid);
+  const actorUserSnap = await getDocFromServer(actorUserRef)
+    .catch(() => getDoc(actorUserRef))
+    .catch(() => null);
+  const actorUserData =
+    actorUserSnap && actorUserSnap.exists() ? (actorUserSnap.data() as Partial<UserAccount>) : null;
+  if (actorUserData && !actorUserData.isAdmin && actorUserData.staffId) {
+    resolvedStaffId = actorUserData.staffId.trim();
+  }
+  if (!resolvedStaffId) {
+    throw new Error(
+      'ID Staf bagi akaun anda belum ditetapkan. Sila hubungi Pentadbir Sistem untuk mengemas kini akaun anda.'
+    );
+  }
+  const resolvedUid = actorUserData && !actorUserData.isAdmin ? actorUid : params.uid || actorUid;
+  const clean = sanitizeServiceHistoryPayload({
+    ...params,
+    id: recordId,
+    staffId: resolvedStaffId,
+    uid: resolvedUid,
+  });
+
+  const payload = {
+    ...clean,
+    createdBy: actorUid,
+    updatedBy: actorUid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'service_history', recordId), payload);
+    await logAudit({
+      actionType: 'CREATE_SERVICE_HISTORY',
+      targetType: 'service_history',
+      targetId: recordId,
+      staffId: clean.staffId,
+      outcome: 'success',
+      details: `Menambah rekod Sejarah Perkhidmatan "${clean.positionTitle}" di ${clean.organizationName} (${clean.startYear}–${clean.endYear}).`,
+    });
+    return {
+      ...clean,
+      createdBy: actorUid,
+      updatedBy: actorUid,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+const ALLOWED_SERVICE_HISTORY_KEYS = new Set([
+  'id',
+  'staffId',
+  'uid',
+  'staffName',
+  'centerId',
+  'centerName',
+  'departmentId',
+  'departmentName',
+  'positionTitle',
+  'organizationName',
+  'startYear',
+  'endYear',
+  'durationYears',
+  'durationDisplay',
+  'evidenceUrl',
+  'evidenceDriveFileId',
+  'evidenceFileName',
+  'evidenceMimeType',
+  'evidenceFileSize',
+  'status',
+  'createdAt',
+  'updatedAt',
+  'createdBy',
+  'updatedBy',
+]);
+
+export async function updateServiceHistory(
+  existing: ServiceHistoryRecord,
+  updates: {
+    staffName?: string;
+    centerId?: string;
+    centerName?: string;
+    departmentId?: string;
+    departmentName?: string;
+    positionTitle: string;
+    organizationName: string;
+    startYear: string;
+    endYear: string;
+    evidenceUrl: string;
+    evidenceDriveFileId: string;
+    evidenceFileName: string;
+    evidenceMimeType: string;
+    evidenceFileSize: number;
+  }
+): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula.');
+  }
+  const recordId = existing.id;
+  const path = `service_history/${recordId}`;
+  const recRef = doc(db, 'service_history', recordId);
+
+  const actorUserRef = doc(db, 'users', actorUid);
+  const actorUserSnap = await getDocFromServer(actorUserRef)
+    .catch(() => getDoc(actorUserRef))
+    .catch(() => null);
+  const actorUserData =
+    actorUserSnap && actorUserSnap.exists() ? (actorUserSnap.data() as Partial<UserAccount>) : null;
+  const actorIsAdmin = Boolean(actorUserData?.isAdmin || actorUserData?.role === 'L0');
+
+  const existingSnap = await getDocFromServer(recRef)
+    .catch(() => getDoc(recRef))
+    .catch(() => null);
+  const existingData =
+    existingSnap && existingSnap.exists() ? (existingSnap.data() as Record<string, unknown>) : null;
+
+  const existingId =
+    existingData && typeof existingData.id === 'string' && existingData.id.trim()
+      ? existingData.id.trim()
+      : recordId;
+  const serverStaffId =
+    existingData && typeof existingData.staffId === 'string' && existingData.staffId.trim()
+      ? existingData.staffId.trim()
+      : existing.staffId;
+  const existingUid =
+    existingData && typeof existingData.uid === 'string' ? existingData.uid.trim() : existing.uid || '';
+  const resolvedUid = actorIsAdmin ? existingUid || actorUid : actorUid;
+
+  const clean = sanitizeServiceHistoryPayload({
+    id: existingId,
+    staffId: serverStaffId,
+    uid: resolvedUid,
+    staffName: updates.staffName ?? existing.staffName,
+    centerId: updates.centerId ?? existing.centerId,
+    centerName: updates.centerName ?? existing.centerName,
+    departmentId: updates.departmentId ?? existing.departmentId,
+    departmentName: updates.departmentName ?? existing.departmentName,
+    positionTitle: updates.positionTitle,
+    organizationName: updates.organizationName,
+    startYear: updates.startYear,
+    endYear: updates.endYear,
+    evidenceUrl: updates.evidenceUrl,
+    evidenceDriveFileId: updates.evidenceDriveFileId,
+    evidenceFileName: updates.evidenceFileName,
+    evidenceMimeType: updates.evidenceMimeType,
+    evidenceFileSize: updates.evidenceFileSize,
+    status: existing.status || 'active',
+  });
+
+  const updatePayload: Record<string, unknown> = {
+    ...clean,
+    updatedBy: actorUid,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (existingData) {
+    const existingCreatedAt = existingData.createdAt as { toDate?: unknown } | undefined;
+    if (!existingCreatedAt || typeof existingCreatedAt.toDate !== 'function') {
+      updatePayload.createdAt = serverTimestamp();
+    }
+    if (typeof existingData.createdBy !== 'string' || !existingData.createdBy.trim()) {
+      updatePayload.createdBy = existingUid || actorUid;
+    }
+    for (const extraKey of Object.keys(existingData)) {
+      if (!ALLOWED_SERVICE_HISTORY_KEYS.has(extraKey)) {
+        updatePayload[extraKey] = deleteField();
+      }
+    }
+  }
+
+  try {
+    await updateDoc(recRef, updatePayload);
+    await logAudit({
+      actionType: 'UPDATE_SERVICE_HISTORY',
+      targetType: 'service_history',
+      targetId: recordId,
+      staffId: serverStaffId,
+      outcome: 'success',
+      details: `Mengemas kini rekod Sejarah Perkhidmatan "${clean.positionTitle}" (${recordId}).`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteServiceHistory(record: ServiceHistoryRecord): Promise<void> {
+  const actorUid = auth.currentUser?.uid;
+  if (!actorUid) {
+    throw new Error('Sesi pengesahan telah tamat. Sila log masuk semula.');
+  }
+  const path = `service_history/${record.id}`;
+  try {
+    await deleteDoc(doc(db, 'service_history', record.id));
+    if (record.evidenceDriveFileId) {
+      await deleteDriveFileApi(record.evidenceDriveFileId).catch(() => {});
+    }
+    await logAudit({
+      actionType: 'DELETE_SERVICE_HISTORY',
+      targetType: 'service_history',
+      targetId: record.id,
+      staffId: record.staffId,
+      outcome: 'success',
+      details: `Memadam rekod Sejarah Perkhidmatan "${record.positionTitle}" (${record.id}).`,
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);

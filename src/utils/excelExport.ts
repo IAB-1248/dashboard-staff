@@ -4,6 +4,7 @@ import type {
   AuditLog,
   CompetencyItem,
   DigitalExpertiseEntry,
+  ServiceHistoryRecord,
   StaffProfile,
 } from '../types/iab';
 
@@ -12,13 +13,16 @@ export function exportStaffProfilesToExcel(
   fileNamePrefix = 'IAB_Modal_Insan',
   compMap?: Map<string, CompetencyItem[]>,
   digitalExpMap?: Map<string, DigitalExpertiseEntry[]>,
-  attendedCourseMap?: Map<string, AttendedCourseRecord[]>
+  attendedCourseMap?: Map<string, AttendedCourseRecord[]>,
+  serviceHistoryMap?: Map<string, ServiceHistoryRecord[]>
 ) {
   const rows = profiles.map((p) => {
     const compItems = compMap?.get(p.staffId) || [];
     const digitalEntries = digitalExpMap?.get(p.staffId) || [];
     const attendedCourses = attendedCourseMap?.get(p.staffId) || [];
+    const serviceHistory = serviceHistoryMap?.get(p.staffId) || [];
     const totalCourseDays = attendedCourses.reduce((sum, c) => sum + (c.durationDays || 0), 0);
+    const totalServiceYears = serviceHistory.reduce((sum, s) => sum + (s.durationYears || 0), 0);
     const appSkills = compItems.filter((i) => i.skillType === 'aplikasi');
     const knowSkills = compItems.filter((i) => i.skillType === 'pengetahuan');
     const otherSkills = compItems.filter(
@@ -49,6 +53,16 @@ export function exportStaffProfilesToExcel(
             .join('; ')
         : '-';
 
+    const serviceHistorySummary =
+      serviceHistory.length > 0
+        ? serviceHistory
+            .map(
+              (s) =>
+                `${s.positionTitle} di ${s.organizationName} (${s.startYear}–${s.endYear}, ${s.durationDisplay})`
+            )
+            .join('; ')
+        : '-';
+
     return {
       'ID Staf': p.staffId,
       Peranan: p.role || '-',
@@ -74,6 +88,9 @@ export function exportStaffProfilesToExcel(
       'Bil. Kursus Dihadiri': attendedCourses.length,
       'Jumlah Hari Kursus Dihadiri': totalCourseDays,
       'Senarai Kursus Dihadiri': attendedCourseSummary,
+      'Bil. Sejarah Perkhidmatan': serviceHistory.length,
+      'Jumlah Tempoh Perkhidmatan Terdahulu (Tahun)': totalServiceYears,
+      'Senarai Sejarah Perkhidmatan': serviceHistorySummary,
       'Peratus Kelengkapan (%)': p.completionPercent,
       'Gambar Profil': p.hasPhoto ? 'Ada' : 'Tiada',
       'Bilangan Sijil': p.certificateCount,

@@ -503,6 +503,43 @@ export async function verifyDriveFileAccess(
     }
   }
 
+  // 3d. Check service_history certificate files (owner, L1 center, L2 department, or Admin)
+  const serviceHistory = await findScopedRecordByDriveFileId(
+    'service_history',
+    ['evidenceDriveFileId'],
+    driveFileId,
+    caller,
+    mode,
+    false
+  );
+  if (serviceHistory) {
+    const isOwner =
+      serviceHistory.uid === caller.uid ||
+      (Boolean(caller.staffId) && serviceHistory.staffId === caller.staffId);
+    if (mode === 'write') {
+      return {
+        allowed: isOwner,
+        recordType: 'service_history',
+        ownerUid: String(serviceHistory.uid || ''),
+        staffId: String(serviceHistory.staffId || ''),
+      };
+    }
+    const readAllowed =
+      caller.isActive &&
+      (isOwner ||
+        caller.isAdmin ||
+        (caller.role === 'L1' && Boolean(caller.centerId) && serviceHistory.centerId === caller.centerId) ||
+        (caller.role === 'L2' && Boolean(caller.departmentId) && serviceHistory.departmentId === caller.departmentId));
+    if (readAllowed) {
+      return {
+        allowed: true,
+        recordType: 'service_history',
+        ownerUid: String(serviceHistory.uid || ''),
+        staffId: String(serviceHistory.staffId || ''),
+      };
+    }
+  }
+
   // 4. For read mode, if caller is an active staff member, allow reading any document referenced in staff records
   if (mode === 'read' && caller.isActive) {
     return { allowed: true, recordType: 'staff_document_general', staffId: caller.staffId };

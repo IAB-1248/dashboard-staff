@@ -47,6 +47,7 @@ import type {
   IabCompetencyRecord,
   OrganizationCenter,
   QualificationLevel,
+  ServiceHistoryRecord,
   StaffProfile,
   SystemSetting,
 } from '../types/iab';
@@ -57,6 +58,7 @@ interface CenterDashboardPageProps {
   digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
   attendedCourseRecords?: AttendedCourseRecord[];
+  serviceHistoryRecords?: ServiceHistoryRecord[];
   sysSettings?: SystemSetting | null;
   organizations: OrganizationCenter[];
   departments: Department[];
@@ -75,6 +77,7 @@ type SortKey =
   | 'digitalComp'
   | 'iabComp'
   | 'attendedCourses'
+  | 'serviceHistory'
   | 'completion';
 
 type PageSizeOption = 5 | 10 | 15 | 20 | 25 | 30 | 'ALL';
@@ -108,7 +111,7 @@ interface FlashcardMetric {
   matchedProfiles: StaffProfile[];
   scopeProfiles: StaffProfile[];
   certKey?: IabCertKey;
-  detailKind?: 'attended_courses';
+  detailKind?: 'attended_courses' | 'service_history';
 }
 
 interface ActiveModalState {
@@ -117,7 +120,7 @@ interface ActiveModalState {
   kind: 'staff' | 'departments';
   mode?: 'staff_count' | 'ratio_with_status';
   certKey?: IabCertKey;
-  detailKind?: 'attended_courses';
+  detailKind?: 'attended_courses' | 'service_history';
   matchedIds?: Set<string>;
   scopeProfiles?: StaffProfile[];
 }
@@ -179,8 +182,16 @@ function buildDepartmentScopeMetrics(params: {
   genderMap: Record<string, 'L' | 'P' | ''>;
   iabMap: Map<string, IabCompetencyRecord>;
   attendedCourseMap: Map<string, AttendedCourseRecord[]>;
+  serviceHistoryMap: Map<string, ServiceHistoryRecord[]>;
 }): FlashcardMetric[] {
-  const { scopeKey, scopeProfiles, genderMap, iabMap, attendedCourseMap } = params;
+  const {
+    scopeKey,
+    scopeProfiles,
+    genderMap,
+    iabMap,
+    attendedCourseMap,
+    serviceHistoryMap,
+  } = params;
   const totalCount = scopeProfiles.length;
 
   const lecturers = scopeProfiles.filter((p) => p.isLecturer);
@@ -208,6 +219,17 @@ function buildDepartmentScopeMetrics(params: {
     totalAttendedDays += list.reduce((sum, c) => sum + (c.durationDays || 0), 0);
   }
 
+  const serviceHistoryStaff = scopeProfiles.filter(
+    (p) => (serviceHistoryMap.get(p.staffId)?.length || 0) > 0
+  );
+  let totalServiceHistoryRecords = 0;
+  let totalServiceHistoryYears = 0;
+  for (const p of serviceHistoryStaff) {
+    const list = serviceHistoryMap.get(p.staffId) || [];
+    totalServiceHistoryRecords += list.length;
+    totalServiceHistoryYears += list.reduce((sum, s) => sum + (s.durationYears || 0), 0);
+  }
+
   const gAll = computeGenderBreakdown(scopeProfiles, genderMap);
   const gLec = computeGenderBreakdown(lecturers, genderMap);
   const gNonLec = computeGenderBreakdown(nonLecturers, genderMap);
@@ -218,6 +240,7 @@ function buildDepartmentScopeMetrics(params: {
   const gCa = computeGenderBreakdown(caStaff, genderMap);
   const gComp = computeGenderBreakdown(completeStaff, genderMap);
   const gCourses = computeGenderBreakdown(attendedCourseStaff, genderMap);
+  const gServiceHistory = computeGenderBreakdown(serviceHistoryStaff, genderMap);
 
   const fmtGender = (g: GenderBreakdown, prefix = '') =>
     `${prefix}L: ${g.male} (${computePercentage(g.male, g.total)}%) | P: ${g.female} (${computePercentage(g.female, g.total)}%)`;
@@ -339,6 +362,18 @@ function buildDepartmentScopeMetrics(params: {
       scopeProfiles,
       detailKind: 'attended_courses',
     },
+    {
+      id: `${scopeKey}-sejarah-perkhidmatan`,
+      numberLabel: '11.',
+      title: 'Bil. Ada Sejarah Perkhidmatan',
+      subtitle: `${totalServiceHistoryRecords} jawatan terdahulu · ${totalServiceHistoryYears} tahun`,
+      displayValue: fmtRatio(gServiceHistory.total),
+      genderText: fmtGender(gServiceHistory),
+      mode: 'ratio_with_status',
+      matchedProfiles: serviceHistoryStaff,
+      scopeProfiles,
+      detailKind: 'service_history',
+    },
   ];
 }
 
@@ -348,6 +383,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
   digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
   attendedCourseRecords = [],
+  serviceHistoryRecords = [],
   sysSettings,
   organizations,
   departments,
@@ -381,6 +417,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
   const [filterExpertise, setFilterExpertise] = useState('ALL');
   const [filterIabComp, setFilterIabComp] = useState<IabFilterOption>('ALL');
   const [filterAttendedCourse, setFilterAttendedCourse] = useState('ALL');
+  const [filterServiceHistory, setFilterServiceHistory] = useState('ALL');
   const [sortKey, setSortKey] = useState<SortKey>('fullName');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [pageSize, setPageSize] = useState<PageSizeOption>(10);
@@ -443,6 +480,17 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
     return m;
   }, [attendedCourseRecords]);
 
+  const serviceHistoryMap = useMemo(() => {
+    const m = new Map<string, ServiceHistoryRecord[]>();
+    for (const rec of serviceHistoryRecords) {
+      if (rec.status === 'archived') continue;
+      const list = m.get(rec.staffId) || [];
+      list.push(rec);
+      m.set(rec.staffId, list);
+    }
+    return m;
+  }, [serviceHistoryRecords]);
+
   const countableProfiles = useMemo(
     () => profiles.filter((p) => isCountableStaff(p)),
     [profiles]
@@ -497,6 +545,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
       genderMap,
       iabMap,
       attendedCourseMap,
+      serviceHistoryMap,
     });
 
     const deptStatusCards: FlashcardMetric[] = centerDepts.map((dept, idx) => {
@@ -505,7 +554,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
       const gComp = computeGenderBreakdown(deptComplete, genderMap);
       return {
         id: `pusat-dept-status-${dept.id}`,
-        numberLabel: `${11 + idx}.`,
+        numberLabel: `${12 + idx}.`,
         title: `Status Pengisian Profil ${dept.name}`,
         subtitle: 'Profil Pegawai & Kompetensi IAB',
         displayValue: `${deptComplete.length} / ${deptStaff.length} (${computePercentage(deptComplete.length, deptStaff.length)}%)`,
@@ -525,7 +574,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
       const gComp = computeGenderBreakdown(unassignedComplete, genderMap);
       deptStatusCards.push({
         id: 'pusat-dept-status-unassigned',
-        numberLabel: `${11 + centerDepts.length}.`,
+        numberLabel: `${12 + centerDepts.length}.`,
         title: 'Status Pengisian Profil Jabatan Belum Ditetapkan',
         subtitle: 'Profil Pegawai & Kompetensi IAB',
         displayValue: `${unassignedComplete.length} / ${unassignedStaff.length} (${computePercentage(unassignedComplete.length, unassignedStaff.length)}%)`,
@@ -537,7 +586,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
     }
 
     return [...core, ...deptStatusCards];
-  }, [centerProfiles, centerDepts, genderMap, iabMap, attendedCourseMap]);
+  }, [centerProfiles, centerDepts, genderMap, iabMap, attendedCourseMap, serviceHistoryMap]);
 
   // Bahagian B metrics per department
   const departmentBlocks = useMemo(() => {
@@ -554,6 +603,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
           genderMap,
           iabMap,
           attendedCourseMap,
+          serviceHistoryMap,
         }),
       };
     });
@@ -584,12 +634,21 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
           genderMap,
           iabMap,
           attendedCourseMap,
+          serviceHistoryMap,
         }),
       });
     }
 
     return blocks;
-  }, [centerDepts, centerProfiles, genderMap, iabMap, attendedCourseMap, selectedCenterId]);
+  }, [
+    centerDepts,
+    centerProfiles,
+    genderMap,
+    iabMap,
+    attendedCourseMap,
+    serviceHistoryMap,
+    selectedCenterId,
+  ]);
 
   const getStaffPrimaryExpertiseText = (p: StaffProfile): string => {
     const entries = digitalExpMap.get(p.staffId) || [];
@@ -650,6 +709,16 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
         if (!courses.some((c) => c.level === filterAttendedCourse)) return false;
       }
 
+      const historyList = serviceHistoryMap.get(p.staffId) || [];
+      if (filterServiceHistory === 'ANY') {
+        if (historyList.length === 0) return false;
+      } else if (filterServiceHistory === 'NONE') {
+        if (historyList.length > 0) return false;
+      } else if (filterServiceHistory === 'GTE_5') {
+        const totalYrs = historyList.reduce((sum, s) => sum + (s.durationYears || 0), 0);
+        if (historyList.length === 0 || totalYrs < 5) return false;
+      }
+
       if (!q) return true;
       const items = compMap.get(p.staffId) || [];
       const compText = items.map((i) => `${i.categoryName} ${i.level}`).join(' ').toLowerCase();
@@ -665,6 +734,10 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
         .map((c) => `${c.courseName} ${c.level} ${c.organizer} ${c.year}`)
         .join(' ')
         .toLowerCase();
+      const historyText = historyList
+        .map((s) => `${s.positionTitle} ${s.organizationName} ${s.startYear} ${s.endYear}`)
+        .join(' ')
+        .toLowerCase();
       return (
         p.fullName.toLowerCase().includes(q) ||
         p.staffId.toLowerCase().includes(q) ||
@@ -674,7 +747,8 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
         digitalExpText.includes(q) ||
         compText.includes(q) ||
         iabCodes.includes(q) ||
-        courseText.includes(q)
+        courseText.includes(q) ||
+        historyText.includes(q)
       );
     });
   }, [
@@ -683,6 +757,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
     digitalExpMap,
     iabMap,
     attendedCourseMap,
+    serviceHistoryMap,
     searchQuery,
     filterDept,
     filterGrade,
@@ -690,6 +765,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
     filterExpertise,
     filterIabComp,
     filterAttendedCourse,
+    filterServiceHistory,
   ]);
 
   // Directory sorting
@@ -761,6 +837,18 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
           }
           break;
         }
+        case 'serviceHistory': {
+          const saList = serviceHistoryMap.get(a.staffId) || [];
+          const sbList = serviceHistoryMap.get(b.staffId) || [];
+          if (saList.length !== sbList.length) {
+            cmp = saList.length - sbList.length;
+          } else {
+            const ya = saList.reduce((sum, s) => sum + (s.durationYears || 0), 0);
+            const yb = sbList.reduce((sum, s) => sum + (s.durationYears || 0), 0);
+            cmp = ya - yb;
+          }
+          break;
+        }
         case 'completion':
           cmp = (a.completionPercent || 0) - (b.completionPercent || 0);
           break;
@@ -770,7 +858,17 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
       if (cmp !== 0) return cmp * dir;
       return a.fullName.localeCompare(b.fullName, 'ms');
     });
-  }, [filteredProfiles, sortKey, sortDir, genderMap, compMap, digitalExpMap, iabMap, attendedCourseMap]);
+  }, [
+    filteredProfiles,
+    sortKey,
+    sortDir,
+    genderMap,
+    compMap,
+    digitalExpMap,
+    iabMap,
+    attendedCourseMap,
+    serviceHistoryMap,
+  ]);
 
   // Reset pagination whenever filters/sort/pageSize change
   useEffect(() => {
@@ -784,6 +882,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
     filterExpertise,
     filterIabComp,
     filterAttendedCourse,
+    filterServiceHistory,
     sortKey,
     sortDir,
     pageSize,
@@ -950,6 +1049,20 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
     return Array.from(new Set([...base, ...extra]));
   }, [centerProfiles, attendedCourseMap, sysSettings?.attendedCourseLevels]);
 
+  const serviceHistoryChartData = useMemo(() => {
+    const deptMapData = new Map<string, { name: string; rekod: number; tahun: number }>();
+    for (const p of centerProfiles) {
+      const list = serviceHistoryMap.get(p.staffId) || [];
+      if (list.length === 0) continue;
+      const dName = p.departmentName?.trim() || 'Lain-lain';
+      const cur = deptMapData.get(dName) || { name: dName, rekod: 0, tahun: 0 };
+      cur.rekod += list.length;
+      cur.tahun += list.reduce((sum, s) => sum + (s.durationYears || 0), 0);
+      deptMapData.set(dName, cur);
+    }
+    return Array.from(deptMapData.values()).sort((a, b) => b.rekod - a.rekod);
+  }, [centerProfiles, serviceHistoryMap]);
+
   const uniqueGrades = Array.from(new Set(centerProfiles.map((p) => p.grade?.trim() || 'Belum Diisi')));
   const uniqueQuals = Array.from(
     new Set(centerProfiles.map((p) => p.highestQualification?.trim() || 'Belum Diisi'))
@@ -978,14 +1091,21 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortKey(key);
-      setSortDir(key === 'completion' || key === 'attendedCourses' ? 'desc' : 'asc');
+      setSortDir(
+        key === 'completion' || key === 'attendedCourses' || key === 'serviceHistory'
+          ? 'desc'
+          : 'asc'
+      );
     }
   };
 
   const openMetricModal = (card: FlashcardMetric, contextLabel: string) => {
     const matchedIds = new Set(card.matchedProfiles.map((p) => p.staffId));
     setModalFilter(
-      card.mode === 'ratio_with_status' && (card.certKey || card.detailKind === 'attended_courses')
+      card.mode === 'ratio_with_status' &&
+        (card.certKey ||
+          card.detailKind === 'attended_courses' ||
+          card.detailKind === 'service_history')
         ? 'MATCHED'
         : 'ALL'
     );
@@ -1133,7 +1253,8 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                 'IAB_Dashboard_Pusat',
                 compMap,
                 digitalExpMap,
-                attendedCourseMap
+                attendedCourseMap,
+                serviceHistoryMap
               )
             }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap"
@@ -1423,6 +1544,41 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                     </div>
                   )}
                 </div>
+
+                <div className="bg-white border border-slate-200 rounded-xl p-5 lg:col-span-2">
+                  <h4 className="text-sm font-bold text-[#0B1F3B] mb-4">
+                    Taburan Sejarah Perkhidmatan Terdahulu Mengikut Jabatan
+                  </h4>
+                  {serviceHistoryChartData.length === 0 ? (
+                    <div className="h-64 flex items-center justify-center text-xs text-slate-500">
+                      Belum ada rekod Sejarah Perkhidmatan didaftarkan di pusat ini.
+                    </div>
+                  ) : (
+                    <div className="h-64">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={serviceHistoryChartData}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                          <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                          <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                          <Tooltip />
+                          <Legend wrapperStyle={{ fontSize: 11 }} />
+                          <Bar
+                            dataKey="rekod"
+                            name="Bil. Jawatan Terdahulu"
+                            fill="#0B1F3B"
+                            radius={[4, 4, 0, 0]}
+                          />
+                          <Bar
+                            dataKey="tahun"
+                            name="Jumlah Tahun"
+                            fill="#C69738"
+                            radius={[4, 4, 0, 0]}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1548,6 +1704,17 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                   </option>
                 ))}
               </select>
+              <select
+                value={filterServiceHistory}
+                onChange={(e) => setFilterServiceHistory(e.target.value)}
+                aria-label="Tapis Sejarah Perkhidmatan"
+                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+              >
+                <option value="ALL">Semua Sejarah Perkhidmatan</option>
+                <option value="ANY">Ada Rekod Sejarah Perkhidmatan</option>
+                <option value="NONE">Tiada Rekod Sejarah Perkhidmatan</option>
+                <option value="GTE_5">Tempoh Terdahulu &ge; 5 Tahun</option>
+              </select>
             </div>
 
             {/* Table */}
@@ -1645,6 +1812,16 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                         {renderSortIcon('attendedCourses')}
                       </button>
                     </th>
+                    <th className="py-2.5 px-3 font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('serviceHistory')}
+                        className="inline-flex items-center gap-1 hover:text-[#0B1F3B]"
+                      >
+                        <span>Sejarah Perkhidmatan</span>
+                        {renderSortIcon('serviceHistory')}
+                      </button>
+                    </th>
                     <th className="py-2.5 px-3 font-semibold text-right">
                       <button
                         type="button"
@@ -1661,7 +1838,7 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {paginatedProfiles.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="py-8 text-center text-slate-500">
+                      <td colSpan={12} className="py-8 text-center text-slate-500">
                         Tiada rekod pegawai yang sepadan dengan penapis yang dipilih.
                       </td>
                     </tr>
@@ -1680,6 +1857,11 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                       const gCode = genderMap[p.staffId] || '-';
                       const courses = attendedCourseMap.get(p.staffId) || [];
                       const totalDays = courses.reduce((sum, c) => sum + (c.durationDays || 0), 0);
+                      const historyList = serviceHistoryMap.get(p.staffId) || [];
+                      const totalHistoryYears = historyList.reduce(
+                        (sum, s) => sum + (s.durationYears || 0),
+                        0
+                      );
                       return (
                         <tr key={p.staffId} className="hover:bg-slate-50/70">
                           <td className="py-2.5 px-3">
@@ -1719,6 +1901,11 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                           <td className="py-2.5 px-3 text-slate-700 font-mono-tabular whitespace-nowrap">
                             {courses.length > 0
                               ? `${courses.length} rekod · ${totalDays} hari`
+                              : 'Tiada'}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700 font-mono-tabular whitespace-nowrap">
+                            {historyList.length > 0
+                              ? `${historyList.length} jawatan · ${totalHistoryYears} thn`
                               : 'Tiada'}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-[#0B1F3B]">
@@ -1869,7 +2056,9 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                       {
                         key: 'MATCHED',
                         label: `${
-                          activeModal.certKey || activeModal.detailKind === 'attended_courses'
+                          activeModal.certKey ||
+                          activeModal.detailKind === 'attended_courses' ||
+                          activeModal.detailKind === 'service_history'
                             ? 'Ada'
                             : 'Lengkap'
                         } (${activeModal.matchedIds?.size || 0})`,
@@ -1878,7 +2067,9 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                       {
                         key: 'UNMATCHED',
                         label: `${
-                          activeModal.certKey || activeModal.detailKind === 'attended_courses'
+                          activeModal.certKey ||
+                          activeModal.detailKind === 'attended_courses' ||
+                          activeModal.detailKind === 'service_history'
                             ? 'Tiada'
                             : 'Belum Lengkap'
                         } (${Math.max(
@@ -1950,6 +2141,16 @@ export const CenterDashboardPage: React.FC<CenterDashboardPageProps> = ({
                                 courses.length > 0
                                   ? `${courses.length} kursus (${days} hari) · ${courses[0].courseName}`
                                   : 'Tiada rekod kursus dihadiri';
+                            } else if (activeModal.detailKind === 'service_history') {
+                              const historyList = serviceHistoryMap.get(p.staffId) || [];
+                              const yrs = historyList.reduce(
+                                (sum, s) => sum + (s.durationYears || 0),
+                                0
+                              );
+                              detailText =
+                                historyList.length > 0
+                                  ? `${historyList.length} jawatan (${yrs} tahun) · ${historyList[0].positionTitle} (${historyList[0].organizationName})`
+                                  : 'Tiada rekod sejarah perkhidmatan';
                             } else if (certKey) {
                               const hasCert = hasIabCert(iabRec, certKey);
                               const yr = getIabCertPassYear(iabRec, certKey);

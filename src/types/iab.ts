@@ -796,6 +796,33 @@ export interface AttendedCourseRecord {
   updatedBy: string;
 }
 
+export interface ServiceHistoryRecord {
+  id: string;
+  staffId: string;
+  uid: string;
+  staffName: string;
+  centerId: string;
+  centerName: string;
+  departmentId: string;
+  departmentName: string;
+  positionTitle: string;
+  organizationName: string;
+  startYear: string;
+  endYear: string;
+  durationYears: number;
+  durationDisplay: string;
+  evidenceUrl: string;
+  evidenceDriveFileId: string;
+  evidenceFileName: string;
+  evidenceMimeType: string;
+  evidenceFileSize: number;
+  status: 'active' | 'archived';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  createdBy: string;
+  updatedBy: string;
+}
+
 export type AppRoute =
   | 'welcome'
   | 'login'
@@ -810,6 +837,7 @@ export type AppRoute =
   | 'fungsi-pemikir'
   | 'kursus-dihadiri'
   | 'sumbangan-luar'
+  | 'sejarah-perkhidmatan'
   | 'pencapaian'
   | 'kompetensi-iab'
   | 'digital-competencies'

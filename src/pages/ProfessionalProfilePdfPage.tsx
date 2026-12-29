@@ -14,10 +14,14 @@ import {
 import { fetchCachedDriveImageUrl } from '../services/apiClient';
 import { getStaffProfileBundle } from '../services/firestoreService';
 import {
+  ALL_CV_SECTION_IDS,
+  CV_SECTION_OPTIONS,
+  CvSectionId,
   formatOrgTitleCase,
   generateProfessionalProfilePdf,
   isIgnoredCvValue,
 } from '../utils/pdfGenerator';
+import { generateProfessionalProfileDocx } from '../utils/docxGenerator';
 import type {
   AttendedCourseRecord,
   Certificate,
@@ -29,6 +33,7 @@ import type {
   IabCompetencyRecord,
   Publication,
   Qualification,
+  ServiceHistoryRecord,
   StaffAchievementsRecord,
   StaffFunctionsRecord,
   StaffPrivatePII,
@@ -63,11 +68,14 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     initialStaffId || userAccount?.staffId || selectableProfiles[0]?.staffId || ''
   );
   const [selectedYear, setSelectedYear] = useState<string>(currentYear);
+  const [selectedSections, setSelectedSections] = useState<CvSectionId[]>(ALL_CV_SECTION_IDS);
 
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [generatingDocx, setGeneratingDocx] = useState(false);
   const [previewPdfUrl, setPreviewPdfUrl] = useState<string | null>(null);
   const [previewFileName, setPreviewFileName] = useState<string>('CV.pdf');
+  const [cachedPhotoDataUrl, setCachedPhotoDataUrl] = useState<string | null>(null);
   const [bundle, setBundle] = useState<{
     profile: StaffProfile | null;
     pii: StaffPrivatePII | null;
@@ -81,6 +89,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     teachingExperience?: TeachingExperienceRecord | null;
     externalContributions?: ExternalContributionRecord[];
     attendedCourses?: AttendedCourseRecord[];
+    serviceHistory?: ServiceHistoryRecord[];
     publications: Publication[];
     certificates: Certificate[];
   } | null>(null);
@@ -116,12 +125,18 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     };
   }, [previewPdfUrl]);
 
+  const selectedSectionsKey = selectedSections.join(',');
+
   useEffect(() => {
     setPreviewPdfUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
-  }, [selectedStaffId, selectedYear]);
+  }, [selectedStaffId, selectedYear, selectedSectionsKey]);
+
+  useEffect(() => {
+    setCachedPhotoDataUrl(null);
+  }, [selectedStaffId]);
 
   const syncedSelectedProfile = useMemo(
     () => selectableProfiles.find((sp) => sp.staffId === selectedStaffId) || null,
@@ -176,29 +191,47 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
       .sort((a, b) => Number(b) - Number(a));
   }, [bundle, currentYear]);
 
+  const toggleSection = (id: CvSectionId) => {
+    setSelectedSections((prev) => {
+      if (prev.includes(id)) {
+        return prev.filter((item) => item !== id);
+      }
+      return [...prev, id].sort((a, b) => a - b);
+    });
+  };
+
+  const resolvePhotoDataUrl = async (): Promise<string | null> => {
+    if (cachedPhotoDataUrl) return cachedPhotoDataUrl;
+    if (!resolvedProfile?.photoDisplayUrl) return null;
+    try {
+      const cachedUrl = await fetchCachedDriveImageUrl(resolvedProfile.photoDisplayUrl);
+      const resp = await fetch(cachedUrl);
+      const blob = await resp.blob();
+      const dataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result || ''));
+        reader.readAsDataURL(blob);
+      });
+      if (dataUrl) setCachedPhotoDataUrl(dataUrl);
+      return dataUrl || null;
+    } catch {
+      return null;
+    }
+  };
+
   const handlePreviewCv = async () => {
     if (!resolvedProfile || !userAccount) {
       showToast('error', 'Profil pegawai belum disimpan dalam pangkalan data.');
       return;
     }
+    if (selectedSections.length === 0) {
+      showToast('error', 'Sila pilih sekurang-kurangnya satu bahagian CV sebelum pratonton.');
+      return;
+    }
 
     setGenerating(true);
     try {
-      let photoDataUrl: string | null = null;
-      if (resolvedProfile.photoDisplayUrl) {
-        try {
-          const cachedUrl = await fetchCachedDriveImageUrl(resolvedProfile.photoDisplayUrl);
-          const resp = await fetch(cachedUrl);
-          const blob = await resp.blob();
-          photoDataUrl = await new Promise<string>((resolve) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(String(reader.result || ''));
-            reader.readAsDataURL(blob);
-          });
-        } catch {
-          photoDataUrl = null;
-        }
-      }
+      const photoDataUrl = await resolvePhotoDataUrl();
 
       const { blob, fileName } = generateProfessionalProfilePdf(
         {
@@ -214,12 +247,14 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
           teachingExperience: bundle?.teachingExperience,
           externalContributions: bundle?.externalContributions || [],
           attendedCourses: bundle?.attendedCourses || [],
+          serviceHistory: bundle?.serviceHistory || [],
           publications: bundle?.publications || [],
           certificates: bundle?.certificates || [],
           photoDataUrl,
         },
         'lengkap',
-        selectedYear
+        selectedYear,
+        selectedSections
       );
 
       const url = URL.createObjectURL(blob);
@@ -245,6 +280,59 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     a.click();
     a.remove();
     showToast('success', 'Curriculum Vitae (CV) PDF berjaya dimuat turun.');
+  };
+
+  const handleDownloadPreviewDocx = async () => {
+    if (!resolvedProfile || !userAccount) {
+      showToast('error', 'Profil pegawai belum disimpan dalam pangkalan data.');
+      return;
+    }
+    if (selectedSections.length === 0) {
+      showToast('error', 'Sila pilih sekurang-kurangnya satu bahagian CV sebelum muat turun.');
+      return;
+    }
+
+    setGeneratingDocx(true);
+    try {
+      const photoDataUrl = await resolvePhotoDataUrl();
+      const { blob, fileName } = await generateProfessionalProfileDocx(
+        {
+          profile: resolvedProfile,
+          pii: bundle?.pii || null,
+          qualifications: bundle?.qualifications || [],
+          expertise: bundle?.expertise || null,
+          competencies: bundle?.competencies || null,
+          digitalExpertise: bundle?.digitalExpertise || null,
+          iabCompetencies: bundle?.iabCompetencies,
+          staffFunctions: bundle?.staffFunctions,
+          staffAchievements: bundle?.staffAchievements,
+          teachingExperience: bundle?.teachingExperience,
+          externalContributions: bundle?.externalContributions || [],
+          attendedCourses: bundle?.attendedCourses || [],
+          serviceHistory: bundle?.serviceHistory || [],
+          publications: bundle?.publications || [],
+          certificates: bundle?.certificates || [],
+          photoDataUrl,
+        },
+        selectedYear,
+        selectedSections
+      );
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('success', 'Curriculum Vitae (CV) DOCX berjaya dimuat turun.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menjana fail CV DOCX.';
+      showToast('error', msg);
+    } finally {
+      setGeneratingDocx(false);
+    }
   };
 
   const handleClosePreviewModal = () => {
@@ -363,6 +451,17 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     yearMatches(ec.year)
   );
   const attendedCourses = (bundle?.attendedCourses || []).filter((ac) => yearMatches(ac.year));
+  const serviceHistory = useMemo(
+    () =>
+      [...(bundle?.serviceHistory || [])]
+        .filter((sh) => sh.status !== 'archived')
+        .sort((a, b) => {
+          const endDiff = Number(b.endYear || 0) - Number(a.endYear || 0);
+          if (endDiff !== 0) return endDiff;
+          return Number(b.startYear || 0) - Number(a.startYear || 0);
+        }),
+    [bundle?.serviceHistory]
+  );
 
   const profileInfoItems = p
     ? [
@@ -417,54 +516,110 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-bold text-[#0B1F3B]">Curriculum Vitae (CV)</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Pratonton dan muat turun Curriculum Vitae (CV) bersepadu daripada kesemua modul rekod rasmi pegawai.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {canSelectOthers && userAccount && (
-            <StaffScopeSelector
-              userAccount={userAccount}
-              profiles={selectableProfiles}
-              departments={departments}
-              selectedStaffId={selectedStaffId}
-              onSelectStaffId={setSelectedStaffId}
-            />
-          )}
-
-          <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
-            <Calendar className="w-3.5 h-3.5 text-[#0B1F3B] shrink-0" />
-            <label htmlFor="cv-year-filter" className="text-xs font-semibold text-slate-600">
-              Tahun (Fungsi, Kursus Dihadiri &amp; Sumbangan Luar):
-            </label>
-            <select
-              id="cv-year-filter"
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              className="text-xs font-semibold text-[#0B1F3B] bg-transparent focus:outline-none cursor-pointer"
-            >
-              {availableYears.map((yr) => (
-                <option key={yr} value={yr}>
-                  {yr}
-                </option>
-              ))}
-              <option value="ALL">Semua Tahun</option>
-            </select>
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold text-[#0B1F3B]">Curriculum Vitae (CV)</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Pratonton dan muat turun Curriculum Vitae (CV) bersepadu dalam format PDF atau DOCX mengikut bahagian yang ditapis.
+            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handlePreviewCv}
-            disabled={generating || !p}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            {generating ? 'Menjana Pratonton...' : 'Preview CV'}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {canSelectOthers && userAccount && (
+              <StaffScopeSelector
+                userAccount={userAccount}
+                profiles={selectableProfiles}
+                departments={departments}
+                selectedStaffId={selectedStaffId}
+                onSelectStaffId={setSelectedStaffId}
+              />
+            )}
+
+            <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[#0B1F3B] shrink-0" />
+              <label htmlFor="cv-year-filter" className="text-xs font-semibold text-slate-600">
+                Tahun (Fungsi, Kursus Dihadiri &amp; Sumbangan Luar):
+              </label>
+              <select
+                id="cv-year-filter"
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(e.target.value)}
+                className="text-xs font-semibold text-[#0B1F3B] bg-transparent focus:outline-none cursor-pointer"
+              >
+                {availableYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+                <option value="ALL">Semua Tahun</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={handlePreviewCv}
+              disabled={generating || !p || selectedSections.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg disabled:opacity-50"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {generating ? 'Menjana Pratonton...' : 'Preview CV'}
+            </button>
+          </div>
+        </div>
+
+        {/* Penapis Bahagian CV untuk Semua Pengguna */}
+        <div className="pt-4 border-t border-slate-200 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
+                Tapis Bahagian CV Untuk Dipaparkan ({selectedSections.length} / {CV_SECTION_OPTIONS.length} dipilih)
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Tandakan bahagian yang ingin dipaparkan dalam paparan langsung, Preview CV serta muat turun PDF / DOCX.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedSections(ALL_CV_SECTION_IDS)}
+                className="px-2.5 py-1 text-[11px] font-semibold text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+              >
+                Pilih Semua
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedSections([])}
+                className="px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+              >
+                Nyahpilih Semua
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {CV_SECTION_OPTIONS.map((sec) => {
+              const checked = selectedSections.includes(sec.id);
+              return (
+                <label
+                  key={sec.id}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                    checked
+                      ? 'bg-[#0B1F3B]/5 border-[#0B1F3B]/30 text-[#0B1F3B] font-semibold'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleSection(sec.id)}
+                    className="rounded border-slate-300 text-[#0B1F3B] focus:ring-[#0B1F3B]"
+                  />
+                  <span className="truncate">{sec.label}</span>
+                </label>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -519,7 +674,14 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
             </div>
 
             <div className="space-y-8">
+              {selectedSections.length === 0 && (
+                <div className="p-6 text-center bg-slate-50 border border-dashed border-slate-300 rounded-lg text-xs text-slate-600">
+                  Tiada bahagian dipilih. Sila tandakan sekurang-kurangnya satu bahagian CV pada penapis di atas.
+                </div>
+              )}
+
               {/* 1. PROFIL PEGAWAI */}
+              {selectedSections.includes(1) && (
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   1. Profil Pegawai
@@ -559,8 +721,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   </table>
                 </div>
               </section>
+              )}
 
               {/* 2. KELULUSAN AKADEMIK */}
+              {selectedSections.includes(2) && (
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   2. Kelulusan Akademik
@@ -600,8 +764,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   </table>
                 </div>
               </section>
+              )}
 
               {/* 3. PENGALAMAN MENGAJAR */}
+              {selectedSections.includes(3) && (
               <section className="space-y-4">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   3. Pengalaman Mengajar
@@ -710,8 +876,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   </div>
                 )}
               </section>
+              )}
 
               {/* 4. PENGLIBATAN 6 FUNGSI TERAS IAB (DITAPIS MENGIKUT TAHUN) */}
+              {selectedSections.includes(4) && (
               <section className="space-y-5">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   4. Penglibatan Dalam 6 Fungsi Teras IAB{yearSuffix}
@@ -967,8 +1135,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   </div>
                 </div>
               </section>
+              )}
 
               {/* 5. KOMPETENSI IAB & KOMPETENSI DIGITAL DAN AI */}
+              {selectedSections.includes(5) && (
               <section className="space-y-5">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   5. Kompetensi IAB &amp; Kompetensi Digital dan AI
@@ -1138,8 +1308,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   </div>
                 </div>
               </section>
+              )}
 
               {/* 6. REKOD PENCAPAIAN & PENGIKTIRAFAN */}
+              {selectedSections.includes(6) && (
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   6. Rekod Pencapaian &amp; Pengiktirafan
@@ -1179,8 +1351,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   </table>
                 </div>
               </section>
+              )}
 
               {/* 7. KURSUS DIHADIRI (DITAPIS MENGIKUT TAHUN) */}
+              {selectedSections.includes(7) && (
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   7. Kursus Dihadiri{yearSuffix}
@@ -1223,8 +1397,10 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   </table>
                 </div>
               </section>
+              )}
 
               {/* 8. SUMBANGAN LUAR (DITAPIS MENGIKUT TAHUN) */}
+              {selectedSections.includes(8) && (
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
                   8. Sumbangan Luar{yearSuffix}
@@ -1264,6 +1440,55 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                   </table>
                 </div>
               </section>
+              )}
+
+              {/* 9. SEJARAH PERKHIDMATAN */}
+              {selectedSections.includes(9) && (
+              <section className="space-y-3">
+                <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
+                  9. Sejarah Perkhidmatan
+                </h5>
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                        <th className="py-2.5 px-3 w-12">Bil.</th>
+                        <th className="py-2.5 px-3">Nama Jawatan</th>
+                        <th className="py-2.5 px-3">Nama Organisasi</th>
+                        <th className="py-2.5 px-3 w-36 text-center">Tahun Mula – Akhir</th>
+                        <th className="py-2.5 px-3 w-28 text-center">Tempoh</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {serviceHistory.length > 0 ? (
+                        serviceHistory.map((sh, idx) => (
+                          <tr key={sh.id}>
+                            <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                            <td className="py-2 px-3 font-semibold text-[#0B1F3B]">
+                              {sh.positionTitle}
+                            </td>
+                            <td className="py-2 px-3 text-slate-700">{sh.organizationName}</td>
+                            <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                              {sh.startYear} – {sh.endYear}
+                            </td>
+                            <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
+                              {sh.durationDisplay ||
+                                (sh.durationYears > 0 ? `${sh.durationYears} tahun` : '< 1 tahun')}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-4 px-3 text-center text-slate-500">
+                            Tiada rekod Sejarah Perkhidmatan didaftarkan.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+              )}
 
               {/* PENGESAHAN & RUANGAN TANDATANGAN */}
               <section className="pt-6 border-t border-slate-200 space-y-4">
@@ -1290,7 +1515,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
         </div>
       )}
 
-      {/* Modal Preview CV PDF -> Muat Turun PDF */}
+      {/* Modal Preview CV -> Muat Turun PDF atau DOCX */}
       {previewPdfUrl && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
@@ -1302,7 +1527,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
             <div className="px-4 sm:px-5 py-3 bg-[#0B1F3B] text-white flex items-center justify-between gap-3 border-b border-[#C69738] shrink-0">
               <div className="min-w-0">
                 <h3 className="text-sm font-bold tracking-tight">Preview Curriculum Vitae (CV)</h3>
-                <p className="text-[11px] text-slate-300 truncate">{previewFileName}</p>
+                <p className="text-[11px] text-slate-300 truncate">
+                  {previewFileName} ({selectedSections.length} bahagian)
+                </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -1312,7 +1539,19 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Muat Turun PDF</span>
-                  <span className="sm:hidden">Muat Turun</span>
+                  <span className="sm:hidden">PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPreviewDocx}
+                  disabled={generatingDocx}
+                  className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 text-xs font-semibold bg-white hover:bg-slate-100 text-[#0B1F3B] rounded-lg transition-colors disabled:opacity-60 touch-manipulation"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">
+                    {generatingDocx ? 'Menjana DOCX...' : 'Muat Turun DOCX'}
+                  </span>
+                  <span className="sm:hidden">DOCX</span>
                 </button>
                 <button
                   type="button"
@@ -1334,13 +1573,22 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
               />
             </div>
 
-            <div className="px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+            <div className="px-4 sm:px-5 py-3 bg-white border-t border-slate-200 flex flex-wrap items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleClosePreviewModal}
                 className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg touch-manipulation"
               >
                 Tutup
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadPreviewDocx}
+                disabled={generatingDocx}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#0B1F3B] bg-[#C69738] hover:bg-[#b5862c] rounded-lg disabled:opacity-60 touch-manipulation"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {generatingDocx ? 'Menjana DOCX...' : 'Muat Turun DOCX'}
               </button>
               <button
                 type="button"

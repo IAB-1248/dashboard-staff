@@ -46,6 +46,7 @@ import type {
   IabCertKey,
   IabCompetencyRecord,
   QualificationLevel,
+  ServiceHistoryRecord,
   StaffProfile,
   SystemSetting,
 } from '../types/iab';
@@ -56,6 +57,7 @@ interface DepartmentDashboardPageProps {
   digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
   attendedCourseRecords?: AttendedCourseRecord[];
+  serviceHistoryRecords?: ServiceHistoryRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
   onGeneratePdfFor: (staffId: string) => void;
@@ -71,6 +73,7 @@ type SortKey =
   | 'digitalComp'
   | 'iabComp'
   | 'attendedCourses'
+  | 'serviceHistory'
   | 'completion';
 
 type PageSizeOption = 5 | 10 | 15 | 20 | 25 | 30 | 'ALL';
@@ -104,7 +107,7 @@ interface FlashcardMetric {
   matchedProfiles: StaffProfile[];
   scopeProfiles: StaffProfile[];
   certKey?: IabCertKey;
-  detailKind?: 'attended_courses';
+  detailKind?: 'attended_courses' | 'service_history';
 }
 
 interface ActiveModalState {
@@ -112,7 +115,7 @@ interface ActiveModalState {
   subtitle: string;
   mode: 'staff_count' | 'ratio_with_status';
   certKey?: IabCertKey;
-  detailKind?: 'attended_courses';
+  detailKind?: 'attended_courses' | 'service_history';
   matchedIds: Set<string>;
   scopeProfiles: StaffProfile[];
 }
@@ -174,6 +177,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
   digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
   attendedCourseRecords = [],
+  serviceHistoryRecords = [],
   sysSettings,
   departments,
   onGeneratePdfFor,
@@ -246,6 +250,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
   const [filterExpertise, setFilterExpertise] = useState('ALL');
   const [filterIabComp, setFilterIabComp] = useState<IabFilterOption>('ALL');
   const [filterAttendedCourse, setFilterAttendedCourse] = useState('ALL');
+  const [filterServiceHistory, setFilterServiceHistory] = useState('ALL');
   const [sortKey, setSortKey] = useState<SortKey>('fullName');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [pageSize, setPageSize] = useState<PageSizeOption>(10);
@@ -285,6 +290,17 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     }
     return m;
   }, [attendedCourseRecords]);
+
+  const serviceHistoryMap = useMemo(() => {
+    const m = new Map<string, ServiceHistoryRecord[]>();
+    for (const rec of serviceHistoryRecords) {
+      if (rec.status === 'archived') continue;
+      const list = m.get(rec.staffId) || [];
+      list.push(rec);
+      m.set(rec.staffId, list);
+    }
+    return m;
+  }, [serviceHistoryRecords]);
 
   const deptProfiles = useMemo(() => {
     return profiles.filter((p) => {
@@ -348,6 +364,17 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       totalAttendedDays += list.reduce((sum, c) => sum + (c.durationDays || 0), 0);
     }
 
+    const serviceHistoryStaff = deptProfiles.filter(
+      (p) => (serviceHistoryMap.get(p.staffId)?.length || 0) > 0
+    );
+    let totalServiceHistoryRecords = 0;
+    let totalServiceHistoryYears = 0;
+    for (const p of serviceHistoryStaff) {
+      const list = serviceHistoryMap.get(p.staffId) || [];
+      totalServiceHistoryRecords += list.length;
+      totalServiceHistoryYears += list.reduce((sum, s) => sum + (s.durationYears || 0), 0);
+    }
+
     const gAll = computeGenderBreakdown(deptProfiles, genderMap);
     const gLec = computeGenderBreakdown(lecturers, genderMap);
     const gNonLec = computeGenderBreakdown(nonLecturers, genderMap);
@@ -358,6 +385,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     const gCa = computeGenderBreakdown(caStaff, genderMap);
     const gComp = computeGenderBreakdown(completeStaff, genderMap);
     const gCourses = computeGenderBreakdown(attendedCourseStaff, genderMap);
+    const gServiceHistory = computeGenderBreakdown(serviceHistoryStaff, genderMap);
 
     const fmtGender = (g: GenderBreakdown, prefix = '') =>
       `${prefix}L: ${g.male} (${computePercentage(g.male, g.total)}%) | P: ${g.female} (${computePercentage(g.female, g.total)}%)`;
@@ -479,8 +507,20 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         scopeProfiles: deptProfiles,
         detailKind: 'attended_courses',
       },
+      {
+        id: 'dept-sejarah-perkhidmatan',
+        numberLabel: '11.',
+        title: 'Bil. Ada Sejarah Perkhidmatan',
+        subtitle: `${totalServiceHistoryRecords} jawatan terdahulu · ${totalServiceHistoryYears} tahun`,
+        displayValue: fmtRatio(gServiceHistory.total),
+        genderText: fmtGender(gServiceHistory),
+        mode: 'ratio_with_status',
+        matchedProfiles: serviceHistoryStaff,
+        scopeProfiles: deptProfiles,
+        detailKind: 'service_history',
+      },
     ];
-  }, [deptProfiles, genderMap, iabMap, attendedCourseMap]);
+  }, [deptProfiles, genderMap, iabMap, attendedCourseMap, serviceHistoryMap]);
 
   const getStaffPrimaryExpertiseText = (p: StaffProfile): string => {
     const entries = digitalExpMap.get(p.staffId) || [];
@@ -540,6 +580,16 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         if (!courses.some((c) => c.level === filterAttendedCourse)) return false;
       }
 
+      const historyList = serviceHistoryMap.get(p.staffId) || [];
+      if (filterServiceHistory === 'ANY') {
+        if (historyList.length === 0) return false;
+      } else if (filterServiceHistory === 'NONE') {
+        if (historyList.length > 0) return false;
+      } else if (filterServiceHistory === 'GTE_5') {
+        const totalYrs = historyList.reduce((sum, s) => sum + (s.durationYears || 0), 0);
+        if (historyList.length === 0 || totalYrs < 5) return false;
+      }
+
       if (!q) return true;
       const items = compMap.get(p.staffId) || [];
       const compText = items.map((i) => `${i.categoryName} ${i.level}`).join(' ').toLowerCase();
@@ -555,6 +605,10 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         .map((c) => `${c.courseName} ${c.level} ${c.organizer} ${c.year}`)
         .join(' ')
         .toLowerCase();
+      const historyText = historyList
+        .map((s) => `${s.positionTitle} ${s.organizationName} ${s.startYear} ${s.endYear}`)
+        .join(' ')
+        .toLowerCase();
       return (
         p.fullName.toLowerCase().includes(q) ||
         p.staffId.toLowerCase().includes(q) ||
@@ -564,7 +618,8 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         digitalExpText.includes(q) ||
         compText.includes(q) ||
         iabCodes.includes(q) ||
-        courseText.includes(q)
+        courseText.includes(q) ||
+        historyText.includes(q)
       );
     });
   }, [
@@ -573,12 +628,14 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     digitalExpMap,
     iabMap,
     attendedCourseMap,
+    serviceHistoryMap,
     searchQuery,
     filterGrade,
     filterQual,
     filterExpertise,
     filterIabComp,
     filterAttendedCourse,
+    filterServiceHistory,
   ]);
 
   // Directory sorting (all columns)
@@ -642,6 +699,18 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
           }
           break;
         }
+        case 'serviceHistory': {
+          const saList = serviceHistoryMap.get(a.staffId) || [];
+          const sbList = serviceHistoryMap.get(b.staffId) || [];
+          if (saList.length !== sbList.length) {
+            cmp = saList.length - sbList.length;
+          } else {
+            const ya = saList.reduce((sum, s) => sum + (s.durationYears || 0), 0);
+            const yb = sbList.reduce((sum, s) => sum + (s.durationYears || 0), 0);
+            cmp = ya - yb;
+          }
+          break;
+        }
         case 'completion':
           cmp = (a.completionPercent || 0) - (b.completionPercent || 0);
           break;
@@ -651,7 +720,17 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       if (cmp !== 0) return cmp * dir;
       return a.fullName.localeCompare(b.fullName, 'ms');
     });
-  }, [filteredProfiles, sortKey, sortDir, genderMap, compMap, digitalExpMap, iabMap, attendedCourseMap]);
+  }, [
+    filteredProfiles,
+    sortKey,
+    sortDir,
+    genderMap,
+    compMap,
+    digitalExpMap,
+    iabMap,
+    attendedCourseMap,
+    serviceHistoryMap,
+  ]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -663,6 +742,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     filterExpertise,
     filterIabComp,
     filterAttendedCourse,
+    filterServiceHistory,
     sortKey,
     sortDir,
     pageSize,
@@ -818,6 +898,28 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     return Array.from(new Set([...base, ...extra]));
   }, [deptProfiles, attendedCourseMap, sysSettings?.attendedCourseLevels]);
 
+  const serviceHistoryChartData = useMemo(() => {
+    const brackets = [
+      { key: '< 1 thn', label: '< 1 Tahun', count: 0 },
+      { key: '1-3 thn', label: '1 – 3 Tahun', count: 0 },
+      { key: '4-6 thn', label: '4 – 6 Tahun', count: 0 },
+      { key: '7-10 thn', label: '7 – 10 Tahun', count: 0 },
+      { key: '> 10 thn', label: '> 10 Tahun', count: 0 },
+    ];
+    for (const p of deptProfiles) {
+      const list = serviceHistoryMap.get(p.staffId) || [];
+      for (const s of list) {
+        const y = s.durationYears || 0;
+        if (y < 1) brackets[0].count += 1;
+        else if (y <= 3) brackets[1].count += 1;
+        else if (y <= 6) brackets[2].count += 1;
+        else if (y <= 10) brackets[3].count += 1;
+        else brackets[4].count += 1;
+      }
+    }
+    return brackets.filter((b) => b.count > 0);
+  }, [deptProfiles, serviceHistoryMap]);
+
   const uniqueGrades = Array.from(new Set(deptProfiles.map((p) => p.grade?.trim() || 'Belum Diisi')));
   const uniqueQuals = Array.from(
     new Set(deptProfiles.map((p) => p.highestQualification?.trim() || 'Belum Diisi'))
@@ -846,14 +948,21 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortKey(key);
-      setSortDir(key === 'completion' || key === 'attendedCourses' ? 'desc' : 'asc');
+      setSortDir(
+        key === 'completion' || key === 'attendedCourses' || key === 'serviceHistory'
+          ? 'desc'
+          : 'asc'
+      );
     }
   };
 
   const openMetricModal = (card: FlashcardMetric) => {
     const matchedIds = new Set(card.matchedProfiles.map((p) => p.staffId));
     setModalFilter(
-      card.mode === 'ratio_with_status' && (card.certKey || card.detailKind === 'attended_courses')
+      card.mode === 'ratio_with_status' &&
+        (card.certKey ||
+          card.detailKind === 'attended_courses' ||
+          card.detailKind === 'service_history')
         ? 'MATCHED'
         : 'ALL'
     );
@@ -961,7 +1070,8 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 `IAB_Jabatan_${activeDept?.code || (isL1Center ? 'PUSAT' : 'SEMUA')}`,
                 compMap,
                 digitalExpMap,
-                attendedCourseMap
+                attendedCourseMap,
+                serviceHistoryMap
               )
             }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap"
@@ -1167,6 +1277,35 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                       </div>
                     )}
                   </div>
+
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 lg:col-span-2">
+                    <h4 className="text-sm font-bold text-[#0B1F3B] mb-4">
+                      Taburan Tempoh Jawatan Terdahulu (Sejarah Perkhidmatan)
+                    </h4>
+                    {serviceHistoryChartData.length === 0 ? (
+                      <div className="h-60 flex items-center justify-center text-xs text-slate-500">
+                        Belum ada rekod Sejarah Perkhidmatan didaftarkan di jabatan ini.
+                      </div>
+                    ) : (
+                      <div className="h-60">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={serviceHistoryChartData}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                            <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                            <Tooltip />
+                            <Legend wrapperStyle={{ fontSize: 11 }} />
+                            <Bar
+                              dataKey="count"
+                              name="Bil. Jawatan Terdahulu"
+                              fill="#0B1F3B"
+                              radius={[4, 4, 0, 0]}
+                            />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Senarai Pakar Mengikut Bidang */}
@@ -1311,6 +1450,17 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                   </option>
                 ))}
               </select>
+              <select
+                value={filterServiceHistory}
+                onChange={(e) => setFilterServiceHistory(e.target.value)}
+                aria-label="Tapis Sejarah Perkhidmatan"
+                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+              >
+                <option value="ALL">Semua Sejarah Perkhidmatan</option>
+                <option value="ANY">Ada Rekod Sejarah Perkhidmatan</option>
+                <option value="NONE">Tiada Rekod Sejarah Perkhidmatan</option>
+                <option value="GTE_5">Tempoh Terdahulu &ge; 5 Tahun</option>
+              </select>
             </div>
 
             {/* Table */}
@@ -1388,6 +1538,16 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                         {renderSortIcon('attendedCourses')}
                       </button>
                     </th>
+                    <th className="py-2.5 px-3 font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('serviceHistory')}
+                        className="inline-flex items-center gap-1 hover:text-[#0B1F3B]"
+                      >
+                        <span>Sejarah Perkhidmatan</span>
+                        {renderSortIcon('serviceHistory')}
+                      </button>
+                    </th>
                     <th className="py-2.5 px-3 font-semibold text-right">
                       <button
                         type="button"
@@ -1404,7 +1564,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 <tbody className="divide-y divide-slate-100">
                   {paginatedProfiles.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-8 text-center text-slate-500">
+                      <td colSpan={10} className="py-8 text-center text-slate-500">
                         Tiada rekod pegawai yang sepadan dengan penapis yang dipilih.
                       </td>
                     </tr>
@@ -1422,6 +1582,11 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                       const gCode = genderMap[p.staffId] || '-';
                       const courses = attendedCourseMap.get(p.staffId) || [];
                       const totalDays = courses.reduce((sum, c) => sum + (c.durationDays || 0), 0);
+                      const historyList = serviceHistoryMap.get(p.staffId) || [];
+                      const totalHistoryYears = historyList.reduce(
+                        (sum, s) => sum + (s.durationYears || 0),
+                        0
+                      );
                       return (
                         <tr key={p.staffId} className="hover:bg-slate-50/70">
                           <td className="py-2.5 px-3">
@@ -1457,6 +1622,11 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                           <td className="py-2.5 px-3 text-slate-700 font-mono-tabular whitespace-nowrap">
                             {courses.length > 0
                               ? `${courses.length} rekod · ${totalDays} hari`
+                              : 'Tiada'}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700 font-mono-tabular whitespace-nowrap">
+                            {historyList.length > 0
+                              ? `${historyList.length} jawatan · ${totalHistoryYears} thn`
                               : 'Tiada'}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-[#0B1F3B]">
@@ -1568,7 +1738,9 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                   {
                     key: 'MATCHED',
                     label: `${
-                      activeModal.certKey || activeModal.detailKind === 'attended_courses'
+                      activeModal.certKey ||
+                      activeModal.detailKind === 'attended_courses' ||
+                      activeModal.detailKind === 'service_history'
                         ? 'Ada'
                         : 'Lengkap'
                     } (${activeModal.matchedIds.size})`,
@@ -1577,7 +1749,9 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                   {
                     key: 'UNMATCHED',
                     label: `${
-                      activeModal.certKey || activeModal.detailKind === 'attended_courses'
+                      activeModal.certKey ||
+                      activeModal.detailKind === 'attended_courses' ||
+                      activeModal.detailKind === 'service_history'
                         ? 'Tiada'
                         : 'Belum Lengkap'
                     } (${Math.max(
@@ -1648,6 +1822,16 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                             courses.length > 0
                               ? `${courses.length} kursus (${days} hari) · ${courses[0].courseName}`
                               : 'Tiada rekod kursus dihadiri';
+                        } else if (activeModal.detailKind === 'service_history') {
+                          const historyList = serviceHistoryMap.get(p.staffId) || [];
+                          const yrs = historyList.reduce(
+                            (sum, s) => sum + (s.durationYears || 0),
+                            0
+                          );
+                          detailText =
+                            historyList.length > 0
+                              ? `${historyList.length} jawatan (${yrs} tahun) · ${historyList[0].positionTitle} (${historyList[0].organizationName})`
+                              : 'Tiada rekod sejarah perkhidmatan';
                         } else if (certKey) {
                           const hasCert = hasIabCert(iabRec, certKey);
                           const yr = getIabCertPassYear(iabRec, certKey);

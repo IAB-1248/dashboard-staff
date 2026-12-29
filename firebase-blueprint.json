@@ -686,6 +686,45 @@
         "evidenceMimeType", "evidenceFileSize", "status",
         "createdAt", "updatedAt", "createdBy", "updatedBy"
       ]
+    },
+    "ServiceHistoryRecord": {
+      "title": "ServiceHistoryRecord",
+      "description": "Rekod Sejarah Perkhidmatan jawatan terdahulu pegawai.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "staffId": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 160 },
+        "centerId": { "type": "string", "maxLength": 64 },
+        "centerName": { "type": "string", "maxLength": 160 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "departmentName": { "type": "string", "maxLength": 160 },
+        "positionTitle": { "type": "string", "maxLength": 240 },
+        "organizationName": { "type": "string", "maxLength": 240 },
+        "startYear": { "type": "string", "maxLength": 8 },
+        "endYear": { "type": "string", "maxLength": 8 },
+        "durationYears": { "type": "number" },
+        "durationDisplay": { "type": "string", "maxLength": 64 },
+        "evidenceUrl": { "type": "string", "maxLength": 2000 },
+        "evidenceDriveFileId": { "type": "string", "maxLength": 200 },
+        "evidenceFileName": { "type": "string", "maxLength": 500 },
+        "evidenceMimeType": { "type": "string", "maxLength": 160 },
+        "evidenceFileSize": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "id", "staffId", "uid", "staffName", "centerId", "centerName",
+        "departmentId", "departmentName", "positionTitle", "organizationName",
+        "startYear", "endYear", "durationYears", "durationDisplay",
+        "evidenceUrl", "evidenceDriveFileId", "evidenceFileName",
+        "evidenceMimeType", "evidenceFileSize", "status",
+        "createdAt", "updatedAt", "createdBy", "updatedBy"
+      ]
     }
   },
   "firestore": {
@@ -792,6 +831,10 @@
     "/attended_courses/{courseId}": {
       "schema": { "$ref": "#/entities/AttendedCourseRecord" },
       "description": "Rekod Kursus Dihadiri pegawai bagi program, latihan, kursus dan seminar yang dihadiri."
+    },
+    "/service_history/{recordId}": {
+      "schema": { "$ref": "#/entities/ServiceHistoryRecord" },
+      "description": "Rekod Sejarah Perkhidmatan bagi jawatan terdahulu pegawai."
     }
   }
 }

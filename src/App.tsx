@@ -23,6 +23,7 @@ import { PencapaianPage } from './pages/PencapaianPage';
 import { PengalamanMengajarPage } from './pages/PengalamanMengajarPage';
 import { ProfessionalProfilePdfPage } from './pages/ProfessionalProfilePdfPage';
 import { ResearchAndPublicationPage } from './pages/ResearchAndPublicationPage';
+import { ServiceHistoryPage } from './pages/ServiceHistoryPage';
 import { StaffFunctionsPage } from './pages/StaffFunctionsPage';
 import { StaffProfilePage } from './pages/StaffProfilePage';
 import { WelcomePage } from './pages/WelcomePage';
@@ -36,6 +37,7 @@ import {
   subscribeScopedCompetencies,
   subscribeScopedDigitalExpertise,
   subscribeScopedIabCompetencies,
+  subscribeScopedServiceHistory,
   subscribeScopedStaffProfiles,
   subscribeUsers,
   syncEmailRegistryFromUsers,
@@ -49,6 +51,7 @@ import type {
   DigitalExpertiseRecord,
   IabCompetencyRecord,
   OrganizationCenter,
+  ServiceHistoryRecord,
   StaffProfile,
   SystemSetting,
   UserAccount,
@@ -73,6 +76,7 @@ function canAccessRoute(route: AppRoute, account: UserAccount): boolean {
     case 'professional-pdf':
     case 'kursus-dihadiri':
     case 'sumbangan-luar':
+    case 'sejarah-perkhidmatan':
       return true;
     case 'fungsi-latihan':
     case 'fungsi-konsultasi':
@@ -131,6 +135,7 @@ const AppContent: React.FC = () => {
   const [digitalExpertiseRecords, setDigitalExpertiseRecords] = useState<DigitalExpertiseRecord[]>([]);
   const [iabCompetencyRecords, setIabCompetencyRecords] = useState<IabCompetencyRecord[]>([]);
   const [attendedCourseRecords, setAttendedCourseRecords] = useState<AttendedCourseRecord[]>([]);
+  const [serviceHistoryRecords, setServiceHistoryRecords] = useState<ServiceHistoryRecord[]>([]);
   const [sysSettings, setSysSettings] = useState<SystemSetting | null>(null);
 
   const [inspectStaffId, setInspectStaffId] = useState<string | null>(null);
@@ -165,6 +170,7 @@ const AppContent: React.FC = () => {
       setDigitalExpertiseRecords([]);
       setIabCompetencyRecords([]);
       setAttendedCourseRecords([]);
+      setServiceHistoryRecords([]);
       setSysSettings(null);
       setHasInitializedRoute(false);
       lastSyncSigRef.current = '';
@@ -200,6 +206,11 @@ const AppContent: React.FC = () => {
       setAttendedCourseRecords,
       () => {}
     );
+    const unsubServiceHistory = subscribeScopedServiceHistory(
+      userAccount,
+      setServiceHistoryRecords,
+      () => {}
+    );
     const unsubUsers = userAccount.isAdmin
       ? subscribeUsers((items) => {
           setAllUsers(items);
@@ -220,6 +231,7 @@ const AppContent: React.FC = () => {
       unsubDigitalExpertise();
       unsubIabCompetencies();
       unsubAttendedCourses();
+      unsubServiceHistory();
       unsubUsers();
     };
   }, [
@@ -653,6 +665,15 @@ const AppContent: React.FC = () => {
         />
       )}
 
+      {resolvedRoute === 'sejarah-perkhidmatan' && (
+        <ServiceHistoryPage
+          userAccount={userAccount}
+          profiles={kemaskiniProfiles}
+          organizations={organizations}
+          departments={departments}
+        />
+      )}
+
       {resolvedRoute === 'pencapaian' && (
         <PencapaianPage
           userAccount={userAccount}
@@ -693,6 +714,7 @@ const AppContent: React.FC = () => {
           digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
           attendedCourseRecords={attendedCourseRecords}
+          serviceHistoryRecords={serviceHistoryRecords}
           sysSettings={sysSettings}
           organizations={organizations}
           departments={departments}
@@ -707,6 +729,7 @@ const AppContent: React.FC = () => {
           digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
           attendedCourseRecords={attendedCourseRecords}
+          serviceHistoryRecords={serviceHistoryRecords}
           sysSettings={sysSettings}
           departments={departments}
           onGeneratePdfFor={handleGeneratePdfFor}
@@ -720,6 +743,7 @@ const AppContent: React.FC = () => {
           digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
           attendedCourseRecords={attendedCourseRecords}
+          serviceHistoryRecords={serviceHistoryRecords}
           sysSettings={sysSettings}
           departments={departments}
           onInspectProfile={handleInspectProfile}
@@ -742,6 +766,7 @@ const AppContent: React.FC = () => {
           digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
           attendedCourseRecords={attendedCourseRecords}
+          serviceHistoryRecords={serviceHistoryRecords}
           sysSettings={sysSettings}
           departments={departments}
         />

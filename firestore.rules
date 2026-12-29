@@ -1864,6 +1864,101 @@ service cloud.firestore {
       );
     }
 
+    function isValidServiceHistoryMeta(data) {
+      return (
+        (
+          (data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 160)
+          && (data.centerId is string && data.centerId.size() <= 64)
+        ) && (
+          (data.centerName is string && data.centerName.size() <= 160)
+          && (data.departmentId is string && data.departmentId.size() <= 64)
+        )
+      ) && (
+        (
+          (data.departmentName is string && data.departmentName.size() <= 160)
+          && (data.positionTitle is string && data.positionTitle.size() >= 1 && data.positionTitle.size() <= 240)
+        ) && (
+          (data.organizationName is string && data.organizationName.size() >= 1 && data.organizationName.size() <= 240)
+          && (data.startYear is string && data.startYear.size() == 4 && data.startYear.matches('^[0-9]{4}$'))
+        )
+      ) && (
+        (data.endYear is string && data.endYear.size() == 4 && data.endYear.matches('^[0-9]{4}$'))
+        && (
+          (data.durationYears is int && data.durationYears >= 0 && data.durationYears <= 80)
+          || (data.durationYears is float && data.durationYears >= 0.0 && data.durationYears <= 80.0)
+        )
+      );
+    }
+
+    function isValidServiceHistoryDetails(data) {
+      return (
+        (
+          (data.durationDisplay is string && data.durationDisplay.size() >= 1 && data.durationDisplay.size() <= 64)
+          && (data.evidenceUrl is string && data.evidenceUrl.size() <= 2000)
+        ) && (
+          (data.evidenceDriveFileId is string && data.evidenceDriveFileId.size() <= 200)
+          && (data.evidenceFileName is string && data.evidenceFileName.size() <= 500)
+        )
+      ) && (
+        (data.evidenceMimeType is string && data.evidenceMimeType.size() <= 160)
+        && ((data.evidenceFileSize is int && data.evidenceFileSize >= 0 && data.evidenceFileSize <= 52428800) || (data.evidenceFileSize is float && data.evidenceFileSize >= 0.0 && data.evidenceFileSize <= 52428800.0))
+        && (data.status in ['active', 'archived'])
+      );
+    }
+
+    function isValidServiceHistory(data) {
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'positionTitle', 'organizationName',
+          'startYear', 'endYear', 'durationYears', 'durationDisplay',
+          'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'positionTitle', 'organizationName',
+          'startYear', 'endYear', 'durationYears', 'durationDisplay',
+          'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        (data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_-]+$'))
+        && (data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128 && data.staffId.matches('^[a-zA-Z0-9_-]+$'))
+        && (data.uid is string && data.uid.size() <= 128)
+      ) && (
+        isValidServiceHistoryMeta(data)
+        && isValidServiceHistoryDetails(data)
+        && (data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128)
+        && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
+      );
+    }
+
+    function isValidServiceHistoryUpdate(data) {
+      return (
+        data.keys().hasAll([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'positionTitle', 'organizationName',
+          'startYear', 'endYear', 'durationYears', 'durationDisplay',
+          'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) && data.keys().hasOnly([
+          'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
+          'departmentId', 'departmentName', 'positionTitle', 'organizationName',
+          'startYear', 'endYear', 'durationYears', 'durationDisplay',
+          'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
+          'evidenceMimeType', 'evidenceFileSize', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+      ) && (
+        isValidServiceHistoryMeta(data)
+        && isValidServiceHistoryDetails(data)
+        && (data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128)
+      );
+    }
+
     // =========================================================
     // COLLECTION MATCH BLOCKS
     // =========================================================
@@ -2646,6 +2741,39 @@ service cloud.firestore {
         && hasUpdatedTimestamps(incoming())
         && canUpdateAttendedCourse();
       allow delete: if isVerified() && isValidId(courseId) && (
+        isAdmin()
+        || (isActiveUser() && (
+          existing().uid == request.auth.uid
+          || (userHasAnyStaffId() && ('staffId' in existing()) && existing().staffId == userDoc().staffId)
+        ))
+      );
+    }
+
+    // 15d. service_history (Sejarah Perkhidmatan)
+    match /service_history/{recordId} {
+      allow get: if isValidId(recordId) && (
+        (resource == null && isAdmin())
+        || (resource != null && canReadScopedRecord(resource.data))
+      );
+      allow list: if isAdmin()
+        || (isActiveUser() && (
+          resource.data.uid == request.auth.uid
+          || (userHasAnyStaffId() && resource.data.staffId == userDoc().staffId)
+          || userCenterIdMatches(resource.data.centerId)
+          || userDepartmentIdMatches(resource.data.departmentId)
+        ));
+      allow create: if isValidId(recordId)
+        && incoming().id == recordId
+        && isValidServiceHistory(incoming())
+        && hasCreatedTimestamps(incoming())
+        && canCreateAttendedCourse();
+      allow update: if isValidId(recordId)
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && incoming().staffId == existing().staffId
+        && isValidServiceHistoryUpdate(incoming())
+        && hasUpdatedTimestamps(incoming())
+        && canUpdateAttendedCourse();
+      allow delete: if isVerified() && isValidId(recordId) && (
         isAdmin()
         || (isActiveUser() && (
           existing().uid == request.auth.uid

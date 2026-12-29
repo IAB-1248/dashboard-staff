@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertTriangle, Award, Briefcase, CalendarDays, Cpu, Info, Layers, Search, Users } from 'lucide-react';
+import { AlertTriangle, Award, Briefcase, CalendarDays, Cpu, History, Info, Layers, Search, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   ATTENDED_COURSE_LEVELS,
@@ -44,6 +44,7 @@ import type {
   ExpertiseRecord,
   IabCompetencyRecord,
   Publication,
+  ServiceHistoryRecord,
   StaffAchievementsRecord,
   StaffFunctionsRecord,
   StaffProfile,
@@ -57,6 +58,7 @@ interface CapacityAnalysisPageProps {
   digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
   attendedCourseRecords?: AttendedCourseRecord[];
+  serviceHistoryRecords?: ServiceHistoryRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
 }
@@ -82,6 +84,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
   attendedCourseRecords = [],
+  serviceHistoryRecords = [],
   sysSettings: propSysSettings,
   departments,
 }) => {
@@ -199,6 +202,17 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     return m;
   }, [attendedCourseRecords]);
 
+  const serviceHistoryMap = useMemo(() => {
+    const m = new Map<string, ServiceHistoryRecord[]>();
+    for (const rec of serviceHistoryRecords) {
+      if (rec.status === 'archived') continue;
+      const list = m.get(rec.staffId) || [];
+      list.push(rec);
+      m.set(rec.staffId, list);
+    }
+    return m;
+  }, [serviceHistoryRecords]);
+
   const expertiseCategories = sysSettings?.expertiseCategories?.length
     ? sysSettings.expertiseCategories
     : DEFAULT_EXPERTISE_CATEGORIES;
@@ -292,12 +306,23 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
         const courseHay = (attendedCourseMap.get(p.staffId) || [])
           .map((c) => `${c.courseName} ${c.level} ${c.organizer} ${c.year}`)
           .join(' ');
-        const hay = `${p.fullName || ''} ${p.staffId || ''} ${p.position || ''} ${p.departmentName || ''} ${digitalHay} ${courseHay}`.toLowerCase();
+        const historyHay = (serviceHistoryMap.get(p.staffId) || [])
+          .map((sh) => `${sh.positionTitle} ${sh.organizationName} ${sh.startYear} ${sh.endYear}`)
+          .join(' ');
+        const hay = `${p.fullName || ''} ${p.staffId || ''} ${p.position || ''} ${p.departmentName || ''} ${digitalHay} ${courseHay} ${historyHay}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [roleScopedStaffOptions, digitalExpMap, attendedCourseMap, categoryFilter, staffFilter, searchQuery]);
+  }, [
+    roleScopedStaffOptions,
+    digitalExpMap,
+    attendedCourseMap,
+    serviceHistoryMap,
+    categoryFilter,
+    staffFilter,
+    searchQuery,
+  ]);
 
   const totalDenominator = scopedProfiles.length;
   const filledExpertiseCount = scopedProfiles.filter(
@@ -924,6 +949,79 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     return { courses, days };
   }, [scopedProfiles, attendedCourseMap]);
 
+  // =========================================================
+  // BAHAGIAN 5: SEJARAH PERKHIDMATAN
+  // =========================================================
+  const serviceHistoryAnalytics = useMemo(() => {
+    let staffWithHistory = 0;
+    let totalRecords = 0;
+    let totalYears = 0;
+    let withEvidenceCount = 0;
+
+    const bracketMap: Record<string, number> = {
+      '< 2 Tahun': 0,
+      '2 – 5 Tahun': 0,
+      '6 – 10 Tahun': 0,
+      '> 10 Tahun': 0,
+    };
+
+    for (const p of scopedProfiles) {
+      const list = serviceHistoryMap.get(p.staffId) || [];
+      if (list.length === 0) continue;
+      staffWithHistory += 1;
+      totalRecords += list.length;
+      let staffYears = 0;
+      for (const sh of list) {
+        const yrs = Number(sh.durationYears) || 0;
+        staffYears += yrs;
+        if (sh.evidenceDriveFileId || sh.evidenceUrl?.trim()) withEvidenceCount += 1;
+      }
+      totalYears += staffYears;
+      if (staffYears < 2) bracketMap['< 2 Tahun'] += 1;
+      else if (staffYears <= 5) bracketMap['2 – 5 Tahun'] += 1;
+      else if (staffYears <= 10) bracketMap['6 – 10 Tahun'] += 1;
+      else bracketMap['> 10 Tahun'] += 1;
+    }
+
+    const bracketChartData = Object.entries(bracketMap).map(([name, pegawai]) => ({
+      name,
+      pegawai,
+    }));
+
+    const deptChartData = activeDepts
+      .map((dept) => {
+        const deptStaff = scopedProfiles.filter((p) => p.departmentId === dept.id);
+        let staffCount = 0;
+        let recordCount = 0;
+        let yearCount = 0;
+        for (const p of deptStaff) {
+          const list = serviceHistoryMap.get(p.staffId) || [];
+          if (list.length > 0) staffCount += 1;
+          recordCount += list.length;
+          yearCount += list.reduce((s, sh) => s + (Number(sh.durationYears) || 0), 0);
+        }
+        return {
+          name: dept.name.length > 22 ? `${dept.name.slice(0, 20)}...` : dept.name,
+          fullName: dept.name,
+          pegawai: staffCount,
+          rekod: recordCount,
+          tahun: yearCount,
+        };
+      })
+      .filter((d) => d.rekod > 0 || d.pegawai > 0);
+
+    return {
+      staffWithHistory,
+      totalRecords,
+      totalYears,
+      avgYearsPerStaff:
+        staffWithHistory > 0 ? Math.round((totalYears / staffWithHistory) * 10) / 10 : 0,
+      withEvidenceCount,
+      bracketChartData,
+      deptChartData,
+    };
+  }, [scopedProfiles, serviceHistoryMap, activeDepts]);
+
   return (
     <div className="space-y-8">
       {/* Header, Filters & Methodology Bar */}
@@ -1019,7 +1117,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
         </div>
 
         {/* Summary Overview Metrics */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
             <div className="flex items-center justify-between">
               <p className="text-xs font-medium text-slate-600">Jumlah Pegawai (Skop)</p>
@@ -1096,6 +1194,22 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               {attendedCourseOverallTotals.courses} kursus · {attendedCourseOverallTotals.days} hari latihan
             </p>
           </div>
+
+          <div className="p-4 rounded-xl border border-sky-200 bg-sky-50/60">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-sky-900">Sejarah Perkhidmatan</p>
+              <History className="w-4 h-4 text-sky-600" />
+            </div>
+            <p className="text-2xl font-extrabold text-sky-950 font-mono-tabular mt-1.5">
+              {serviceHistoryAnalytics.staffWithHistory}{' '}
+              <span className="text-xs font-semibold text-sky-700">
+                ({pct(serviceHistoryAnalytics.staffWithHistory, totalDenominator)}%)
+              </span>
+            </p>
+            <p className="text-[11px] text-sky-700/80 mt-0.5 font-mono-tabular">
+              {serviceHistoryAnalytics.totalRecords} jawatan · {serviceHistoryAnalytics.totalYears} tahun
+            </p>
+          </div>
         </div>
 
         {/* Denominator & Quality Banner */}
@@ -1105,7 +1219,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               <Info className="w-4 h-4 text-[#0B1F3B] shrink-0 mt-0.5" />
               <span>
                 <strong className="text-[#0B1F3B]">Kaedah Pengiraan:</strong> Peratusan kapasiti dan kepakaran utama digital &amp; AI dikira berdasarkan{' '}
-                <strong className="font-mono-tabular">{totalDenominator}</strong> pegawai dalam skop semasa ({filledExpertiseCount} mengisi Kepakaran Utama Digital &amp; AI, {attendedCourseOverallStaffCount} mempunyai rekod Kursus Dihadiri).
+                <strong className="font-mono-tabular">{totalDenominator}</strong> pegawai dalam skop semasa ({filledExpertiseCount} mengisi Kepakaran Utama Digital &amp; AI, {attendedCourseOverallStaffCount} mempunyai rekod Kursus Dihadiri, {serviceHistoryAnalytics.staffWithHistory} mempunyai rekod Sejarah Perkhidmatan).
               </span>
             </div>
             <span className="text-[11px] text-slate-500 font-mono-tabular shrink-0">
@@ -2185,6 +2299,207 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono-tabular">
                             {avgPerStaff} hari
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ========================================================= */}
+      {/* BAHAGIAN 5: SEJARAH PERKHIDMATAN                        */}
+      {/* ========================================================= */}
+      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#0B1F3B] to-[#1D4ED8] text-white flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+              <History className="w-5 h-5 text-[#F5D076]" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold tracking-wide uppercase">
+                BAHAGIAN 5: SEJARAH PERKHIDMATAN (JAWATAN TERDAHULU)
+              </h2>
+              <p className="text-xs text-slate-200">
+                Analitik pengalaman perkhidmatan terdahulu pegawai sebelum jawatan semasa di IAB
+              </p>
+            </div>
+          </div>
+
+          <div className="text-xs font-mono-tabular bg-white/15 px-3 py-1.5 rounded-lg">
+            {serviceHistoryAnalytics.staffWithHistory} / {totalDenominator} Pegawai
+          </div>
+        </div>
+
+        <div className="p-6 space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="border border-sky-200 bg-sky-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-sky-800">Pegawai Ada Rekod</p>
+              <p className="text-2xl font-extrabold text-sky-950 font-mono-tabular mt-1">
+                {serviceHistoryAnalytics.staffWithHistory}{' '}
+                <span className="text-xs font-semibold text-sky-700">
+                  ({pct(serviceHistoryAnalytics.staffWithHistory, totalDenominator)}%)
+                </span>
+              </p>
+              <p className="text-[11px] text-sky-700/80 mt-1">
+                Daripada {totalDenominator} pegawai dalam skop
+              </p>
+            </div>
+
+            <div className="border border-indigo-200 bg-indigo-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-indigo-800">Jumlah Rekod Jawatan</p>
+              <p className="text-2xl font-extrabold text-indigo-950 font-mono-tabular mt-1">
+                {serviceHistoryAnalytics.totalRecords}
+              </p>
+              <p className="text-[11px] text-indigo-700/80 mt-1">
+                {serviceHistoryAnalytics.withEvidenceCount} rekod dilampirkan bukti
+              </p>
+            </div>
+
+            <div className="border border-amber-200 bg-amber-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-amber-800">Jumlah Tempoh Terkumpul</p>
+              <p className="text-2xl font-extrabold text-amber-950 font-mono-tabular mt-1">
+                {serviceHistoryAnalytics.totalYears} tahun
+              </p>
+              <p className="text-[11px] text-amber-700/80 mt-1">
+                Tempoh perkhidmatan jawatan terdahulu
+              </p>
+            </div>
+
+            <div className="border border-teal-200 bg-teal-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-teal-800">Purata Tempoh / Staf Aktif</p>
+              <p className="text-2xl font-extrabold text-teal-950 font-mono-tabular mt-1">
+                {serviceHistoryAnalytics.avgYearsPerStaff} tahun
+              </p>
+              <p className="text-[11px] text-teal-700/80 mt-1">
+                Bagi pegawai yang mengisi rekod sejarah
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Taburan Tempoh Perkhidmatan Terdahulu Pegawai
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Bilangan pegawai mengikut julat jumlah tahun pengalaman jawatan terdahulu
+              </p>
+              {serviceHistoryAnalytics.staffWithHistory === 0 ? (
+                <div className="h-72 flex items-center justify-center bg-slate-50 border border-dashed border-slate-300 rounded-lg text-xs text-slate-500">
+                  Belum ada rekod Sejarah Perkhidmatan dalam skop ini.
+                </div>
+              ) : (
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={serviceHistoryAnalytics.bracketChartData}
+                      margin={{ top: 8, right: 12, left: -12, bottom: 8 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="pegawai" name="Bil. Pegawai" fill="#1D4ED8" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Sejarah Perkhidmatan Mengikut Jabatan
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Perbandingan bilangan pegawai, rekod jawatan dan tempoh tahun mengikut jabatan
+              </p>
+              {serviceHistoryAnalytics.deptChartData.length === 0 ? (
+                <div className="h-72 flex items-center justify-center bg-slate-50 border border-dashed border-slate-300 rounded-lg text-xs text-slate-500">
+                  Belum ada rekod Sejarah Perkhidmatan mengikut jabatan dalam skop ini.
+                </div>
+              ) : (
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={serviceHistoryAnalytics.deptChartData}
+                      margin={{ top: 8, right: 12, left: -12, bottom: 8 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="pegawai" name="Bil. Pegawai" fill="#0B1F3B" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="rekod" name="Bil. Jawatan" fill="#C69738" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="tahun" name="Jumlah Tahun" fill="#0D9488" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {activeDepts.length > 0 && (
+            <div className="border border-slate-200 rounded-xl p-5 space-y-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#0B1F3B]">
+                  Ringkasan Sejarah Perkhidmatan Mengikut Jabatan
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Pecahan rekod jawatan terdahulu dan jumlah tahun perkhidmatan pegawai di setiap jabatan
+                </p>
+              </div>
+              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr>
+                      <th className="py-2.5 px-3 font-semibold">Jabatan</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Pegawai (Skop)</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Pegawai Ada Rekod</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Bil. Jawatan</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Jumlah Tahun</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Purata Tahun / Staf</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {activeDepts.map((dept) => {
+                      const deptStaff = scopedProfiles.filter((p) => p.departmentId === dept.id);
+                      let deptRecCount = 0;
+                      let deptYearCount = 0;
+                      let deptStaffWithHistory = 0;
+                      for (const p of deptStaff) {
+                        const list = serviceHistoryMap.get(p.staffId) || [];
+                        if (list.length > 0) deptStaffWithHistory += 1;
+                        deptRecCount += list.length;
+                        deptYearCount += list.reduce((s, sh) => s + (Number(sh.durationYears) || 0), 0);
+                      }
+                      const avgPerStaff =
+                        deptStaff.length > 0
+                          ? Math.round((deptYearCount / deptStaff.length) * 10) / 10
+                          : 0;
+                      return (
+                        <tr key={dept.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-3 font-semibold text-[#0B1F3B]">{dept.name}</td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular">
+                            {deptStaff.length}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular">
+                            {deptStaffWithHistory} ({pct(deptStaffWithHistory, deptStaff.length)}%)
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold">
+                            {deptRecCount}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular">
+                            {deptYearCount} tahun
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular">
+                            {avgPerStaff} tahun
                           </td>
                         </tr>
                       );

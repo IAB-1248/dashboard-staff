@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Briefcase, CalendarDays, Cpu, FileText, RotateCcw, Search, UserCheck } from 'lucide-react';
+import { Award, Briefcase, CalendarDays, Cpu, FileText, History, RotateCcw, Search, UserCheck } from 'lucide-react';
 import { DriveImage } from '../components/DriveImage';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -37,6 +37,7 @@ import type {
   IabCompetencyRecord,
   IabModuleContributionRole,
   Publication,
+  ServiceHistoryRecord,
   StaffAchievementsRecord,
   StaffFunctionsRecord,
   StaffProfile,
@@ -50,6 +51,7 @@ interface ExpertiseDirectoryPageProps {
   digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
   attendedCourseRecords?: AttendedCourseRecord[];
+  serviceHistoryRecords?: ServiceHistoryRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
   onInspectProfile: (staffId: string) => void;
@@ -84,6 +86,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
   digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
   attendedCourseRecords = [],
+  serviceHistoryRecords = [],
   sysSettings: propSysSettings,
   departments,
   onInspectProfile,
@@ -118,9 +121,10 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
   const [expertiseFilter, setExpertiseFilter] = useState('ALL');
   const [roleExpFilter, setRoleExpFilter] = useState<'ALL' | 'facilitator' | 'speaker' | 'coach'>('ALL');
 
-  // Kursus Dihadiri
+  // Kursus Dihadiri & Sejarah Perkhidmatan
   const [attendedLevelFilter, setAttendedLevelFilter] = useState('ALL');
   const [attendedYearFilter, setAttendedYearFilter] = useState('ALL');
+  const [serviceHistoryFilter, setServiceHistoryFilter] = useState<'ALL' | 'ANY' | 'NONE' | 'GTE_5'>('ALL');
 
   const sysSettings = propSysSettings || localSettings;
 
@@ -228,6 +232,17 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     }
     return m;
   }, [attendedCourseRecords]);
+
+  const serviceHistoryMap = useMemo(() => {
+    const m = new Map<string, ServiceHistoryRecord[]>();
+    for (const rec of serviceHistoryRecords) {
+      if (rec.status === 'archived') continue;
+      const list = m.get(rec.staffId) || [];
+      list.push(rec);
+      m.set(rec.staffId, list);
+    }
+    return m;
+  }, [serviceHistoryRecords]);
 
   const attendedCourseLevelsAvailable = useMemo(() => {
     const base = sysSettings?.attendedCourseLevels?.length
@@ -369,7 +384,8 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     expertiseFilter !== 'ALL' ||
     roleExpFilter !== 'ALL' ||
     attendedLevelFilter !== 'ALL' ||
-    attendedYearFilter !== 'ALL';
+    attendedYearFilter !== 'ALL' ||
+    serviceHistoryFilter !== 'ALL';
 
   const resetAllFilters = () => {
     setQueryText('');
@@ -387,6 +403,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     setRoleExpFilter('ALL');
     setAttendedLevelFilter('ALL');
     setAttendedYearFilter('ALL');
+    setServiceHistoryFilter('ALL');
   };
 
   const filtered = useMemo(() => {
@@ -403,6 +420,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
       const fn = functionsMap.get(p.staffId);
       const pubs = publicationsMap.get(p.staffId) || [];
       const courses = attendedCourseMap.get(p.staffId) || [];
+      const historyList = serviceHistoryMap.get(p.staffId) || [];
 
       // JABATAN
       if (!isL2Locked && deptFilter !== 'ALL' && p.departmentId !== deptFilter) return false;
@@ -522,6 +540,16 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         if (!courses.some((c) => String(c.year || '').trim() === attendedYearFilter)) return false;
       }
 
+      // SEJARAH PERKHIDMATAN
+      if (serviceHistoryFilter === 'ANY') {
+        if (historyList.length === 0) return false;
+      } else if (serviceHistoryFilter === 'NONE') {
+        if (historyList.length > 0) return false;
+      } else if (serviceHistoryFilter === 'GTE_5') {
+        const totalHistoryYears = historyList.reduce((s, sh) => s + (Number(sh.durationYears) || 0), 0);
+        if (totalHistoryYears < 5) return false;
+      }
+
       if (!q) return true;
       const haystack = [
         p.fullName,
@@ -556,6 +584,9 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         ...(fn?.thinkTankEntries || []).map((tt) => `${tt.committeeName} ${tt.focusArea} ${tt.role}`),
         ...pubs.map((pub) => `${pub.type} ${pub.title}`),
         ...courses.map((c) => `${c.courseName} ${c.level} ${c.organizer} ${c.year}`),
+        ...historyList.map(
+          (sh) => `${sh.positionTitle} ${sh.organizationName} ${sh.startYear} ${sh.endYear}`
+        ),
         ...(exp?.researchAreas || []),
         ...(exp?.specializations || []),
         exp?.facilitatorExp || '',
@@ -579,6 +610,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     functionsMap,
     publicationsMap,
     attendedCourseMap,
+    serviceHistoryMap,
     queryText,
     isL2Locked,
     deptFilter,
@@ -595,6 +627,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     roleExpFilter,
     attendedLevelFilter,
     attendedYearFilter,
+    serviceHistoryFilter,
   ]);
 
   return (
@@ -604,7 +637,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
           <div>
             <h2 className="text-lg font-bold text-[#0B1F3B]">Direktori Kepakaran Organisasi IAB</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Carian pakar IAB mengikut Jabatan, Kompetensi IAB, Kompetensi Digital &amp; AI, Kepakaran Mengikut Fungsi serta Kursus Dihadiri.
+              Carian pakar IAB mengikut Jabatan, Kompetensi IAB, Kompetensi Digital &amp; AI, Kepakaran Mengikut Fungsi, Kursus Dihadiri serta Sejarah Perkhidmatan.
             </p>
           </div>
 
@@ -655,7 +688,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                 type="text"
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
-                placeholder="Cari nama, modul, kepakaran, kemahiran AI, kursus..."
+                placeholder="Cari nama, modul, kepakaran, kemahiran AI, kursus, jawatan terdahulu..."
                 className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
               />
             </div>
@@ -917,49 +950,77 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
           </div>
         </div>
 
-        {/* BAHAGIAN 4: KURSUS DIHADIRI */}
-        <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-            <CalendarDays className="w-4 h-4 text-[#C69738] shrink-0" />
-            <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
-              KURSUS DIHADIRI (PROGRAM / LATIHAN / KURSUS / SEMINAR)
-            </h3>
+        {/* BAHAGIAN 4: KURSUS DIHADIRI & SEJARAH PERKHIDMATAN */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2 border border-slate-200 rounded-xl p-4 bg-white space-y-3">
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
+              <CalendarDays className="w-4 h-4 text-[#C69738] shrink-0" />
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
+                KURSUS DIHADIRI (PROGRAM / LATIHAN / KURSUS / SEMINAR)
+              </h3>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Status / Peringkat Kursus Dihadiri
+                </label>
+                <select
+                  value={attendedLevelFilter}
+                  onChange={(e) => setAttendedLevelFilter(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="ALL">Semua Rekod Kursus Dihadiri</option>
+                  <option value="ANY">Mempunyai Rekod Kursus Dihadiri</option>
+                  <option value="NONE">Tiada Rekod Kursus Dihadiri</option>
+                  {attendedCourseLevelsAvailable.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      Peringkat {lvl}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Tahun Kursus Dihadiri
+                </label>
+                <select
+                  value={attendedYearFilter}
+                  onChange={(e) => setAttendedYearFilter(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="ALL">Semua Tahun</option>
+                  {attendedCourseYearsAvailable.map((yr) => (
+                    <option key={yr} value={yr}>
+                      Tahun {yr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Status / Peringkat Kursus Dihadiri
-              </label>
-              <select
-                value={attendedLevelFilter}
-                onChange={(e) => setAttendedLevelFilter(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-              >
-                <option value="ALL">Semua Rekod Kursus Dihadiri</option>
-                <option value="ANY">Mempunyai Rekod Kursus Dihadiri</option>
-                <option value="NONE">Tiada Rekod Kursus Dihadiri</option>
-                {attendedCourseLevelsAvailable.map((lvl) => (
-                  <option key={lvl} value={lvl}>
-                    Peringkat {lvl}
-                  </option>
-                ))}
-              </select>
+
+          <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
+              <History className="w-4 h-4 text-[#C69738] shrink-0" />
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
+                SEJARAH PERKHIDMATAN
+              </h3>
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Tahun Kursus Dihadiri
+                Status Rekod Jawatan Terdahulu
               </label>
               <select
-                value={attendedYearFilter}
-                onChange={(e) => setAttendedYearFilter(e.target.value)}
+                value={serviceHistoryFilter}
+                onChange={(e) =>
+                  setServiceHistoryFilter(e.target.value as 'ALL' | 'ANY' | 'NONE' | 'GTE_5')
+                }
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
               >
-                <option value="ALL">Semua Tahun</option>
-                {attendedCourseYearsAvailable.map((yr) => (
-                  <option key={yr} value={yr}>
-                    Tahun {yr}
-                  </option>
-                ))}
+                <option value="ALL">Semua Rekod Sejarah Perkhidmatan</option>
+                <option value="ANY">Mempunyai Rekod Sejarah Perkhidmatan</option>
+                <option value="GTE_5">Tempoh Terkumpul &ge; 5 Tahun</option>
+                <option value="NONE">Tiada Rekod Sejarah Perkhidmatan</option>
               </select>
             </div>
           </div>
@@ -1003,6 +1064,11 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
               (achRec?.otherAchievements?.length || 0);
             const courses = attendedCourseMap.get(p.staffId) || [];
             const totalCourseDays = courses.reduce((sum, c) => sum + (c.durationDays || 0), 0);
+            const historyList = serviceHistoryMap.get(p.staffId) || [];
+            const totalHistoryYears = historyList.reduce(
+              (sum, sh) => sum + (Number(sh.durationYears) || 0),
+              0
+            );
             const expSummary =
               exp?.facilitatorExp || exp?.speakerExp || exp?.coachExp || exp?.professionalExp || '';
 
@@ -1129,6 +1195,17 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                           .map((c) => `${c.courseName} (${c.level})`)
                           .join(', ')}
                         {courses.length > 2 ? ` +${courses.length - 2}` : ''}
+                      </p>
+                    )}
+                    {historyList.length > 0 && (
+                      <p className="text-slate-600">
+                        <span className="font-semibold text-slate-700">Sejarah Perkhidmatan:</span>{' '}
+                        {historyList.length} jawatan ({totalHistoryYears} tahun) ·{' '}
+                        {historyList
+                          .slice(0, 2)
+                          .map((sh) => `${sh.positionTitle} (${sh.startYear}–${sh.endYear})`)
+                          .join(', ')}
+                        {historyList.length > 2 ? ` +${historyList.length - 2}` : ''}
                       </p>
                     )}
                     {expSummary && (
