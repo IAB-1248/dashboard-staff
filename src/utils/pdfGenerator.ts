@@ -8,6 +8,7 @@ import {
   sortQualificationsHighestFirst,
 } from '../lib/constants';
 import type {
+  AttendedCourseRecord,
   Certificate,
   CompetencyRecord,
   DigitalExpertiseRecord,
@@ -35,6 +36,7 @@ export interface ProfilePdfBundle {
   staffAchievements?: StaffAchievementsRecord | null;
   teachingExperience?: TeachingExperienceRecord | null;
   externalContributions?: ExternalContributionRecord[];
+  attendedCourses?: AttendedCourseRecord[];
   publications: Publication[];
   certificates: Certificate[];
   photoDataUrl?: string | null;
@@ -120,6 +122,7 @@ export function generateProfessionalProfilePdf(
     staffAchievements,
     teachingExperience,
     externalContributions = [],
+    attendedCourses = [],
     publications,
     photoDataUrl,
   } = bundle;
@@ -275,6 +278,7 @@ export function generateProfessionalProfilePdf(
   const otherAch = staffAchievements?.otherAchievements || [];
 
   const filteredExternalContributions = externalContributions.filter((ec) => yearMatches(ec.year));
+  const filteredAttendedCourses = attendedCourses.filter((ac) => yearMatches(ac.year));
 
   const syncCursorFromTable = () => {
     cursorY =
@@ -362,6 +366,17 @@ export function generateProfessionalProfilePdf(
 
     if (!isIgnoredCvValue(profile.primaryExpertise)) {
       ringkasRows.push(['Kepakaran Utama', profile.primaryExpertise]);
+    }
+
+    if (filteredAttendedCourses.length > 0) {
+      const totalCourseDays = filteredAttendedCourses.reduce(
+        (sum, ac) => sum + (Number(ac.durationDays) || 0),
+        0
+      );
+      ringkasRows.push([
+        `Kursus Dihadiri${selectedYear !== 'ALL' ? ` (${selectedYear})` : ''}`,
+        `${filteredAttendedCourses.length} program (${totalCourseDays} hari)`,
+      ]);
     }
 
     drawSectionTitle('Ringkasan Curriculum Vitae (CV)', 40);
@@ -584,39 +599,42 @@ export function generateProfessionalProfilePdf(
       startY: cursorY,
       columnStyles: {
         0: { cellWidth: 12, halign: 'center' },
-        1: { cellWidth: 100 },
-        2: { cellWidth: 48 },
-        3: { cellWidth: 22, halign: 'center' },
+        1: { cellWidth: 74 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 46 },
+        4: { cellWidth: 22, halign: 'center' },
       },
-      head: [['Bil.', 'Tajuk / Program Konsultasi', 'Peranan', 'Tahun']],
+      head: [['Bil.', 'Tajuk / Program Konsultasi', 'Peringkat', 'Peranan', 'Tahun']],
       body:
         f2Consults.length > 0
-          ? f2Consults.map((c, idx) => [`${idx + 1}.`, c.title, c.role, c.year])
-          : [['-', 'Tiada rekod konsultasi', '-', '-']],
+          ? f2Consults.map((c, idx) => [`${idx + 1}.`, c.title, c.level || '-', c.role, c.year])
+          : [['-', 'Tiada rekod konsultasi', '-', '-', '-']],
     });
     syncCursorFromTable();
 
-    // Fungsi 3 (Saiz cell Peranan / Pencapaian sama saiz dengan Peranan di Fungsi 2: 48mm)
+    // Fungsi 3
     drawSubTableTitle('Fungsi 3: Penyelidikan');
     autoTable(doc, {
       ...baseTableStyles,
       startY: cursorY,
       columnStyles: {
         0: { cellWidth: 12, halign: 'center' },
-        1: { cellWidth: 100 },
-        2: { cellWidth: 48 },
-        3: { cellWidth: 22, halign: 'center' },
+        1: { cellWidth: 74 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 46 },
+        4: { cellWidth: 22, halign: 'center' },
       },
-      head: [['Bil.', 'Tajuk Penyelidikan', 'Peranan / Pencapaian', 'Tahun']],
+      head: [['Bil.', 'Tajuk Penyelidikan', 'Peringkat', 'Peranan / Pencapaian', 'Tahun']],
       body:
         researchPubs.length > 0
           ? researchPubs.map((r, idx) => [
               `${idx + 1}.`,
               r.title,
+              r.level || '-',
               r.achievement || r.publisherOrVenue || 'Penyelidik',
               r.year,
             ])
-          : [['-', 'Tiada rekod penyelidikan', '-', '-']],
+          : [['-', 'Tiada rekod penyelidikan', '-', '-', '-']],
     });
     syncCursorFromTable();
 
@@ -627,22 +645,24 @@ export function generateProfessionalProfilePdf(
       startY: cursorY,
       columnStyles: {
         0: { cellWidth: 12, halign: 'center' },
-        1: { cellWidth: 32 },
-        2: { cellWidth: 72 },
-        3: { cellWidth: 44 },
-        4: { cellWidth: 22, halign: 'center' },
+        1: { cellWidth: 28 },
+        2: { cellWidth: 26 },
+        3: { cellWidth: 58 },
+        4: { cellWidth: 36 },
+        5: { cellWidth: 22, halign: 'center' },
       },
-      head: [['Bil.', 'Kategori', 'Tajuk Penerbitan', 'Penerbit / Butiran', 'Tahun']],
+      head: [['Bil.', 'Kategori', 'Peringkat', 'Tajuk Penerbitan', 'Penerbit / Butiran', 'Tahun']],
       body:
         publishingPubs.length > 0
           ? publishingPubs.map((p, idx) => [
               `${idx + 1}.`,
               p.type,
+              p.level || '-',
               p.title,
               p.publisherOrVenue || p.achievement || '-',
               p.year,
             ])
-          : [['-', '-', 'Tiada rekod penerbitan', '-', '-']],
+          : [['-', '-', '-', 'Tiada rekod penerbitan', '-', '-']],
     });
     syncCursorFromTable();
 
@@ -842,9 +862,39 @@ export function generateProfessionalProfilePdf(
     syncCursorFromTable();
 
     // =========================================================
-    // 7. SUMBANGAN LUAR (DITAPIS MENGIKUT TAHUN)
+    // 7. KURSUS DIHADIRI (DITAPIS MENGIKUT TAHUN)
     // =========================================================
-    drawSectionTitle(`7. Sumbangan Luar${yearSuffix}`, 32);
+    drawSectionTitle(`7. Kursus Dihadiri${yearSuffix}`, 32);
+    autoTable(doc, {
+      ...baseTableStyles,
+      startY: cursorY,
+      columnStyles: {
+        0: { cellWidth: 12, halign: 'center' },
+        1: { cellWidth: 68 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 36 },
+        4: { cellWidth: 38 },
+      },
+      head: [
+        ['Bil.', 'Nama Program / Latihan / Kursus / Seminar', 'Peringkat', 'Tarikh & Tempoh', 'Penganjur'],
+      ],
+      body:
+        filteredAttendedCourses.length > 0
+          ? filteredAttendedCourses.map((ac, idx) => [
+              `${idx + 1}.`,
+              ac.courseName,
+              ac.level,
+              ac.dateOrDuration || `${ac.startDate} – ${ac.endDate} (${ac.durationDays} hari)`,
+              ac.organizer,
+            ])
+          : [['-', 'Tiada rekod Kursus Dihadiri didaftarkan', '-', '-', '-']],
+    });
+    syncCursorFromTable();
+
+    // =========================================================
+    // 8. SUMBANGAN LUAR (DITAPIS MENGIKUT TAHUN)
+    // =========================================================
+    drawSectionTitle(`8. Sumbangan Luar${yearSuffix}`, 32);
     autoTable(doc, {
       ...baseTableStyles,
       startY: cursorY,

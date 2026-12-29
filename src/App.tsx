@@ -32,6 +32,7 @@ import {
   mapAccountStatusToProfileStatus,
   subscribeDepartments,
   subscribeOrganizations,
+  subscribeScopedAttendedCourses,
   subscribeScopedCompetencies,
   subscribeScopedDigitalExpertise,
   subscribeScopedIabCompetencies,
@@ -42,6 +43,7 @@ import {
 } from './services/firestoreService';
 import type {
   AppRoute,
+  AttendedCourseRecord,
   CompetencyRecord,
   Department,
   DigitalExpertiseRecord,
@@ -128,6 +130,7 @@ const AppContent: React.FC = () => {
   const [competencyRecords, setCompetencyRecords] = useState<CompetencyRecord[]>([]);
   const [digitalExpertiseRecords, setDigitalExpertiseRecords] = useState<DigitalExpertiseRecord[]>([]);
   const [iabCompetencyRecords, setIabCompetencyRecords] = useState<IabCompetencyRecord[]>([]);
+  const [attendedCourseRecords, setAttendedCourseRecords] = useState<AttendedCourseRecord[]>([]);
   const [sysSettings, setSysSettings] = useState<SystemSetting | null>(null);
 
   const [inspectStaffId, setInspectStaffId] = useState<string | null>(null);
@@ -161,6 +164,7 @@ const AppContent: React.FC = () => {
       setCompetencyRecords([]);
       setDigitalExpertiseRecords([]);
       setIabCompetencyRecords([]);
+      setAttendedCourseRecords([]);
       setSysSettings(null);
       setHasInitializedRoute(false);
       lastSyncSigRef.current = '';
@@ -191,6 +195,11 @@ const AppContent: React.FC = () => {
       setDigitalExpertiseRecords
     );
     const unsubIabCompetencies = subscribeScopedIabCompetencies(userAccount, setIabCompetencyRecords);
+    const unsubAttendedCourses = subscribeScopedAttendedCourses(
+      userAccount,
+      setAttendedCourseRecords,
+      () => {}
+    );
     const unsubUsers = userAccount.isAdmin
       ? subscribeUsers((items) => {
           setAllUsers(items);
@@ -210,6 +219,7 @@ const AppContent: React.FC = () => {
       unsubCompetencies();
       unsubDigitalExpertise();
       unsubIabCompetencies();
+      unsubAttendedCourses();
       unsubUsers();
     };
   }, [
@@ -682,6 +692,7 @@ const AppContent: React.FC = () => {
           competencyRecords={competencyRecords}
           digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
+          attendedCourseRecords={attendedCourseRecords}
           sysSettings={sysSettings}
           organizations={organizations}
           departments={departments}
@@ -695,6 +706,7 @@ const AppContent: React.FC = () => {
           competencyRecords={competencyRecords}
           digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
+          attendedCourseRecords={attendedCourseRecords}
           sysSettings={sysSettings}
           departments={departments}
           onGeneratePdfFor={handleGeneratePdfFor}
@@ -707,6 +719,7 @@ const AppContent: React.FC = () => {
           competencyRecords={competencyRecords}
           digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
+          attendedCourseRecords={attendedCourseRecords}
           sysSettings={sysSettings}
           departments={departments}
           onInspectProfile={handleInspectProfile}
@@ -728,6 +741,7 @@ const AppContent: React.FC = () => {
           competencyRecords={competencyRecords}
           digitalExpertiseRecords={digitalExpertiseRecords}
           iabCompetencyRecords={iabCompetencyRecords}
+          attendedCourseRecords={attendedCourseRecords}
           sysSettings={sysSettings}
           departments={departments}
         />

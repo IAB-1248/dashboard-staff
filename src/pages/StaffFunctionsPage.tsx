@@ -25,6 +25,7 @@ import {
   DEFAULT_IAB_MODULES,
   DEFAULT_PUBLICATION_YEARS,
   DEFAULT_THINK_TANK_STATUSES,
+  FUNCTION_LEVEL_OPTIONS,
   PROGRAM_EVALUATION_CENTERS,
   PROGRAM_MANAGEMENT_ROLES,
   THINK_TANK_LEVELS,
@@ -145,6 +146,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
   const [coTitle, setCoTitle] = useState('');
   const [coOrg, setCoOrg] = useState('');
   const [coType, setCoType] = useState(CONSULTATION_TYPES[0]);
+  const [coLevel, setCoLevel] = useState<string>(FUNCTION_LEVEL_OPTIONS[0]);
   const [coRole, setCoRole] = useState<string>(DEFAULT_CONSULTATION_ROLES[0]);
   const [coCustomRole, setCoCustomRole] = useState('');
   const [coYear, setCoYear] = useState('');
@@ -249,6 +251,14 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
       : [...DEFAULT_CONSULTATION_ROLES];
     return base.includes('Lain-lain (Nyatakan)') ? base : [...base, 'Lain-lain (Nyatakan)'];
   }, [sysSettings?.consultationRoleCategories]);
+
+  const consultationLevelOptions = useMemo(
+    () =>
+      sysSettings?.consultationLevelCategories?.length
+        ? sysSettings.consultationLevelCategories
+        : [...FUNCTION_LEVEL_OPTIONS],
+    [sysSettings?.consultationLevelCategories]
+  );
 
   const evalCenterOptions = useMemo(
     () =>
@@ -387,7 +397,10 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
 
   const handleSaveConsultation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!coTitle.trim() || !coYear.trim()) return;
+    if (!coTitle.trim() || !coYear.trim() || !coLevel.trim()) {
+      showToast('error', 'Sila lengkapkan Tajuk, Peringkat dan Tahun.');
+      return;
+    }
     const resolvedRole =
       coRole === 'Lain-lain (Nyatakan)' ? coCustomRole.trim() : coRole.trim();
     if (!resolvedRole) {
@@ -399,6 +412,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
       title: coTitle.trim(),
       organization: coOrg.trim(),
       consultationType: coType.trim(),
+      level: coLevel.trim(),
       role: resolvedRole,
       year: coYear.trim(),
       impact: coImpact.trim(),
@@ -582,6 +596,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
           profiles={profiles}
           organizations={organizations}
           departments={departments}
+          sysSettings={sysSettings}
           onSelectStaff={(sid) => {
             setSelectedStaffId(sid);
             setActiveTab('records');
@@ -869,6 +884,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         setCoTitle('');
                         setCoOrg('');
                         setCoType(consultationTypeOptions[0] || CONSULTATION_TYPES[0]);
+                        setCoLevel(consultationLevelOptions[0] || FUNCTION_LEVEL_OPTIONS[0]);
                         setCoRole(consultationRoleOptions[0] || DEFAULT_CONSULTATION_ROLES[0]);
                         setCoCustomRole('');
                         setCoYear(defaultYear);
@@ -896,6 +912,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         <th className="py-2.5 px-4">Tajuk / Program Konsultasi</th>
                         <th className="py-2.5 px-4">Organisasi / Klien</th>
                         <th className="py-2.5 px-4">Jenis Khidmat</th>
+                        <th className="py-2.5 px-4">Peringkat</th>
                         <th className="py-2.5 px-4">Peranan</th>
                         <th className="py-2.5 px-4 w-24">Tahun</th>
                         <th className="py-2.5 px-4">Impak / Hasil</th>
@@ -917,6 +934,9 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                           </td>
                           <td className="py-3 px-4 text-slate-700 align-top">
                             {item.consultationType}
+                          </td>
+                          <td className="py-3 px-4 text-slate-700 align-top">
+                            {item.level || '-'}
                           </td>
                           <td className="py-3 px-4 text-slate-700 align-top">{item.role || '-'}</td>
                           <td className="py-3 px-4 font-mono-tabular text-slate-700 align-top">
@@ -940,6 +960,11 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                                     setCoTitle(item.title);
                                     setCoOrg(item.organization);
                                     setCoType(item.consultationType);
+                                    setCoLevel(
+                                      item.level ||
+                                        consultationLevelOptions[0] ||
+                                        FUNCTION_LEVEL_OPTIONS[0]
+                                    );
                                     const savedRole = (item.role || '').trim();
                                     if (
                                       savedRole &&
@@ -1769,18 +1794,22 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tahun *</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Peringkat *
+                  </label>
                   <select
                     required
-                    value={coYear}
-                    onChange={(e) => setCoYear(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono-tabular"
+                    value={coLevel}
+                    onChange={(e) => setCoLevel(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    <option value="">-- Pilih Tahun --</option>
-                    {coYear && !yearOptions.includes(coYear) && <option value={coYear}>{coYear}</option>}
-                    {yearOptions.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
+                    <option value="">-- Pilih Peringkat --</option>
+                    {coLevel && !consultationLevelOptions.includes(coLevel) && (
+                      <option value={coLevel}>{coLevel}</option>
+                    )}
+                    {consultationLevelOptions.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
                       </option>
                     ))}
                   </select>
@@ -1821,6 +1850,23 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                   )}
                 </div>
                 <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tahun *</label>
+                  <select
+                    required
+                    value={coYear}
+                    onChange={(e) => setCoYear(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono-tabular"
+                  >
+                    <option value="">-- Pilih Tahun --</option>
+                    {coYear && !yearOptions.includes(coYear) && <option value={coYear}>{coYear}</option>}
+                    {yearOptions.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Impak / Hasil
                   </label>
@@ -2303,6 +2349,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                   items: consultationTypeOptions,
                 },
                 {
+                  key: 'cLevels',
+                  label: 'Peringkat',
+                  placeholder: 'Contoh: Kebangsaan',
+                  items: consultationLevelOptions,
+                },
+                {
                   key: 'cRoles',
                   label: 'Peranan',
                   placeholder: 'Contoh: Konsultan',
@@ -2383,6 +2435,7 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
               } else if (adminCatalogKind === 'konsultasi') {
                 await saveSystemSettings({
                   consultationTypeCategories: updatedByKey.cTypes || [],
+                  consultationLevelCategories: updatedByKey.cLevels || [],
                   consultationRoleCategories: updatedByKey.cRoles || [],
                 });
               } else if (adminCatalogKind === 'npqel') {

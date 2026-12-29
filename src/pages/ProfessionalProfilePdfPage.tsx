@@ -19,6 +19,7 @@ import {
   isIgnoredCvValue,
 } from '../utils/pdfGenerator';
 import type {
+  AttendedCourseRecord,
   Certificate,
   CompetencyRecord,
   Department,
@@ -79,6 +80,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     staffAchievements?: StaffAchievementsRecord | null;
     teachingExperience?: TeachingExperienceRecord | null;
     externalContributions?: ExternalContributionRecord[];
+    attendedCourses?: AttendedCourseRecord[];
     publications: Publication[];
     certificates: Certificate[];
   } | null>(null);
@@ -166,6 +168,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
     (bundle?.externalContributions || []).forEach(
       (ec) => ec.year && yearSet.add(String(ec.year).trim())
     );
+    (bundle?.attendedCourses || []).forEach(
+      (ac) => ac.year && yearSet.add(String(ac.year).trim())
+    );
     return Array.from(yearSet)
       .filter((y) => /^\d{4}$/.test(y))
       .sort((a, b) => Number(b) - Number(a));
@@ -208,6 +213,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
           staffAchievements: bundle?.staffAchievements,
           teachingExperience: bundle?.teachingExperience,
           externalContributions: bundle?.externalContributions || [],
+          attendedCourses: bundle?.attendedCourses || [],
           publications: bundle?.publications || [],
           certificates: bundle?.certificates || [],
           photoDataUrl,
@@ -356,6 +362,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
   const externalContributions = (bundle?.externalContributions || []).filter((ec) =>
     yearMatches(ec.year)
   );
+  const attendedCourses = (bundle?.attendedCourses || []).filter((ac) => yearMatches(ac.year));
 
   const profileInfoItems = p
     ? [
@@ -432,7 +439,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
           <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
             <Calendar className="w-3.5 h-3.5 text-[#0B1F3B] shrink-0" />
             <label htmlFor="cv-year-filter" className="text-xs font-semibold text-slate-600">
-              Tahun (Fungsi &amp; Sumbangan Luar):
+              Tahun (Fungsi, Kursus Dihadiri &amp; Sumbangan Luar):
             </label>
             <select
               id="cv-year-filter"
@@ -760,7 +767,8 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
                           <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Tajuk / Program Konsultasi</th>
-                          <th className="py-2 px-3 w-56">Peranan</th>
+                          <th className="py-2 px-3 w-36">Peringkat</th>
+                          <th className="py-2 px-3 w-48">Peranan</th>
                           <th className="py-2 px-3 w-24 text-center">Tahun</th>
                         </tr>
                       </thead>
@@ -770,6 +778,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                             <tr key={c.id}>
                               <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
                               <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{c.title}</td>
+                              <td className="py-2 px-3 text-slate-700">{c.level || '-'}</td>
                               <td className="py-2 px-3 text-slate-700">{c.role}</td>
                               <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
                                 {c.year}
@@ -778,7 +787,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={4} className="py-3 px-3 text-center text-slate-500">
+                            <td colSpan={5} className="py-3 px-3 text-center text-slate-500">
                               Tiada rekod konsultasi.
                             </td>
                           </tr>
@@ -797,7 +806,8 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
                           <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Tajuk Penyelidikan</th>
-                          <th className="py-2 px-3 w-56">Peranan / Pencapaian</th>
+                          <th className="py-2 px-3 w-36">Peringkat</th>
+                          <th className="py-2 px-3 w-48">Peranan / Pencapaian</th>
                           <th className="py-2 px-3 w-24 text-center">Tahun</th>
                         </tr>
                       </thead>
@@ -807,6 +817,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                             <tr key={r.id}>
                               <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
                               <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{r.title}</td>
+                              <td className="py-2 px-3 text-slate-700">{r.level || '-'}</td>
                               <td className="py-2 px-3 text-slate-700">
                                 {r.achievement || r.publisherOrVenue || 'Penyelidik'}
                               </td>
@@ -817,7 +828,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={4} className="py-3 px-3 text-center text-slate-500">
+                            <td colSpan={5} className="py-3 px-3 text-center text-slate-500">
                               Tiada rekod penyelidikan.
                             </td>
                           </tr>
@@ -836,6 +847,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
                           <th className="py-2 px-3 w-12">Bil.</th>
                           <th className="py-2 px-3">Kategori</th>
+                          <th className="py-2 px-3 w-32">Peringkat</th>
                           <th className="py-2 px-3">Tajuk Penerbitan</th>
                           <th className="py-2 px-3">Penerbit / Butiran</th>
                           <th className="py-2 px-3 w-24 text-center">Tahun</th>
@@ -847,6 +859,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                             <tr key={pub.id}>
                               <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
                               <td className="py-2 px-3 text-slate-700">{pub.type}</td>
+                              <td className="py-2 px-3 text-slate-700">{pub.level || '-'}</td>
                               <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{pub.title}</td>
                               <td className="py-2 px-3 text-slate-700">
                                 {pub.publisherOrVenue || pub.achievement || '-'}
@@ -858,7 +871,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={5} className="py-3 px-3 text-center text-slate-500">
+                            <td colSpan={6} className="py-3 px-3 text-center text-slate-500">
                               Tiada rekod penerbitan.
                             </td>
                           </tr>
@@ -1167,10 +1180,54 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                 </div>
               </section>
 
-              {/* 7. SUMBANGAN LUAR (DITAPIS MENGIKUT TAHUN) */}
+              {/* 7. KURSUS DIHADIRI (DITAPIS MENGIKUT TAHUN) */}
               <section className="space-y-3">
                 <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
-                  7. Sumbangan Luar{yearSuffix}
+                  7. Kursus Dihadiri{yearSuffix}
+                </h5>
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                        <th className="py-2.5 px-3 w-12">Bil.</th>
+                        <th className="py-2.5 px-3">Nama Program / Latihan / Kursus / Seminar</th>
+                        <th className="py-2.5 px-3 w-32">Peringkat</th>
+                        <th className="py-2.5 px-3 w-44">Tarikh &amp; Tempoh</th>
+                        <th className="py-2.5 px-3">Penganjur</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {attendedCourses.length > 0 ? (
+                        attendedCourses.map((ac, idx) => (
+                          <tr key={ac.id}>
+                            <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                            <td className="py-2 px-3 font-semibold text-[#0B1F3B]">
+                              {ac.courseName}
+                            </td>
+                            <td className="py-2 px-3 text-slate-700">{ac.level}</td>
+                            <td className="py-2 px-3 font-mono-tabular text-slate-700">
+                              {ac.dateOrDuration ||
+                                `${ac.startDate} – ${ac.endDate} (${ac.durationDays} hari)`}
+                            </td>
+                            <td className="py-2 px-3 text-slate-700">{ac.organizer}</td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-4 px-3 text-center text-slate-500">
+                            Tiada rekod Kursus Dihadiri didaftarkan.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              {/* 8. SUMBANGAN LUAR (DITAPIS MENGIKUT TAHUN) */}
+              <section className="space-y-3">
+                <h5 className="text-sm font-bold text-[#0B1F3B] uppercase tracking-wider border-b border-slate-200 pb-2">
+                  8. Sumbangan Luar{yearSuffix}
                 </h5>
                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
                   <table className="w-full text-left border-collapse">

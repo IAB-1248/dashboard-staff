@@ -1,15 +1,24 @@
 import * as XLSX from 'xlsx';
-import type { AuditLog, CompetencyItem, DigitalExpertiseEntry, StaffProfile } from '../types/iab';
+import type {
+  AttendedCourseRecord,
+  AuditLog,
+  CompetencyItem,
+  DigitalExpertiseEntry,
+  StaffProfile,
+} from '../types/iab';
 
 export function exportStaffProfilesToExcel(
   profiles: StaffProfile[],
   fileNamePrefix = 'IAB_Modal_Insan',
   compMap?: Map<string, CompetencyItem[]>,
-  digitalExpMap?: Map<string, DigitalExpertiseEntry[]>
+  digitalExpMap?: Map<string, DigitalExpertiseEntry[]>,
+  attendedCourseMap?: Map<string, AttendedCourseRecord[]>
 ) {
   const rows = profiles.map((p) => {
     const compItems = compMap?.get(p.staffId) || [];
     const digitalEntries = digitalExpMap?.get(p.staffId) || [];
+    const attendedCourses = attendedCourseMap?.get(p.staffId) || [];
+    const totalCourseDays = attendedCourses.reduce((sum, c) => sum + (c.durationDays || 0), 0);
     const appSkills = compItems.filter((i) => i.skillType === 'aplikasi');
     const knowSkills = compItems.filter((i) => i.skillType === 'pengetahuan');
     const otherSkills = compItems.filter(
@@ -33,6 +42,13 @@ export function exportStaffProfilesToExcel(
         ? compItems.map(formatItem).join('; ')
         : p.digitalCompetencies?.join('; ') || 'Belum Diisi';
 
+    const attendedCourseSummary =
+      attendedCourses.length > 0
+        ? attendedCourses
+            .map((c) => `${c.courseName} (${c.level}, ${c.durationDays} hari, ${c.year})`)
+            .join('; ')
+        : '-';
+
     return {
       'ID Staf': p.staffId,
       Peranan: p.role || '-',
@@ -55,6 +71,9 @@ export function exportStaffProfilesToExcel(
           ? [...knowSkills, ...otherSkills].map(formatItem).join('; ')
           : '-',
       'Kompetensi Digital & AI': combinedSummary,
+      'Bil. Kursus Dihadiri': attendedCourses.length,
+      'Jumlah Hari Kursus Dihadiri': totalCourseDays,
+      'Senarai Kursus Dihadiri': attendedCourseSummary,
       'Peratus Kelengkapan (%)': p.completionPercent,
       'Gambar Profil': p.hasPhoto ? 'Ada' : 'Tiada',
       'Bilangan Sijil': p.certificateCount,

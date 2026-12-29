@@ -9,6 +9,7 @@ import {
   AnalyticsSummaryTableCard,
 } from '../ModuleAnalyticsPrimitives';
 import {
+  FUNCTION_LEVEL_OPTIONS,
   RESEARCH_PUBLICATION_TYPES,
   WRITING_PUBLICATION_TYPES,
   hasValidAchievement,
@@ -70,6 +71,7 @@ export const StaffFunctionsAnalyticsView: React.FC<{
   profiles: StaffProfile[];
   organizations: OrganizationCenter[];
   departments: Department[];
+  sysSettings?: SystemSetting | null;
   onSelectStaff: (staffId: string) => void;
 }> = ({
   activeSection,
@@ -77,6 +79,7 @@ export const StaffFunctionsAnalyticsView: React.FC<{
   profiles,
   organizations,
   departments,
+  sysSettings,
   onSelectStaff,
 }) => {
   const [records, setRecords] = useState<StaffFunctionsRecord[]>([]);
@@ -87,6 +90,7 @@ export const StaffFunctionsAnalyticsView: React.FC<{
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [yearFilter, setYearFilter] = useState('ALL');
   const [subFilter, setSubFilter] = useState('ALL');
+  const [levelFilter, setLevelFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   const currentYear = String(new Date().getFullYear());
@@ -94,6 +98,7 @@ export const StaffFunctionsAnalyticsView: React.FC<{
   useEffect(() => {
     setYearFilter('ALL');
     setSubFilter('ALL');
+    setLevelFilter('ALL');
     setStatusFilter('ALL');
   }, [activeSection]);
 
@@ -139,6 +144,7 @@ export const StaffFunctionsAnalyticsView: React.FC<{
       departmentId: string;
       category: string;
       secondary: string;
+      level?: string;
       year: string;
       score?: number;
       status?: string;
@@ -175,6 +181,7 @@ export const StaffFunctionsAnalyticsView: React.FC<{
             departmentId: rec.departmentId,
             category: c.consultationType || 'Lain-lain',
             secondary: c.role || 'Perunding',
+            level: c.level?.trim() || '',
             year: String(c.year || '').trim(),
           })
         );
@@ -233,17 +240,31 @@ export const StaffFunctionsAnalyticsView: React.FC<{
     return Array.from(cats);
   }, [normalized]);
 
+  const consultationLevelChoices = useMemo(() => {
+    const base = sysSettings?.consultationLevelCategories?.length
+      ? sysSettings.consultationLevelCategories
+      : [...FUNCTION_LEVEL_OPTIONS];
+    const set = new Set<string>(base);
+    normalized.forEach((e) => {
+      if (e.level) set.add(e.level);
+    });
+    return Array.from(set);
+  }, [sysSettings?.consultationLevelCategories, normalized]);
+
   const filtered = useMemo(
     () =>
       normalized.filter((e) => {
         if (yearFilter !== 'ALL' && e.year !== yearFilter) return false;
         if (subFilter !== 'ALL' && e.category !== subFilter) return false;
+        if (activeSection === 'konsultasi' && levelFilter !== 'ALL' && (e.level || '') !== levelFilter) {
+          return false;
+        }
         if (activeSection === 'pemikir' && statusFilter !== 'ALL' && e.status !== statusFilter) {
           return false;
         }
         return true;
       }),
-    [normalized, yearFilter, subFilter, statusFilter, activeSection]
+    [normalized, yearFilter, subFilter, levelFilter, statusFilter, activeSection]
   );
 
   const stats = useMemo(() => {
@@ -514,6 +535,7 @@ export const StaffFunctionsAnalyticsView: React.FC<{
           deptFilter !== 'ALL' ||
           yearFilter !== 'ALL' ||
           subFilter !== 'ALL' ||
+          levelFilter !== 'ALL' ||
           statusFilter !== 'ALL'
         }
         onResetFilters={() => {
@@ -521,6 +543,7 @@ export const StaffFunctionsAnalyticsView: React.FC<{
           setDeptFilter('ALL');
           setYearFilter('ALL');
           setSubFilter('ALL');
+          setLevelFilter('ALL');
           setStatusFilter('ALL');
         }}
       >
@@ -555,6 +578,22 @@ export const StaffFunctionsAnalyticsView: React.FC<{
             {availableCategories.map((c) => (
               <option key={c} value={c}>
                 {c}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {activeSection === 'konsultasi' && (
+          <select
+            value={levelFilter}
+            onChange={(e) => setLevelFilter(e.target.value)}
+            aria-label="Tapis Peringkat Konsultasi"
+            className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
+          >
+            <option value="ALL">Semua Peringkat</option>
+            {consultationLevelChoices.map((lvl) => (
+              <option key={lvl} value={lvl}>
+                {lvl}
               </option>
             ))}
           </select>
@@ -723,6 +762,7 @@ export const ResearchPublicationAnalyticsView: React.FC<{
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [yearFilter, setYearFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
+  const [levelFilter, setLevelFilter] = useState('ALL');
   const [achFilter, setAchFilter] = useState<'ALL' | 'WITH_ACH'>('ALL');
 
   const currentYear = String(new Date().getFullYear());
@@ -737,9 +777,22 @@ export const ResearchPublicationAnalyticsView: React.FC<{
       : [...WRITING_PUBLICATION_TYPES];
   }, [mode, sysSettings?.researchCategoryCategories, sysSettings?.writingCategoryCategories]);
 
+  const allowedLevels = useMemo(() => {
+    const base =
+      mode === 'penyelidikan'
+        ? sysSettings?.researchLevelCategories?.length
+          ? sysSettings.researchLevelCategories
+          : [...FUNCTION_LEVEL_OPTIONS]
+        : sysSettings?.writingLevelCategories?.length
+        ? sysSettings.writingLevelCategories
+        : [...FUNCTION_LEVEL_OPTIONS];
+    return base;
+  }, [mode, sysSettings?.researchLevelCategories, sysSettings?.writingLevelCategories]);
+
   useEffect(() => {
     setYearFilter('ALL');
     setTypeFilter('ALL');
+    setLevelFilter('ALL');
     setAchFilter('ALL');
   }, [mode]);
 
@@ -782,15 +835,24 @@ export const ResearchPublicationAnalyticsView: React.FC<{
     return Array.from(yrs).sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
   }, [modeScopedRecords]);
 
+  const availableLevels = useMemo(() => {
+    const set = new Set<string>(allowedLevels);
+    modeScopedRecords.forEach((p) => {
+      if (p.level?.trim()) set.add(p.level.trim());
+    });
+    return Array.from(set);
+  }, [allowedLevels, modeScopedRecords]);
+
   const filtered = useMemo(
     () =>
       modeScopedRecords.filter((p) => {
         if (yearFilter !== 'ALL' && String(p.year || '').trim() !== yearFilter) return false;
         if (typeFilter !== 'ALL' && p.type !== typeFilter) return false;
+        if (levelFilter !== 'ALL' && String(p.level || '').trim() !== levelFilter) return false;
         if (achFilter === 'WITH_ACH' && !hasValidAchievement(p.achievement)) return false;
         return true;
       }),
-    [modeScopedRecords, yearFilter, typeFilter, achFilter]
+    [modeScopedRecords, yearFilter, typeFilter, levelFilter, achFilter]
   );
 
   const stats = useMemo(() => {
@@ -932,6 +994,7 @@ export const ResearchPublicationAnalyticsView: React.FC<{
           deptFilter !== 'ALL' ||
           yearFilter !== 'ALL' ||
           typeFilter !== 'ALL' ||
+          levelFilter !== 'ALL' ||
           achFilter !== 'ALL'
         }
         onResetFilters={() => {
@@ -939,6 +1002,7 @@ export const ResearchPublicationAnalyticsView: React.FC<{
           setDeptFilter('ALL');
           setYearFilter('ALL');
           setTypeFilter('ALL');
+          setLevelFilter('ALL');
           setAchFilter('ALL');
         }}
       >
@@ -971,6 +1035,20 @@ export const ResearchPublicationAnalyticsView: React.FC<{
             ))}
           </select>
         )}
+
+        <select
+          value={levelFilter}
+          onChange={(e) => setLevelFilter(e.target.value)}
+          aria-label="Tapis Peringkat Analitik"
+          className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white text-[#0B1F3B]"
+        >
+          <option value="ALL">Semua Peringkat</option>
+          {availableLevels.map((lvl) => (
+            <option key={lvl} value={lvl}>
+              {lvl}
+            </option>
+          ))}
+        </select>
 
         <select
           value={achFilter}

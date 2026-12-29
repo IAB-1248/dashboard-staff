@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Briefcase, Cpu, FileText, RotateCcw, Search, UserCheck } from 'lucide-react';
+import { Award, Briefcase, CalendarDays, Cpu, FileText, RotateCcw, Search, UserCheck } from 'lucide-react';
 import { DriveImage } from '../components/DriveImage';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  ATTENDED_COURSE_LEVELS,
   COMPETENCY_LEVELS,
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
   DEFAULT_EXPERTISE_CATEGORIES,
@@ -25,6 +26,7 @@ import {
   getSystemSettings,
 } from '../services/firestoreService';
 import type {
+  AttendedCourseRecord,
   CompetencyItem,
   CompetencyRecord,
   Department,
@@ -47,6 +49,7 @@ interface ExpertiseDirectoryPageProps {
   competencyRecords?: CompetencyRecord[];
   digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
+  attendedCourseRecords?: AttendedCourseRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
   onInspectProfile: (staffId: string) => void;
@@ -80,6 +83,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
   competencyRecords = [],
   digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
+  attendedCourseRecords = [],
   sysSettings: propSysSettings,
   departments,
   onInspectProfile,
@@ -113,6 +117,10 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
   const [functionFilter, setFunctionFilter] = useState<FunctionFilterKey>('ALL');
   const [expertiseFilter, setExpertiseFilter] = useState('ALL');
   const [roleExpFilter, setRoleExpFilter] = useState<'ALL' | 'facilitator' | 'speaker' | 'coach'>('ALL');
+
+  // Kursus Dihadiri
+  const [attendedLevelFilter, setAttendedLevelFilter] = useState('ALL');
+  const [attendedYearFilter, setAttendedYearFilter] = useState('ALL');
 
   const sysSettings = propSysSettings || localSettings;
 
@@ -209,6 +217,34 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     }
     return m;
   }, [iabCompetencyRecords]);
+
+  const attendedCourseMap = useMemo(() => {
+    const m = new Map<string, AttendedCourseRecord[]>();
+    for (const rec of attendedCourseRecords) {
+      if (rec.status === 'archived') continue;
+      const list = m.get(rec.staffId) || [];
+      list.push(rec);
+      m.set(rec.staffId, list);
+    }
+    return m;
+  }, [attendedCourseRecords]);
+
+  const attendedCourseLevelsAvailable = useMemo(() => {
+    const base = sysSettings?.attendedCourseLevels?.length
+      ? sysSettings.attendedCourseLevels
+      : ATTENDED_COURSE_LEVELS;
+    const extra = attendedCourseRecords
+      .filter((c) => c.status !== 'archived' && c.level)
+      .map((c) => c.level);
+    return Array.from(new Set([...base, ...extra]));
+  }, [sysSettings?.attendedCourseLevels, attendedCourseRecords]);
+
+  const attendedCourseYearsAvailable = useMemo(() => {
+    const years = attendedCourseRecords
+      .filter((c) => c.status !== 'archived' && /^\d{4}$/.test(String(c.year || '').trim()))
+      .map((c) => String(c.year).trim());
+    return Array.from(new Set(years)).sort((a, b) => Number(b) - Number(a));
+  }, [attendedCourseRecords]);
 
   const isL2Locked = userAccount?.role === 'L2' && !userAccount?.isAdmin;
   const isL1Center = userAccount?.role === 'L1' && !userAccount?.isAdmin;
@@ -331,7 +367,9 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     skillLevelFilter !== 'ALL' ||
     functionFilter !== 'ALL' ||
     expertiseFilter !== 'ALL' ||
-    roleExpFilter !== 'ALL';
+    roleExpFilter !== 'ALL' ||
+    attendedLevelFilter !== 'ALL' ||
+    attendedYearFilter !== 'ALL';
 
   const resetAllFilters = () => {
     setQueryText('');
@@ -347,6 +385,8 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     setFunctionFilter('ALL');
     setExpertiseFilter('ALL');
     setRoleExpFilter('ALL');
+    setAttendedLevelFilter('ALL');
+    setAttendedYearFilter('ALL');
   };
 
   const filtered = useMemo(() => {
@@ -362,6 +402,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
       const iabModules = iabRec?.modules || [];
       const fn = functionsMap.get(p.staffId);
       const pubs = publicationsMap.get(p.staffId) || [];
+      const courses = attendedCourseMap.get(p.staffId) || [];
 
       // JABATAN
       if (!isL2Locked && deptFilter !== 'ALL' && p.departmentId !== deptFilter) return false;
@@ -469,6 +510,18 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         if (!ok) return false;
       }
 
+      // KURSUS DIHADIRI
+      if (attendedLevelFilter === 'ANY') {
+        if (courses.length === 0) return false;
+      } else if (attendedLevelFilter === 'NONE') {
+        if (courses.length > 0) return false;
+      } else if (attendedLevelFilter !== 'ALL') {
+        if (!courses.some((c) => c.level === attendedLevelFilter)) return false;
+      }
+      if (attendedYearFilter !== 'ALL') {
+        if (!courses.some((c) => String(c.year || '').trim() === attendedYearFilter)) return false;
+      }
+
       if (!q) return true;
       const haystack = [
         p.fullName,
@@ -502,6 +555,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         ...(fn?.consultations || []).map((c) => `${c.title} ${c.organization} ${c.consultationType}`),
         ...(fn?.thinkTankEntries || []).map((tt) => `${tt.committeeName} ${tt.focusArea} ${tt.role}`),
         ...pubs.map((pub) => `${pub.type} ${pub.title}`),
+        ...courses.map((c) => `${c.courseName} ${c.level} ${c.organizer} ${c.year}`),
         ...(exp?.researchAreas || []),
         ...(exp?.specializations || []),
         exp?.facilitatorExp || '',
@@ -524,6 +578,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     iabMap,
     functionsMap,
     publicationsMap,
+    attendedCourseMap,
     queryText,
     isL2Locked,
     deptFilter,
@@ -538,6 +593,8 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
     functionFilter,
     expertiseFilter,
     roleExpFilter,
+    attendedLevelFilter,
+    attendedYearFilter,
   ]);
 
   return (
@@ -547,7 +604,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
           <div>
             <h2 className="text-lg font-bold text-[#0B1F3B]">Direktori Kepakaran Organisasi IAB</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Carian pakar IAB mengikut Jabatan, Kompetensi IAB, Kompetensi Digital &amp; AI serta Kepakaran Mengikut Fungsi.
+              Carian pakar IAB mengikut Jabatan, Kompetensi IAB, Kompetensi Digital &amp; AI, Kepakaran Mengikut Fungsi serta Kursus Dihadiri.
             </p>
           </div>
 
@@ -598,7 +655,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                 type="text"
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
-                placeholder="Cari nama, modul, kepakaran, kemahiran AI..."
+                placeholder="Cari nama, modul, kepakaran, kemahiran AI, kursus..."
                 className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F3B]"
               />
             </div>
@@ -859,6 +916,54 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
             </div>
           </div>
         </div>
+
+        {/* BAHAGIAN 4: KURSUS DIHADIRI */}
+        <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
+            <CalendarDays className="w-4 h-4 text-[#C69738] shrink-0" />
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
+              KURSUS DIHADIRI (PROGRAM / LATIHAN / KURSUS / SEMINAR)
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Status / Peringkat Kursus Dihadiri
+              </label>
+              <select
+                value={attendedLevelFilter}
+                onChange={(e) => setAttendedLevelFilter(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="ALL">Semua Rekod Kursus Dihadiri</option>
+                <option value="ANY">Mempunyai Rekod Kursus Dihadiri</option>
+                <option value="NONE">Tiada Rekod Kursus Dihadiri</option>
+                {attendedCourseLevelsAvailable.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    Peringkat {lvl}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Tahun Kursus Dihadiri
+              </label>
+              <select
+                value={attendedYearFilter}
+                onChange={(e) => setAttendedYearFilter(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="ALL">Semua Tahun</option>
+                {attendedCourseYearsAvailable.map((yr) => (
+                  <option key={yr} value={yr}>
+                    Tahun {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -896,6 +1001,8 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
               (achRec?.apcAwards?.length || 0) +
               (achRec?.innovations?.length || 0) +
               (achRec?.otherAchievements?.length || 0);
+            const courses = attendedCourseMap.get(p.staffId) || [];
+            const totalCourseDays = courses.reduce((sum, c) => sum + (c.durationDays || 0), 0);
             const expSummary =
               exp?.facilitatorExp || exp?.speakerExp || exp?.coachExp || exp?.professionalExp || '';
 
@@ -1011,6 +1118,17 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                         {achCount > 0
                           ? `${p.highestQualification || teachCount > 0 ? ' · ' : ''}Pencapaian: ${achCount} rekod`
                           : ''}
+                      </p>
+                    )}
+                    {courses.length > 0 && (
+                      <p className="text-slate-600">
+                        <span className="font-semibold text-slate-700">Kursus Dihadiri:</span>{' '}
+                        {courses.length} rekod ({totalCourseDays} hari) ·{' '}
+                        {courses
+                          .slice(0, 2)
+                          .map((c) => `${c.courseName} (${c.level})`)
+                          .join(', ')}
+                        {courses.length > 2 ? ` +${courses.length - 2}` : ''}
                       </p>
                     )}
                     {expSummary && (

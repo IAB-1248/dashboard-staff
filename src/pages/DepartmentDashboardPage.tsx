@@ -26,6 +26,7 @@ import {
 import { DriveImage } from '../components/DriveImage';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  ATTENDED_COURSE_LEVELS,
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
   IAB_CERT_SHORT_CODES,
@@ -36,6 +37,7 @@ import {
 import { getGenderMapForProfiles } from '../services/firestoreService';
 import { exportStaffProfilesToExcel } from '../utils/excelExport';
 import type {
+  AttendedCourseRecord,
   CompetencyItem,
   CompetencyRecord,
   Department,
@@ -53,6 +55,7 @@ interface DepartmentDashboardPageProps {
   competencyRecords?: CompetencyRecord[];
   digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
+  attendedCourseRecords?: AttendedCourseRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
   onGeneratePdfFor: (staffId: string) => void;
@@ -67,6 +70,7 @@ type SortKey =
   | 'primaryExpertise'
   | 'digitalComp'
   | 'iabComp'
+  | 'attendedCourses'
   | 'completion';
 
 type PageSizeOption = 5 | 10 | 15 | 20 | 25 | 30 | 'ALL';
@@ -100,6 +104,7 @@ interface FlashcardMetric {
   matchedProfiles: StaffProfile[];
   scopeProfiles: StaffProfile[];
   certKey?: IabCertKey;
+  detailKind?: 'attended_courses';
 }
 
 interface ActiveModalState {
@@ -107,6 +112,7 @@ interface ActiveModalState {
   subtitle: string;
   mode: 'staff_count' | 'ratio_with_status';
   certKey?: IabCertKey;
+  detailKind?: 'attended_courses';
   matchedIds: Set<string>;
   scopeProfiles: StaffProfile[];
 }
@@ -167,6 +173,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
   competencyRecords = [],
   digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
+  attendedCourseRecords = [],
   sysSettings,
   departments,
   onGeneratePdfFor,
@@ -238,6 +245,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
   const [filterQual, setFilterQual] = useState('ALL');
   const [filterExpertise, setFilterExpertise] = useState('ALL');
   const [filterIabComp, setFilterIabComp] = useState<IabFilterOption>('ALL');
+  const [filterAttendedCourse, setFilterAttendedCourse] = useState('ALL');
   const [sortKey, setSortKey] = useState<SortKey>('fullName');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [pageSize, setPageSize] = useState<PageSizeOption>(10);
@@ -266,6 +274,17 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     }
     return m;
   }, [iabCompetencyRecords]);
+
+  const attendedCourseMap = useMemo(() => {
+    const m = new Map<string, AttendedCourseRecord[]>();
+    for (const rec of attendedCourseRecords) {
+      if (rec.status === 'archived') continue;
+      const list = m.get(rec.staffId) || [];
+      list.push(rec);
+      m.set(rec.staffId, list);
+    }
+    return m;
+  }, [attendedCourseRecords]);
 
   const deptProfiles = useMemo(() => {
     return profiles.filter((p) => {
@@ -300,7 +319,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     };
   }, [userAccount, profileIdsSignature]);
 
-  // Bahagian A: 9 Flashcards
+  // Bahagian A: 10 Flashcards
   const bahagianAMetrics: FlashcardMetric[] = useMemo(() => {
     const totalCount = deptProfiles.length;
 
@@ -318,6 +337,16 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       hasIabCert(iabMap.get(p.staffId), 'certifiedAccessor')
     );
     const completeStaff = deptProfiles.filter((p) => isProfileAndIabComplete(p, iabMap));
+    const attendedCourseStaff = deptProfiles.filter(
+      (p) => (attendedCourseMap.get(p.staffId)?.length || 0) > 0
+    );
+    let totalAttendedCourses = 0;
+    let totalAttendedDays = 0;
+    for (const p of attendedCourseStaff) {
+      const list = attendedCourseMap.get(p.staffId) || [];
+      totalAttendedCourses += list.length;
+      totalAttendedDays += list.reduce((sum, c) => sum + (c.durationDays || 0), 0);
+    }
 
     const gAll = computeGenderBreakdown(deptProfiles, genderMap);
     const gLec = computeGenderBreakdown(lecturers, genderMap);
@@ -328,6 +357,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     const gCmt = computeGenderBreakdown(cmtStaff, genderMap);
     const gCa = computeGenderBreakdown(caStaff, genderMap);
     const gComp = computeGenderBreakdown(completeStaff, genderMap);
+    const gCourses = computeGenderBreakdown(attendedCourseStaff, genderMap);
 
     const fmtGender = (g: GenderBreakdown, prefix = '') =>
       `${prefix}L: ${g.male} (${computePercentage(g.male, g.total)}%) | P: ${g.female} (${computePercentage(g.female, g.total)}%)`;
@@ -437,8 +467,20 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         matchedProfiles: completeStaff,
         scopeProfiles: deptProfiles,
       },
+      {
+        id: 'dept-kursus-dihadiri',
+        numberLabel: '10.',
+        title: 'Bil. Ada Kursus Dihadiri',
+        subtitle: `${totalAttendedCourses} rekod · ${totalAttendedDays} hari latihan`,
+        displayValue: fmtRatio(gCourses.total),
+        genderText: fmtGender(gCourses),
+        mode: 'ratio_with_status',
+        matchedProfiles: attendedCourseStaff,
+        scopeProfiles: deptProfiles,
+        detailKind: 'attended_courses',
+      },
     ];
-  }, [deptProfiles, genderMap, iabMap]);
+  }, [deptProfiles, genderMap, iabMap, attendedCourseMap]);
 
   const getStaffPrimaryExpertiseText = (p: StaffProfile): string => {
     const entries = digitalExpMap.get(p.staffId) || [];
@@ -489,6 +531,15 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         }
       }
 
+      const courses = attendedCourseMap.get(p.staffId) || [];
+      if (filterAttendedCourse === 'ANY') {
+        if (courses.length === 0) return false;
+      } else if (filterAttendedCourse === 'NONE') {
+        if (courses.length > 0) return false;
+      } else if (filterAttendedCourse !== 'ALL') {
+        if (!courses.some((c) => c.level === filterAttendedCourse)) return false;
+      }
+
       if (!q) return true;
       const items = compMap.get(p.staffId) || [];
       const compText = items.map((i) => `${i.categoryName} ${i.level}`).join(' ').toLowerCase();
@@ -500,6 +551,10 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         .join(' ')
         .toLowerCase();
       const iabCodes = getIabCertCodesForStaff(iabMap.get(p.staffId)).join(' ').toLowerCase();
+      const courseText = courses
+        .map((c) => `${c.courseName} ${c.level} ${c.organizer} ${c.year}`)
+        .join(' ')
+        .toLowerCase();
       return (
         p.fullName.toLowerCase().includes(q) ||
         p.staffId.toLowerCase().includes(q) ||
@@ -508,7 +563,8 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         (p.highestQualification || '').toLowerCase().includes(q) ||
         digitalExpText.includes(q) ||
         compText.includes(q) ||
-        iabCodes.includes(q)
+        iabCodes.includes(q) ||
+        courseText.includes(q)
       );
     });
   }, [
@@ -516,11 +572,13 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     compMap,
     digitalExpMap,
     iabMap,
+    attendedCourseMap,
     searchQuery,
     filterGrade,
     filterQual,
     filterExpertise,
     filterIabComp,
+    filterAttendedCourse,
   ]);
 
   // Directory sorting (all columns)
@@ -572,6 +630,18 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
           else cmp = ia.join(',').localeCompare(ib.join(','));
           break;
         }
+        case 'attendedCourses': {
+          const caList = attendedCourseMap.get(a.staffId) || [];
+          const cbList = attendedCourseMap.get(b.staffId) || [];
+          if (caList.length !== cbList.length) {
+            cmp = caList.length - cbList.length;
+          } else {
+            const da = caList.reduce((sum, c) => sum + (c.durationDays || 0), 0);
+            const db = cbList.reduce((sum, c) => sum + (c.durationDays || 0), 0);
+            cmp = da - db;
+          }
+          break;
+        }
         case 'completion':
           cmp = (a.completionPercent || 0) - (b.completionPercent || 0);
           break;
@@ -581,7 +651,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       if (cmp !== 0) return cmp * dir;
       return a.fullName.localeCompare(b.fullName, 'ms');
     });
-  }, [filteredProfiles, sortKey, sortDir, genderMap, compMap, digitalExpMap, iabMap]);
+  }, [filteredProfiles, sortKey, sortDir, genderMap, compMap, digitalExpMap, iabMap, attendedCourseMap]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -592,6 +662,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     filterQual,
     filterExpertise,
     filterIabComp,
+    filterAttendedCourse,
     sortKey,
     sortDir,
     pageSize,
@@ -713,6 +784,40 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
     return Array.from(m.entries()).sort((a, b) => b[1].length - a[1].length);
   }, [deptProfiles, digitalExpMap]);
 
+  const attendedCourseLevelChartData = useMemo(() => {
+    const levels = sysSettings?.attendedCourseLevels?.length
+      ? sysSettings.attendedCourseLevels
+      : ATTENDED_COURSE_LEVELS;
+    const map = new Map<string, { name: string; kursus: number; hari: number }>();
+    for (const lvl of levels) {
+      map.set(lvl, { name: lvl, kursus: 0, hari: 0 });
+    }
+    for (const p of deptProfiles) {
+      const list = attendedCourseMap.get(p.staffId) || [];
+      for (const c of list) {
+        const lvl = c.level?.trim() || 'Lain-lain';
+        const entry = map.get(lvl) || { name: lvl, kursus: 0, hari: 0 };
+        entry.kursus += 1;
+        entry.hari += c.durationDays || 0;
+        map.set(lvl, entry);
+      }
+    }
+    return Array.from(map.values()).filter((x) => x.kursus > 0);
+  }, [deptProfiles, attendedCourseMap, sysSettings?.attendedCourseLevels]);
+
+  const attendedCourseLevelsAvailable = useMemo(() => {
+    const base = sysSettings?.attendedCourseLevels?.length
+      ? sysSettings.attendedCourseLevels
+      : ATTENDED_COURSE_LEVELS;
+    const extra: string[] = [];
+    for (const p of deptProfiles) {
+      for (const c of attendedCourseMap.get(p.staffId) || []) {
+        if (c.level && !base.includes(c.level)) extra.push(c.level);
+      }
+    }
+    return Array.from(new Set([...base, ...extra]));
+  }, [deptProfiles, attendedCourseMap, sysSettings?.attendedCourseLevels]);
+
   const uniqueGrades = Array.from(new Set(deptProfiles.map((p) => p.grade?.trim() || 'Belum Diisi')));
   const uniqueQuals = Array.from(
     new Set(deptProfiles.map((p) => p.highestQualification?.trim() || 'Belum Diisi'))
@@ -741,18 +846,23 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortKey(key);
-      setSortDir(key === 'completion' ? 'desc' : 'asc');
+      setSortDir(key === 'completion' || key === 'attendedCourses' ? 'desc' : 'asc');
     }
   };
 
   const openMetricModal = (card: FlashcardMetric) => {
     const matchedIds = new Set(card.matchedProfiles.map((p) => p.staffId));
-    setModalFilter(card.mode === 'ratio_with_status' && card.certKey ? 'MATCHED' : 'ALL');
+    setModalFilter(
+      card.mode === 'ratio_with_status' && (card.certKey || card.detailKind === 'attended_courses')
+        ? 'MATCHED'
+        : 'ALL'
+    );
     setActiveModal({
       title: `${card.numberLabel} ${card.title}`,
       subtitle: `${activeDeptName} · ${card.displayValue} (${card.genderText})`,
       mode: card.mode,
       certKey: card.certKey,
+      detailKind: card.detailKind,
       matchedIds,
       scopeProfiles: card.mode === 'staff_count' ? card.matchedProfiles : card.scopeProfiles,
     });
@@ -828,6 +938,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 setFilterQual('ALL');
                 setFilterExpertise('ALL');
                 setFilterIabComp('ALL');
+                setFilterAttendedCourse('ALL');
               }}
               aria-label="Pilih Jabatan"
               className="px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg"
@@ -849,7 +960,8 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 deptProfiles,
                 `IAB_Jabatan_${activeDept?.code || (isL1Center ? 'PUSAT' : 'SEMUA')}`,
                 compMap,
-                digitalExpMap
+                digitalExpMap,
+                attendedCourseMap
               )
             }
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg whitespace-nowrap"
@@ -947,7 +1059,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
               BAHAGIAN B: ANALITIK & CARTA STATISTIK JABATAN
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Statistik gred, kelayakan akademik, kompetensi digital & AI serta senarai pakar mengikut bidang.
+              Statistik gred, kelayakan akademik, kompetensi digital &amp; AI, kursus dihadiri serta senarai pakar mengikut bidang.
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1F3B] shrink-0">
@@ -1006,13 +1118,13 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                     </div>
                   </div>
 
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 lg:col-span-2">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5">
                     <h4 className="text-sm font-bold text-[#0B1F3B] mb-4">
-                      Taburan Kompetensi Digital & AI (Aplikasi vs Pengetahuan)
+                      Taburan Kompetensi Digital &amp; AI (Aplikasi vs Pengetahuan)
                     </h4>
                     {digitalSkillChartData.length === 0 ? (
-                      <div className="h-64 flex items-center justify-center text-xs text-slate-500">
-                        Belum ada rekod Kompetensi Digital & AI diisi.
+                      <div className="h-72 flex items-center justify-center text-xs text-slate-500">
+                        Belum ada rekod Kompetensi Digital &amp; AI diisi.
                       </div>
                     ) : (
                       <div className="h-72">
@@ -1025,6 +1137,31 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                             <Legend wrapperStyle={{ fontSize: 11 }} />
                             <Bar dataKey="aplikasi" name="Kemahiran Aplikasi" stackId="s" fill="#0B1F3B" />
                             <Bar dataKey="pengetahuan" name="Kemahiran Pengetahuan" stackId="s" fill="#C69738" />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-xl p-5">
+                    <h4 className="text-sm font-bold text-[#0B1F3B] mb-4">
+                      Taburan Kursus Dihadiri Mengikut Peringkat
+                    </h4>
+                    {attendedCourseLevelChartData.length === 0 ? (
+                      <div className="h-72 flex items-center justify-center text-xs text-slate-500">
+                        Belum ada rekod Kursus Dihadiri didaftarkan di jabatan ini.
+                      </div>
+                    ) : (
+                      <div className="h-72">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={attendedCourseLevelChartData}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                            <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                            <Tooltip />
+                            <Legend wrapperStyle={{ fontSize: 11 }} />
+                            <Bar dataKey="kursus" name="Bil. Kursus" fill="#0F766E" radius={[4, 4, 0, 0]} />
+                            <Bar dataKey="hari" name="Jumlah Hari" fill="#C69738" radius={[4, 4, 0, 0]} />
                           </BarChart>
                         </ResponsiveContainer>
                       </div>
@@ -1100,7 +1237,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama, ID, kepakaran, IAB, AI..."
+                  placeholder="Cari nama, ID, kepakaran, IAB, AI, kursus..."
                   className="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
                 />
               </div>
@@ -1158,6 +1295,21 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 <option value="konsultanIab">Konsultan IAB</option>
                 <option value="ANY">Ada Mana-mana Pensijilan IAB</option>
                 <option value="NONE">Tiada Pensijilan IAB</option>
+              </select>
+              <select
+                value={filterAttendedCourse}
+                onChange={(e) => setFilterAttendedCourse(e.target.value)}
+                aria-label="Tapis Kursus Dihadiri"
+                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+              >
+                <option value="ALL">Semua Kursus Dihadiri</option>
+                <option value="ANY">Ada Rekod Kursus Dihadiri</option>
+                <option value="NONE">Tiada Rekod Kursus Dihadiri</option>
+                {attendedCourseLevelsAvailable.map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    Peringkat {lvl}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -1226,6 +1378,16 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                         {renderSortIcon('iabComp')}
                       </button>
                     </th>
+                    <th className="py-2.5 px-3 font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('attendedCourses')}
+                        className="inline-flex items-center gap-1 hover:text-[#0B1F3B]"
+                      >
+                        <span>Kursus Dihadiri</span>
+                        {renderSortIcon('attendedCourses')}
+                      </button>
+                    </th>
                     <th className="py-2.5 px-3 font-semibold text-right">
                       <button
                         type="button"
@@ -1242,7 +1404,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 <tbody className="divide-y divide-slate-100">
                   {paginatedProfiles.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-slate-500">
+                      <td colSpan={9} className="py-8 text-center text-slate-500">
                         Tiada rekod pegawai yang sepadan dengan penapis yang dipilih.
                       </td>
                     </tr>
@@ -1258,6 +1420,8 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                           : p.digitalCompetencies?.slice(0, 2).join(', ') || 'Belum Diisi';
                       const iabCodes = getIabCertCodesForStaff(iabMap.get(p.staffId));
                       const gCode = genderMap[p.staffId] || '-';
+                      const courses = attendedCourseMap.get(p.staffId) || [];
+                      const totalDays = courses.reduce((sum, c) => sum + (c.durationDays || 0), 0);
                       return (
                         <tr key={p.staffId} className="hover:bg-slate-50/70">
                           <td className="py-2.5 px-3">
@@ -1289,6 +1453,11 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                           <td className="py-2.5 px-3 text-slate-700">{compSummary}</td>
                           <td className="py-2.5 px-3 text-slate-700 font-mono-tabular">
                             {iabCodes.length > 0 ? iabCodes.join(', ') : 'Tiada'}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700 font-mono-tabular whitespace-nowrap">
+                            {courses.length > 0
+                              ? `${courses.length} rekod · ${totalDays} hari`
+                              : 'Tiada'}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-[#0B1F3B]">
                             {p.completionPercent}%
@@ -1398,12 +1567,20 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                   },
                   {
                     key: 'MATCHED',
-                    label: `${activeModal.certKey ? 'Ada' : 'Lengkap'} (${activeModal.matchedIds.size})`,
+                    label: `${
+                      activeModal.certKey || activeModal.detailKind === 'attended_courses'
+                        ? 'Ada'
+                        : 'Lengkap'
+                    } (${activeModal.matchedIds.size})`,
                     show: activeModal.mode === 'ratio_with_status',
                   },
                   {
                     key: 'UNMATCHED',
-                    label: `${activeModal.certKey ? 'Tiada' : 'Belum Lengkap'} (${Math.max(
+                    label: `${
+                      activeModal.certKey || activeModal.detailKind === 'attended_courses'
+                        ? 'Tiada'
+                        : 'Belum Lengkap'
+                    } (${Math.max(
                       0,
                       activeModal.scopeProfiles.length - activeModal.matchedIds.size
                     )})`,
@@ -1464,7 +1641,14 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                         const iabRec = iabMap.get(p.staffId);
                         const certKey = activeModal.certKey;
                         let detailText = `Profil ${p.completionPercent}%`;
-                        if (certKey) {
+                        if (activeModal.detailKind === 'attended_courses') {
+                          const courses = attendedCourseMap.get(p.staffId) || [];
+                          const days = courses.reduce((sum, c) => sum + (c.durationDays || 0), 0);
+                          detailText =
+                            courses.length > 0
+                              ? `${courses.length} kursus (${days} hari) · ${courses[0].courseName}`
+                              : 'Tiada rekod kursus dihadiri';
+                        } else if (certKey) {
                           const hasCert = hasIabCert(iabRec, certKey);
                           const yr = getIabCertPassYear(iabRec, certKey);
                           detailText = hasCert ? `Ada (Tahun Lulus: ${yr})` : 'Tiada';

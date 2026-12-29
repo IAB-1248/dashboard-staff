@@ -187,8 +187,11 @@ export async function saveSystemSettings(data: {
   programManagementRoleCategories?: string[];
   consultationTypeCategories?: string[];
   consultationRoleCategories?: string[];
+  consultationLevelCategories?: string[];
   researchCategoryCategories?: string[];
+  researchLevelCategories?: string[];
   writingCategoryCategories?: string[];
+  writingLevelCategories?: string[];
   programEvaluationCenterCategories?: string[];
   evaluationRoleCategories?: string[];
   thinkTankLevelCategories?: string[];
@@ -275,11 +278,20 @@ export async function saveSystemSettings(data: {
   const safeConsultRoles = data.consultationRoleCategories
     ? cleanList(data.consultationRoleCategories, 60)
     : undefined;
+  const safeConsultLevels = data.consultationLevelCategories
+    ? cleanList(data.consultationLevelCategories, 40)
+    : undefined;
   const safeResearchCats = data.researchCategoryCategories
     ? cleanList(data.researchCategoryCategories, 40)
     : undefined;
+  const safeResearchLevels = data.researchLevelCategories
+    ? cleanList(data.researchLevelCategories, 40)
+    : undefined;
   const safeWritingCats = data.writingCategoryCategories
     ? cleanList(data.writingCategoryCategories, 40)
+    : undefined;
+  const safeWritingLevels = data.writingLevelCategories
+    ? cleanList(data.writingLevelCategories, 40)
     : undefined;
   const safeEvalCenters = data.programEvaluationCenterCategories
     ? cleanList(data.programEvaluationCenterCategories, 60)
@@ -356,8 +368,11 @@ export async function saveSystemSettings(data: {
   if (safeProgMgmtRoles) optionalPayload.programManagementRoleCategories = safeProgMgmtRoles;
   if (safeConsultTypes) optionalPayload.consultationTypeCategories = safeConsultTypes;
   if (safeConsultRoles) optionalPayload.consultationRoleCategories = safeConsultRoles;
+  if (safeConsultLevels) optionalPayload.consultationLevelCategories = safeConsultLevels;
   if (safeResearchCats) optionalPayload.researchCategoryCategories = safeResearchCats;
+  if (safeResearchLevels) optionalPayload.researchLevelCategories = safeResearchLevels;
   if (safeWritingCats) optionalPayload.writingCategoryCategories = safeWritingCats;
+  if (safeWritingLevels) optionalPayload.writingLevelCategories = safeWritingLevels;
   if (safeEvalCenters) optionalPayload.programEvaluationCenterCategories = safeEvalCenters;
   if (safeEvalRoles) optionalPayload.evaluationRoleCategories = safeEvalRoles;
   if (safeThinkLevels) optionalPayload.thinkTankLevelCategories = safeThinkLevels;
@@ -407,8 +422,11 @@ export async function saveSystemSettings(data: {
     programManagementRoleCategories: 40,
     consultationTypeCategories: 40,
     consultationRoleCategories: 60,
+    consultationLevelCategories: 40,
     researchCategoryCategories: 40,
+    researchLevelCategories: 40,
     writingCategoryCategories: 40,
+    writingLevelCategories: 40,
     programEvaluationCenterCategories: 60,
     evaluationRoleCategories: 40,
     thinkTankLevelCategories: 40,
@@ -2275,7 +2293,8 @@ function buildScopedStaffSubQuery(
     | 'publications'
     | 'certificates'
     | 'digital_expertise_entries'
-    | 'external_contributions',
+    | 'external_contributions'
+    | 'attended_courses',
   staffId: string,
   viewer?: UserAccount | null
 ) {
@@ -2292,7 +2311,8 @@ function buildScopedStaffSubQuery(
   if (
     (viewer.role === 'L3' || viewer.role === 'L4') &&
     collectionName !== 'certificates' &&
-    collectionName !== 'external_contributions'
+    collectionName !== 'external_contributions' &&
+    collectionName !== 'attended_courses'
   ) {
     return query(col, where('status', '==', 'active'));
   }
@@ -2443,6 +2463,7 @@ export async function getStaffProfileBundle(
   publications: Publication[];
   certificates: Certificate[];
   externalContributions: ExternalContributionRecord[];
+  attendedCourses: AttendedCourseRecord[];
   photo: ProfilePhoto | null;
 }> {
   try {
@@ -2473,6 +2494,9 @@ export async function getStaffProfileBundle(
       : null;
     const digEntryQuery = buildScopedStaffSubQuery('digital_expertise_entries', staffId, viewer);
     const extContribQuery = buildScopedStaffSubQuery('external_contributions', staffId, viewer);
+    const attendedCoursesQuery = canAccessPiiAndCerts
+      ? buildScopedStaffSubQuery('attended_courses', staffId, viewer)
+      : null;
 
     const [
       qualSnap,
@@ -2487,6 +2511,7 @@ export async function getStaffProfileBundle(
       pubSnap,
       certSnap,
       extContribSnap,
+      attendedCoursesSnap,
       photoSnap,
     ] = await Promise.all([
       qualQuery ? getDocs(qualQuery) : Promise.resolve(null),
@@ -2501,6 +2526,7 @@ export async function getStaffProfileBundle(
       pubQuery ? getDocs(pubQuery) : Promise.resolve(null),
       certQuery ? getDocs(certQuery).catch(() => null) : Promise.resolve(null),
       extContribQuery ? getDocs(extContribQuery).catch(() => null) : Promise.resolve(null),
+      attendedCoursesQuery ? getDocs(attendedCoursesQuery).catch(() => null) : Promise.resolve(null),
       getDoc(doc(db, 'profile_photos', staffId)).catch(() => null),
     ]);
 
@@ -2517,6 +2543,14 @@ export async function getStaffProfileBundle(
           extContribSnap.docs
             .map((d) => d.data() as ExternalContributionRecord)
             .filter((ec) => ec.staffId === staffId && ec.status === 'active')
+        )
+      : [];
+
+    const staffAttendedCourses = attendedCoursesSnap
+      ? sortAttendedCoursesDesc(
+          attendedCoursesSnap.docs
+            .map((d) => d.data() as AttendedCourseRecord)
+            .filter((ac) => ac.staffId === staffId && ac.status === 'active')
         )
       : [];
 
@@ -2558,6 +2592,7 @@ export async function getStaffProfileBundle(
             .filter((c) => c.staffId === staffId && c.status === 'active')
         : [],
       externalContributions: staffExternalContribs,
+      attendedCourses: staffAttendedCourses,
       photo: photoSnap && photoSnap.exists() ? (photoSnap.data() as ProfilePhoto) : null,
     };
   } catch (err) {
@@ -4314,6 +4349,7 @@ export async function addOrUpdatePublication(
     publisherOrVenue: String(pub.publisherOrVenue || '').trim().slice(0, 200),
     year: String(pub.year || '').trim().slice(0, 10),
     achievement: String(pub.achievement || 'Tidak Berkenaan').trim().slice(0, 200) || 'Tidak Berkenaan',
+    level: String(pub.level || '').trim().slice(0, 100),
     url: String(pub.url || '').trim().slice(0, 500),
     description: String(pub.description || '').trim().slice(0, 1000),
     status: pub.status === 'archived' ? ('archived' as const) : ('active' as const),
@@ -4334,6 +4370,7 @@ export async function addOrUpdatePublication(
         publisherOrVenue: safePub.publisherOrVenue,
         year: safePub.year,
         achievement: safePub.achievement,
+        level: safePub.level,
         url: safePub.url,
         description: safePub.description,
         status: safePub.status,
@@ -5322,6 +5359,7 @@ export function sanitizeConsultations(list: ConsultationRecord[]): ConsultationR
       organization: clipUtf8(item.organization, 200),
       consultationType: clipUtf8(item.consultationType, 100),
       role: clipUtf8(item.role, 80),
+      ...(item.level ? { level: clipUtf8(item.level, 100) } : {}),
       year: clipUtf8(item.year, 16),
       impact: clipUtf8(item.impact, 500),
       ...(item.updatedAt ? { updatedAt: clipUtf8(item.updatedAt, 48) } : {}),

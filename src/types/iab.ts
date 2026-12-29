@@ -315,6 +315,7 @@ export interface Publication {
   title: string;
   publisherOrVenue: string;
   year: string;
+  level?: string;
   achievement?: string;
   url: string;
   description: string;
@@ -452,8 +453,11 @@ export interface SystemSetting {
   programManagementRoleCategories?: string[];
   consultationTypeCategories?: string[];
   consultationRoleCategories?: string[];
+  consultationLevelCategories?: string[];
   researchCategoryCategories?: string[];
+  researchLevelCategories?: string[];
   writingCategoryCategories?: string[];
+  writingLevelCategories?: string[];
   programEvaluationCenterCategories?: string[];
   evaluationRoleCategories?: string[];
   thinkTankLevelCategories?: string[];
@@ -507,6 +511,7 @@ export interface ConsultationRecord {
   organization: string;
   consultationType: string;
   role: string;
+  level?: string;
   year: string;
   impact: string;
   updatedAt?: string;

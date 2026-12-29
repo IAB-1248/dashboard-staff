@@ -1194,3 +1194,13 @@ export const ATTENDED_COURSE_LEVELS: string[] = [
   'Zon',
   'Sekolah',
 ];
+
+export const FUNCTION_LEVEL_OPTIONS: string[] = [
+  'Antarabangsa',
+  'Kebangsaan',
+  'Negeri',
+  'Daerah',
+  'Zon',
+  'Sekolah',
+  'Komuniti',
+];

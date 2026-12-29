@@ -23,6 +23,7 @@ import { useToast } from '../components/Toast';
 import { ResearchPublicationAnalyticsView } from '../components/analytics/FunctionsAnalytics';
 import {
   DEFAULT_PUBLICATION_YEARS,
+  FUNCTION_LEVEL_OPTIONS,
   RESEARCH_PUBLICATION_TYPES,
   WRITING_PUBLICATION_TYPES,
   formatKemaskiniTimestamp,
@@ -89,8 +90,19 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
       : [...WRITING_PUBLICATION_TYPES];
   }, [mode, sysSettings?.researchCategoryCategories, sysSettings?.writingCategoryCategories]);
 
+  const allowedLevels = useMemo(() => {
+    if (mode === 'penyelidikan') {
+      return sysSettings?.researchLevelCategories?.length
+        ? sysSettings.researchLevelCategories
+        : [...FUNCTION_LEVEL_OPTIONS];
+    }
+    return sysSettings?.writingLevelCategories?.length
+      ? sysSettings.writingLevelCategories
+      : [...FUNCTION_LEVEL_OPTIONS];
+  }, [mode, sysSettings?.researchLevelCategories, sysSettings?.writingLevelCategories]);
+
   const [pubSort, setPubSort] = useState<{
-    key: 'default' | 'type' | 'title' | 'year' | 'achievement';
+    key: 'default' | 'type' | 'level' | 'title' | 'year' | 'achievement';
     dir: 'asc' | 'desc';
   }>({ key: 'default', dir: 'asc' });
 
@@ -98,6 +110,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   const [showPubForm, setShowPubForm] = useState(false);
   const [editingPubId, setEditingPubId] = useState<string | null>(null);
   const [pType, setPType] = useState<PublicationType>(allowedTypes[0] || '');
+  const [pLevel, setPLevel] = useState<string>(allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]);
   const [pTitle, setPTitle] = useState('');
   const [pVenue, setPVenue] = useState('');
   const [pYear, setPYear] = useState('');
@@ -116,9 +129,10 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
 
   useEffect(() => {
     setPType(allowedTypes[0] || '');
+    setPLevel(allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]);
     setPubSort({ key: 'default', dir: 'asc' });
     setActiveTab('records');
-  }, [mode, allowedTypes]);
+  }, [mode, allowedTypes, allowedLevels]);
 
   useEffect(() => {
     if (!selectedStaffId && userAccount.staffId) {
@@ -172,6 +186,9 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
       if (pubSort.key === 'type') {
         return a.type.localeCompare(b.type) * factor;
       }
+      if (pubSort.key === 'level') {
+        return String(a.level || '').localeCompare(String(b.level || '')) * factor;
+      }
       return a.title.localeCompare(b.title) * factor;
     });
   }, [filteredPublications, pubSort]);
@@ -199,8 +216,8 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   const handleSavePublication = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit || !selectedStaffId) return;
-    if (!pTitle.trim() || !pYear.trim()) {
-      showToast('error', 'Sila lengkapkan Tajuk dan Tahun.');
+    if (!pTitle.trim() || !pYear.trim() || !pLevel.trim()) {
+      showToast('error', 'Sila lengkapkan Tajuk, Peringkat dan Tahun.');
       return;
     }
 
@@ -216,6 +233,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
           centerId: activeProfile?.centerId || userAccount.centerId || '',
           departmentId: activeProfile?.departmentId || userAccount.departmentId || '',
           type: pType,
+          level: pLevel.trim(),
           title: pTitle.trim(),
           publisherOrVenue: pVenue.trim(),
           year: pYear.trim(),
@@ -235,6 +253,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
       );
       setShowPubForm(false);
       setEditingPubId(null);
+      setPLevel(allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]);
       setPTitle('');
       setPVenue('');
       setPYear('');
@@ -369,6 +388,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                 onClick={() => {
                   setEditingPubId(null);
                   setPType(allowedTypes[0]);
+                  setPLevel(allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]);
                   setPTitle('');
                   setPVenue('');
                   setPYear(currentYear);
@@ -409,6 +429,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                     {(
                       [
                         ['type', 'Kategori'],
+                        ['level', 'Peringkat'],
                         ['title', 'Tajuk'],
                         ['year', 'Tahun'],
                         ['achievement', 'Pencapaian'],
@@ -463,6 +484,9 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                       <td className="py-3 px-4 font-semibold text-[#9D741E] whitespace-nowrap align-top">
                         {p.type}
                       </td>
+                      <td className="py-3 px-4 text-slate-700 whitespace-nowrap align-top">
+                        {p.level || '-'}
+                      </td>
                       <td className="py-3 px-4 align-top">
                         <div className="font-bold text-[#0B1F3B]">{p.title}</div>
                         {p.publisherOrVenue && (
@@ -504,6 +528,9 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                               onClick={() => {
                                 setEditingPubId(p.id);
                                 setPType(p.type);
+                                setPLevel(
+                                  p.level || allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]
+                                );
                                 setPTitle(p.title);
                                 setPVenue(p.publisherOrVenue || '');
                                 setPYear(p.year);
@@ -605,18 +632,20 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tahun *</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Peringkat *</label>
                   <select
                     required
-                    value={pYear}
-                    onChange={(e) => setPYear(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono-tabular"
+                    value={pLevel}
+                    onChange={(e) => setPLevel(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
-                    <option value="">-- Pilih Tahun --</option>
-                    {pYear && !pubYearOptions.includes(pYear) && <option value={pYear}>{pYear}</option>}
-                    {pubYearOptions.map((yr) => (
-                      <option key={yr} value={yr}>
-                        {yr}
+                    <option value="">-- Pilih Peringkat --</option>
+                    {pLevel && !allowedLevels.includes(pLevel) && (
+                      <option value={pLevel}>{pLevel}</option>
+                    )}
+                    {allowedLevels.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
                       </option>
                     ))}
                   </select>
@@ -635,6 +664,23 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                     }
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tahun *</label>
+                  <select
+                    required
+                    value={pYear}
+                    onChange={(e) => setPYear(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono-tabular"
+                  >
+                    <option value="">-- Pilih Tahun --</option>
+                    {pYear && !pubYearOptions.includes(pYear) && <option value={pYear}>{pYear}</option>}
+                    {pubYearOptions.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Pencapaian</label>
@@ -662,7 +708,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     {mode === 'penyelidikan' ? 'Pautan (URL)' : 'Pautan Penerbitan (URL)'}
                   </label>
@@ -707,7 +753,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
               ? 'Urus Senarai Pilihan Penyelidikan (Admin)'
               : 'Urus Senarai Pilihan Penerbitan (Admin)'
           }
-          description="Tambah, sunting atau padam pilihan Kategori dan Tahun."
+          description="Tambah, sunting atau padam pilihan Kategori, Peringkat dan Tahun."
           tabs={[
             {
               key: 'category',
@@ -715,6 +761,12 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
               placeholder:
                 mode === 'penyelidikan' ? 'Contoh: Penyelidikan' : 'Contoh: Artikel Jurnal',
               items: allowedTypes,
+            },
+            {
+              key: 'level',
+              label: 'Peringkat',
+              placeholder: 'Contoh: Kebangsaan',
+              items: allowedLevels,
             },
             {
               key: 'year',
@@ -729,10 +781,12 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                 mode === 'penyelidikan'
                   ? {
                       researchCategoryCategories: updatedByKey.category || [],
+                      researchLevelCategories: updatedByKey.level || [],
                       publicationYears: updatedByKey.year || [],
                     }
                   : {
                       writingCategoryCategories: updatedByKey.category || [],
+                      writingLevelCategories: updatedByKey.level || [],
                       publicationYears: updatedByKey.year || [],
                     };
               await saveSystemSettings(payload);

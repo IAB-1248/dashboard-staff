@@ -12,9 +12,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertTriangle, Award, Briefcase, Cpu, Info, Layers, Search, Users } from 'lucide-react';
+import { AlertTriangle, Award, Briefcase, CalendarDays, Cpu, Info, Layers, Search, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  ATTENDED_COURSE_LEVELS,
   DEFAULT_APPLICATION_SKILL_CATEGORIES,
   DEFAULT_EXPERTISE_CATEGORIES,
   DEFAULT_KNOWLEDGE_SKILL_CATEGORIES,
@@ -34,6 +35,7 @@ import {
   getSystemSettings,
 } from '../services/firestoreService';
 import type {
+  AttendedCourseRecord,
   CompetencyItem,
   CompetencyRecord,
   Department,
@@ -54,6 +56,7 @@ interface CapacityAnalysisPageProps {
   competencyRecords?: CompetencyRecord[];
   digitalExpertiseRecords?: DigitalExpertiseRecord[];
   iabCompetencyRecords?: IabCompetencyRecord[];
+  attendedCourseRecords?: AttendedCourseRecord[];
   sysSettings?: SystemSetting | null;
   departments: Department[];
 }
@@ -78,6 +81,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   competencyRecords = [],
   digitalExpertiseRecords = [],
   iabCompetencyRecords = [],
+  attendedCourseRecords = [],
   sysSettings: propSysSettings,
   departments,
 }) => {
@@ -94,6 +98,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   const [staffFilter, setStaffFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [skillTypeView, setSkillTypeView] = useState<'ALL' | 'aplikasi' | 'pengetahuan'>('ALL');
+  const [courseYearFilter, setCourseYearFilter] = useState('ALL');
 
   const sysSettings = propSysSettings || localSettings;
 
@@ -182,6 +187,17 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     }
     return m;
   }, [iabCompetencyRecords]);
+
+  const attendedCourseMap = useMemo(() => {
+    const m = new Map<string, AttendedCourseRecord[]>();
+    for (const rec of attendedCourseRecords) {
+      if (rec.status === 'archived') continue;
+      const list = m.get(rec.staffId) || [];
+      list.push(rec);
+      m.set(rec.staffId, list);
+    }
+    return m;
+  }, [attendedCourseRecords]);
 
   const expertiseCategories = sysSettings?.expertiseCategories?.length
     ? sysSettings.expertiseCategories
@@ -273,12 +289,15 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               `${de.categoryCode} ${de.categoryName} ${de.domainCode} ${de.domainName} ${de.subExpertise} ${de.details}`
           )
           .join(' ');
-        const hay = `${p.fullName || ''} ${p.staffId || ''} ${p.position || ''} ${p.departmentName || ''} ${digitalHay}`.toLowerCase();
+        const courseHay = (attendedCourseMap.get(p.staffId) || [])
+          .map((c) => `${c.courseName} ${c.level} ${c.organizer} ${c.year}`)
+          .join(' ');
+        const hay = `${p.fullName || ''} ${p.staffId || ''} ${p.position || ''} ${p.departmentName || ''} ${digitalHay} ${courseHay}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [roleScopedStaffOptions, digitalExpMap, categoryFilter, staffFilter, searchQuery]);
+  }, [roleScopedStaffOptions, digitalExpMap, attendedCourseMap, categoryFilter, staffFilter, searchQuery]);
 
   const totalDenominator = scopedProfiles.length;
   const filledExpertiseCount = scopedProfiles.filter(
@@ -786,6 +805,125 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
 
   const topCategoriesForHeatmap = expertiseCategories.slice(0, 6);
 
+  // =========================================================
+  // BAHAGIAN 4: KURSUS DIHADIRI
+  // =========================================================
+  const attendedCourseYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const p of scopedProfiles) {
+      for (const c of attendedCourseMap.get(p.staffId) || []) {
+        if (/^\d{4}$/.test(String(c.year || '').trim())) {
+          years.add(String(c.year).trim());
+        }
+      }
+    }
+    return Array.from(years).sort((a, b) => Number(b) - Number(a));
+  }, [scopedProfiles, attendedCourseMap]);
+
+  const attendedCourseAnalytics = useMemo(() => {
+    const levels = sysSettings?.attendedCourseLevels?.length
+      ? sysSettings.attendedCourseLevels
+      : ATTENDED_COURSE_LEVELS;
+    const levelMap = new Map<string, { name: string; kursus: number; hari: number; pegawai: Set<string> }>();
+    for (const lvl of levels) {
+      levelMap.set(lvl, { name: lvl, kursus: 0, hari: 0, pegawai: new Set<string>() });
+    }
+
+    const yearMap = new Map<string, { year: string; kursus: number; hari: number; pegawai: Set<string> }>();
+    let staffWithCourses = 0;
+    let totalCourses = 0;
+    let totalDays = 0;
+    let internationalCount = 0;
+    let nationalCount = 0;
+    let withEvidenceCount = 0;
+
+    for (const p of scopedProfiles) {
+      const courses = (attendedCourseMap.get(p.staffId) || []).filter(
+        (c) => courseYearFilter === 'ALL' || String(c.year || '').trim() === courseYearFilter
+      );
+      if (courses.length > 0) staffWithCourses += 1;
+      for (const c of courses) {
+        totalCourses += 1;
+        totalDays += c.durationDays || 0;
+        if (c.evidenceDriveFileId || c.evidenceUrl?.trim()) withEvidenceCount += 1;
+        const lvl = c.level?.trim() || 'Lain-lain';
+        const lowerLvl = lvl.toLowerCase();
+        if (lowerLvl.includes('antarabangsa')) internationalCount += 1;
+        if (lowerLvl.includes('kebangsaan')) nationalCount += 1;
+
+        const lvlEntry = levelMap.get(lvl) || {
+          name: lvl,
+          kursus: 0,
+          hari: 0,
+          pegawai: new Set<string>(),
+        };
+        lvlEntry.kursus += 1;
+        lvlEntry.hari += c.durationDays || 0;
+        lvlEntry.pegawai.add(p.staffId);
+        levelMap.set(lvl, lvlEntry);
+
+        const yr = String(c.year || '').trim() || 'Lain-lain';
+        const yrEntry = yearMap.get(yr) || {
+          year: yr,
+          kursus: 0,
+          hari: 0,
+          pegawai: new Set<string>(),
+        };
+        yrEntry.kursus += 1;
+        yrEntry.hari += c.durationDays || 0;
+        yrEntry.pegawai.add(p.staffId);
+        yearMap.set(yr, yrEntry);
+      }
+    }
+
+    const levelChartData = Array.from(levelMap.values())
+      .map((entry) => ({
+        name: entry.name,
+        kursus: entry.kursus,
+        hari: entry.hari,
+        pegawai: entry.pegawai.size,
+      }))
+      .filter((x) => x.kursus > 0);
+
+    const yearChartData = Array.from(yearMap.values())
+      .map((entry) => ({
+        year: entry.year,
+        kursus: entry.kursus,
+        hari: entry.hari,
+        pegawai: entry.pegawai.size,
+      }))
+      .sort((a, b) => a.year.localeCompare(b.year));
+
+    return {
+      staffWithCourses,
+      totalCourses,
+      totalDays,
+      avgDaysPerParticipant:
+        staffWithCourses > 0 ? Math.round((totalDays / staffWithCourses) * 10) / 10 : 0,
+      internationalCount,
+      nationalCount,
+      withEvidenceCount,
+      levelChartData,
+      yearChartData,
+    };
+  }, [scopedProfiles, attendedCourseMap, courseYearFilter, sysSettings?.attendedCourseLevels]);
+
+  const attendedCourseOverallStaffCount = useMemo(
+    () => scopedProfiles.filter((p) => (attendedCourseMap.get(p.staffId)?.length || 0) > 0).length,
+    [scopedProfiles, attendedCourseMap]
+  );
+
+  const attendedCourseOverallTotals = useMemo(() => {
+    let courses = 0;
+    let days = 0;
+    for (const p of scopedProfiles) {
+      const list = attendedCourseMap.get(p.staffId) || [];
+      courses += list.length;
+      days += list.reduce((s, c) => s + (c.durationDays || 0), 0);
+    }
+    return { courses, days };
+  }, [scopedProfiles, attendedCourseMap]);
+
   return (
     <div className="space-y-8">
       {/* Header, Filters & Methodology Bar */}
@@ -881,7 +1019,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
         </div>
 
         {/* Summary Overview Metrics */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70">
             <div className="flex items-center justify-between">
               <p className="text-xs font-medium text-slate-600">Jumlah Pegawai (Skop)</p>
@@ -942,6 +1080,22 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               {unfilledExpertiseCount} belum isi Kepakaran Utama Digital &amp; AI
             </p>
           </div>
+
+          <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-emerald-900">Kursus Dihadiri</p>
+              <CalendarDays className="w-4 h-4 text-emerald-600" />
+            </div>
+            <p className="text-2xl font-extrabold text-emerald-950 font-mono-tabular mt-1.5">
+              {attendedCourseOverallStaffCount}{' '}
+              <span className="text-xs font-semibold text-emerald-700">
+                ({pct(attendedCourseOverallStaffCount, totalDenominator)}%)
+              </span>
+            </p>
+            <p className="text-[11px] text-emerald-700/80 mt-0.5 font-mono-tabular">
+              {attendedCourseOverallTotals.courses} kursus · {attendedCourseOverallTotals.days} hari latihan
+            </p>
+          </div>
         </div>
 
         {/* Denominator & Quality Banner */}
@@ -951,7 +1105,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               <Info className="w-4 h-4 text-[#0B1F3B] shrink-0 mt-0.5" />
               <span>
                 <strong className="text-[#0B1F3B]">Kaedah Pengiraan:</strong> Peratusan kapasiti dan kepakaran utama digital &amp; AI dikira berdasarkan{' '}
-                <strong className="font-mono-tabular">{totalDenominator}</strong> pegawai dalam skop semasa ({filledExpertiseCount} mengisi Kepakaran Utama Digital &amp; AI).
+                <strong className="font-mono-tabular">{totalDenominator}</strong> pegawai dalam skop semasa ({filledExpertiseCount} mengisi Kepakaran Utama Digital &amp; AI, {attendedCourseOverallStaffCount} mempunyai rekod Kursus Dihadiri).
               </span>
             </div>
             <span className="text-[11px] text-slate-500 font-mono-tabular shrink-0">
@@ -1815,6 +1969,231 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               </table>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* ========================================================= */}
+      {/* BAHAGIAN 4: REKOD KURSUS DIHADIRI                         */}
+      {/* ========================================================= */}
+      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#0F766E] to-[#1D4ED8] text-white flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+              <CalendarDays className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold tracking-wide uppercase">
+                BAHAGIAN 4: KURSUS DIHADIRI (PROGRAM / LATIHAN / KURSUS / SEMINAR)
+              </h2>
+              <p className="text-xs text-teal-50">
+                Analitik penyertaan latihan, taburan peringkat program, jumlah hari latihan serta liputan mengikut jabatan
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <select
+              value={courseYearFilter}
+              onChange={(e) => setCourseYearFilter(e.target.value)}
+              aria-label="Tapis Tahun Kursus Dihadiri"
+              className="px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-white rounded-lg border border-white/40"
+            >
+              <option value="ALL">Semua Tahun</option>
+              {attendedCourseYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  Tahun {yr}
+                </option>
+              ))}
+            </select>
+            <div className="text-xs font-mono-tabular bg-white/15 px-3 py-1.5 rounded-lg">
+              {attendedCourseAnalytics.staffWithCourses} / {totalDenominator} Pegawai
+            </div>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-6">
+          {/* 4 Flashcards Kursus Dihadiri */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="border border-teal-200 bg-teal-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-teal-800">Pegawai Berkursus</p>
+              <p className="text-2xl font-extrabold text-teal-950 font-mono-tabular mt-1">
+                {attendedCourseAnalytics.staffWithCourses}{' '}
+                <span className="text-xs font-semibold text-teal-700">
+                  ({pct(attendedCourseAnalytics.staffWithCourses, totalDenominator)}%)
+                </span>
+              </p>
+              <p className="text-[11px] text-teal-700/80 mt-1">
+                Daripada {totalDenominator} pegawai dalam skop
+              </p>
+            </div>
+
+            <div className="border border-sky-200 bg-sky-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-sky-800">Jumlah Rekod Kursus</p>
+              <p className="text-2xl font-extrabold text-sky-950 font-mono-tabular mt-1">
+                {attendedCourseAnalytics.totalCourses}
+              </p>
+              <p className="text-[11px] text-sky-700/80 mt-1">
+                {attendedCourseAnalytics.withEvidenceCount} rekod dilampirkan bukti/sijil
+              </p>
+            </div>
+
+            <div className="border border-amber-200 bg-amber-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-amber-800">Jumlah Hari Latihan</p>
+              <p className="text-2xl font-extrabold text-amber-950 font-mono-tabular mt-1">
+                {attendedCourseAnalytics.totalDays} hari
+              </p>
+              <p className="text-[11px] text-amber-700/80 mt-1">
+                Purata {attendedCourseAnalytics.avgDaysPerParticipant} hari / peserta aktif
+              </p>
+            </div>
+
+            <div className="border border-indigo-200 bg-indigo-50/60 rounded-xl p-4">
+              <p className="text-xs font-semibold text-indigo-800">Antarabangsa &amp; Kebangsaan</p>
+              <p className="text-2xl font-extrabold text-indigo-950 font-mono-tabular mt-1">
+                {attendedCourseAnalytics.internationalCount + attendedCourseAnalytics.nationalCount}
+              </p>
+              <p className="text-[11px] text-indigo-700/80 mt-1">
+                Antarabangsa: {attendedCourseAnalytics.internationalCount} · Kebangsaan:{' '}
+                {attendedCourseAnalytics.nationalCount}
+              </p>
+            </div>
+          </div>
+
+          {/* Graf Kursus Dihadiri */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Taburan Kursus Dihadiri Mengikut Peringkat
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Bilangan kursus, pegawai terlibat dan jumlah hari latihan mengikut peringkat penganjuran
+              </p>
+              {attendedCourseAnalytics.levelChartData.length === 0 ? (
+                <div className="h-72 flex items-center justify-center bg-slate-50 border border-dashed border-slate-300 rounded-lg text-xs text-slate-500">
+                  Belum ada rekod Kursus Dihadiri dalam skop dan tahun ini.
+                </div>
+              ) : (
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={attendedCourseAnalytics.levelChartData}
+                      margin={{ top: 8, right: 12, left: -12, bottom: 8 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="kursus" name="Bil. Kursus" fill="#0F766E" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="pegawai" name="Bil. Pegawai" fill="#1D4ED8" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="hari" name="Jumlah Hari" fill="#C69738" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+
+            <div className="border border-slate-200 rounded-xl p-5 min-w-0">
+              <h3 className="text-sm font-bold text-[#0B1F3B]">
+                Trend Penyertaan Kursus Mengikut Tahun
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Jumlah kursus dan hari latihan pegawai mengikut tahun pelaksanaan
+              </p>
+              {attendedCourseAnalytics.yearChartData.length === 0 ? (
+                <div className="h-72 flex items-center justify-center bg-slate-50 border border-dashed border-slate-300 rounded-lg text-xs text-slate-500">
+                  Belum ada rekod Kursus Dihadiri dalam skop ini.
+                </div>
+              ) : (
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={attendedCourseAnalytics.yearChartData}
+                      margin={{ top: 8, right: 12, left: -12, bottom: 8 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis dataKey="year" tick={{ fontSize: 11 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="kursus" name="Bil. Kursus" fill="#0B1F3B" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="hari" name="Jumlah Hari" fill="#0D9488" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Jadual Ringkasan Mengikut Jabatan */}
+          {activeDepts.length > 0 && (
+            <div className="border border-slate-200 rounded-xl p-5 space-y-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#0B1F3B]">
+                  Ringkasan Kursus Dihadiri Mengikut Jabatan
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Pecahan penyertaan dan jumlah hari latihan pegawai di setiap jabatan dalam skop
+                </p>
+              </div>
+              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr>
+                      <th className="py-2.5 px-3 font-semibold">Jabatan</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Pegawai (Skop)</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Pegawai Berkursus</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Bil. Kursus</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Jumlah Hari</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Purata Hari / Staf</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {activeDepts.map((dept) => {
+                      const deptStaff = scopedProfiles.filter((p) => p.departmentId === dept.id);
+                      let deptCourseCount = 0;
+                      let deptDayCount = 0;
+                      let deptStaffParticipating = 0;
+                      for (const p of deptStaff) {
+                        const list = (attendedCourseMap.get(p.staffId) || []).filter(
+                          (c) =>
+                            courseYearFilter === 'ALL' ||
+                            String(c.year || '').trim() === courseYearFilter
+                        );
+                        if (list.length > 0) deptStaffParticipating += 1;
+                        deptCourseCount += list.length;
+                        deptDayCount += list.reduce((s, c) => s + (c.durationDays || 0), 0);
+                      }
+                      const avgPerStaff =
+                        deptStaff.length > 0
+                          ? Math.round((deptDayCount / deptStaff.length) * 10) / 10
+                          : 0;
+                      return (
+                        <tr key={dept.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-3 font-semibold text-[#0B1F3B]">{dept.name}</td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular">
+                            {deptStaff.length}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular">
+                            {deptStaffParticipating} ({pct(deptStaffParticipating, deptStaff.length)}%)
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold">
+                            {deptCourseCount}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular">
+                            {deptDayCount} hari
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono-tabular">
+                            {avgPerStaff} hari
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </section>
     </div>
