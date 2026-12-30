@@ -19,7 +19,6 @@ import {
   Clock,
   Edit3,
   ExternalLink,
-  Eye,
   FileText,
   Filter,
   History,
@@ -29,13 +28,13 @@ import {
   Plus,
   Search,
   Settings,
-  Trash2,
   Upload,
   Users,
   X,
 } from 'lucide-react';
 import { AdminCatalogModal } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { KemaskiniIconActions } from '../components/KemaskiniTableControls';
 import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { useToast } from '../components/Toast';
 import {
@@ -700,47 +699,18 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
       .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'ms'));
   }, [profiles, userAccount]);
 
-  const renderRecordActions = (rec: AttendedCourseRecord, compact = false) => {
+  const renderRecordActions = (rec: AttendedCourseRecord) => {
     const editable = canManageRecord(rec);
-    const btnPad = compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs';
     return (
-      <div
-        className={`flex items-center justify-end gap-1 ${
-          compact ? 'flex-wrap' : 'shrink-0 gap-1.5'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => setDetailRecord(rec)}
-          className={`inline-flex items-center gap-1 ${btnPad} font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap`}
-          title="Lihat Perincian"
-        >
-          <Eye className="w-3 h-3" />
-          <span>Lihat</span>
-        </button>
-        {editable && (
-          <>
-            <button
-              type="button"
-              onClick={() => openEditModal(rec)}
-              className={`inline-flex items-center gap-1 ${btnPad} font-medium text-[#0B1F3B] bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap`}
-              title="Kemaskini Rekod"
-            >
-              <Edit3 className="w-3 h-3" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeleteTarget(rec)}
-              className={`inline-flex items-center gap-1 ${btnPad} font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors whitespace-nowrap`}
-              title="Padam Rekod"
-            >
-              <Trash2 className="w-3 h-3" />
-              <span>Padam</span>
-            </button>
-          </>
-        )}
-      </div>
+      <KemaskiniIconActions
+        onView={() => setDetailRecord(rec)}
+        canEdit={editable}
+        onEdit={() => openEditModal(rec)}
+        onDelete={() => setDeleteTarget(rec)}
+        viewTitle="Lihat Perincian"
+        editTitle="Kemaskini Rekod"
+        deleteTitle="Padam Rekod"
+      />
     );
   };
 
@@ -1018,13 +988,13 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
               <div className="hidden lg:block">
                 <table className="w-full table-fixed text-left border-collapse">
                   <colgroup>
-                    <col className={isSupervisor ? 'w-[27%]' : 'w-[33%]'} />
+                    <col className={isSupervisor ? 'w-[28%]' : 'w-[35%]'} />
                     {isSupervisor && <col className="w-[14%]" />}
                     <col className={isSupervisor ? 'w-[10%]' : 'w-[11%]'} />
                     <col className={isSupervisor ? 'w-[14%]' : 'w-[15%]'} />
                     <col className={isSupervisor ? 'w-[13%]' : 'w-[15%]'} />
                     <col className={isSupervisor ? 'w-[11%]' : 'w-[13%]'} />
-                    <col className={isSupervisor ? 'w-[11%]' : 'w-[13%]'} />
+                    <col className={isSupervisor ? 'w-[10%]' : 'w-[11%]'} />
                   </colgroup>
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
@@ -1103,7 +1073,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
                             {renderEvidenceLinks(rec, true)}
                           </td>
                           <td className="py-3 px-3 align-top text-right">
-                            {renderRecordActions(rec, true)}
+                            {renderRecordActions(rec)}
                           </td>
                         </tr>
                       );

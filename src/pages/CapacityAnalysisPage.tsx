@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertTriangle, Award, Briefcase, CalendarDays, Cpu, History, Info, Layers, Search, Users } from 'lucide-react';
+import { AlertTriangle, Award, Briefcase, CalendarDays, ChevronDown, ChevronUp, Cpu, History, Info, Layers, Search, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   ATTENDED_COURSE_LEVELS,
@@ -109,6 +109,16 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [skillTypeView, setSkillTypeView] = useState<'ALL' | 'aplikasi' | 'pengetahuan'>('ALL');
   const [courseYearFilter, setCourseYearFilter] = useState('ALL');
+  const [openSections, setOpenSections] = useState<Record<'b1' | 'b2' | 'b3' | 'b4' | 'b5', boolean>>({
+    b1: false,
+    b2: false,
+    b3: false,
+    b4: false,
+    b5: false,
+  });
+  const toggleSection = (key: 'b1' | 'b2' | 'b3' | 'b4' | 'b5') => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const sysSettings = propSysSettings || localSettings;
   const activeDigitalTaxonomy = useMemo(
@@ -1261,7 +1271,19 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
       {/* BAHAGIAN 1: KOMPETENSI IAB                                */}
       {/* ========================================================= */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 bg-gradient-to-r from-[#0B1F3B] to-[#1E3A6D] text-white flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => toggleSection('b1')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleSection('b1');
+            }
+          }}
+          aria-expanded={openSections.b1}
+          className="px-6 py-4 bg-gradient-to-r from-[#0B1F3B] to-[#1E3A6D] text-white flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+        >
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
               <Award className="w-5 h-5 text-[#F5D076]" />
@@ -1275,11 +1297,18 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               </p>
             </div>
           </div>
-          <div className="text-xs font-mono-tabular bg-white/10 px-3 py-1.5 rounded-lg">
-            {filledIabCount} / {totalDenominator} Pegawai Aktif
+          <div className="flex items-center gap-2.5">
+            <div className="text-xs font-mono-tabular bg-white/10 px-3 py-1.5 rounded-lg">
+              {filledIabCount} / {totalDenominator} Pegawai Aktif
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg transition-colors">
+              <span>{openSections.b1 ? 'Sembunyi' : 'Papar'}</span>
+              {openSections.b1 ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </span>
           </div>
         </div>
 
+        {openSections.b1 && (
         <div className="p-6 space-y-6">
           {/* Flashcards Bahagian 1 */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
@@ -1404,13 +1433,26 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             </div>
           </div>
         </div>
+        )}
       </section>
 
       {/* ========================================================= */}
       {/* BAHAGIAN 2: KOMPETENSI DIGITAL & AI                       */}
       {/* ========================================================= */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 bg-gradient-to-r from-[#0F766E] to-[#0284C7] text-white flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => toggleSection('b2')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleSection('b2');
+            }
+          }}
+          aria-expanded={openSections.b2}
+          className="px-6 py-4 bg-gradient-to-r from-[#0F766E] to-[#0284C7] text-white flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+        >
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
               <Cpu className="w-5 h-5 text-white" />
@@ -1425,18 +1467,27 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             </div>
           </div>
 
-          <select
-            value={skillTypeView}
-            onChange={(e) => setSkillTypeView(e.target.value as 'ALL' | 'aplikasi' | 'pengetahuan')}
-            aria-label="Tapis Jenis Kemahiran Digital"
-            className="px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-white rounded-lg border border-white/40"
-          >
-            <option value="ALL">Semua Kemahiran (Aplikasi &amp; Pengetahuan)</option>
-            <option value="aplikasi">Kemahiran Aplikasi Sahaja</option>
-            <option value="pengetahuan">Kemahiran Pengetahuan Sahaja</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              value={skillTypeView}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              onChange={(e) => setSkillTypeView(e.target.value as 'ALL' | 'aplikasi' | 'pengetahuan')}
+              aria-label="Tapis Jenis Kemahiran Digital"
+              className="px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-white rounded-lg border border-white/40"
+            >
+              <option value="ALL">Semua Kemahiran (Aplikasi &amp; Pengetahuan)</option>
+              <option value="aplikasi">Kemahiran Aplikasi Sahaja</option>
+              <option value="pengetahuan">Kemahiran Pengetahuan Sahaja</option>
+            </select>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg transition-colors">
+              <span>{openSections.b2 ? 'Sembunyi' : 'Papar'}</span>
+              {openSections.b2 ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </span>
+          </div>
         </div>
 
+        {openSections.b2 && (
         <div className="p-6 space-y-6">
           {/* Flashcards Bahagian 2 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1780,13 +1831,26 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             </div>
           </div>
         </div>
+        )}
       </section>
 
       {/* ========================================================= */}
       {/* BAHAGIAN 3: KEPAKARAN MENGIKUT FUNGSI                     */}
       {/* ========================================================= */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 bg-gradient-to-r from-[#B45309] to-[#059669] text-white flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => toggleSection('b3')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleSection('b3');
+            }
+          }}
+          aria-expanded={openSections.b3}
+          className="px-6 py-4 bg-gradient-to-r from-[#B45309] to-[#059669] text-white flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+        >
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
               <Briefcase className="w-5 h-5 text-white" />
@@ -1800,19 +1864,26 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs font-mono-tabular bg-white/10 px-3 py-1.5 rounded-lg">
-            <span>Fasilitator: {roleExpCounts.facilitator}</span>
-            <span>·</span>
-            <span>Penceramah: {roleExpCounts.speaker}</span>
-            <span>·</span>
-            <span>Coach: {roleExpCounts.coach}</span>
-            <span>·</span>
-            <span>Mengajar: {roleExpCounts.teachingRecords}</span>
-            <span>·</span>
-            <span>Pencapaian: {roleExpCounts.achievementRecords}</span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono-tabular bg-white/10 px-3 py-1.5 rounded-lg">
+              <span>Fasilitator: {roleExpCounts.facilitator}</span>
+              <span>·</span>
+              <span>Penceramah: {roleExpCounts.speaker}</span>
+              <span>·</span>
+              <span>Coach: {roleExpCounts.coach}</span>
+              <span>·</span>
+              <span>Mengajar: {roleExpCounts.teachingRecords}</span>
+              <span>·</span>
+              <span>Pencapaian: {roleExpCounts.achievementRecords}</span>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg transition-colors">
+              <span>{openSections.b3 ? 'Sembunyi' : 'Papar'}</span>
+              {openSections.b3 ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </span>
           </div>
         </div>
 
+        {openSections.b3 && (
         <div className="p-6 space-y-6">
           {/* 6 Flashcards Fungsi 1-6 */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -2101,13 +2172,26 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             </div>
           </div>
         </div>
+        )}
       </section>
 
       {/* ========================================================= */}
       {/* BAHAGIAN 4: REKOD KURSUS DIHADIRI                         */}
       {/* ========================================================= */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 bg-gradient-to-r from-[#0F766E] to-[#1D4ED8] text-white flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => toggleSection('b4')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleSection('b4');
+            }
+          }}
+          aria-expanded={openSections.b4}
+          className="px-6 py-4 bg-gradient-to-r from-[#0F766E] to-[#1D4ED8] text-white flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+        >
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
               <CalendarDays className="w-5 h-5 text-white" />
@@ -2122,9 +2206,11 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <select
               value={courseYearFilter}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
               onChange={(e) => setCourseYearFilter(e.target.value)}
               aria-label="Tapis Tahun Kursus Dihadiri"
               className="px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-white rounded-lg border border-white/40"
@@ -2139,9 +2225,14 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             <div className="text-xs font-mono-tabular bg-white/15 px-3 py-1.5 rounded-lg">
               {attendedCourseAnalytics.staffWithCourses} / {totalDenominator} Pegawai
             </div>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg transition-colors">
+              <span>{openSections.b4 ? 'Sembunyi' : 'Papar'}</span>
+              {openSections.b4 ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </span>
           </div>
         </div>
 
+        {openSections.b4 && (
         <div className="p-6 space-y-6">
           {/* 4 Flashcards Kursus Dihadiri */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2326,13 +2417,26 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             </div>
           )}
         </div>
+        )}
       </section>
 
       {/* ========================================================= */}
       {/* BAHAGIAN 5: SEJARAH PERKHIDMATAN                        */}
       {/* ========================================================= */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 bg-gradient-to-r from-[#0B1F3B] to-[#1D4ED8] text-white flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => toggleSection('b5')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleSection('b5');
+            }
+          }}
+          aria-expanded={openSections.b5}
+          className="px-6 py-4 bg-gradient-to-r from-[#0B1F3B] to-[#1D4ED8] text-white flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+        >
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
               <History className="w-5 h-5 text-[#F5D076]" />
@@ -2347,11 +2451,18 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             </div>
           </div>
 
-          <div className="text-xs font-mono-tabular bg-white/15 px-3 py-1.5 rounded-lg">
-            {serviceHistoryAnalytics.staffWithHistory} / {totalDenominator} Pegawai
+          <div className="flex items-center gap-2.5">
+            <div className="text-xs font-mono-tabular bg-white/15 px-3 py-1.5 rounded-lg">
+              {serviceHistoryAnalytics.staffWithHistory} / {totalDenominator} Pegawai
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg transition-colors">
+              <span>{openSections.b5 ? 'Sembunyi' : 'Papar'}</span>
+              {openSections.b5 ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </span>
           </div>
         </div>
 
+        {openSections.b5 && (
         <div className="p-6 space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="border border-sky-200 bg-sky-50/60 rounded-xl p-4">
@@ -2527,6 +2638,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             </div>
           )}
         </div>
+        )}
       </section>
     </div>
   );

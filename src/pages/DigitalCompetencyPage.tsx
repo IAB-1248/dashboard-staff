@@ -9,13 +9,20 @@ import {
   Plus,
   Save,
   Settings,
-  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { AdminCatalogModal } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DigitalExpertiseSection } from '../components/DigitalExpertiseSection';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniIconActions,
+  KemaskiniPaginationFooter,
+  KemaskiniRecordDetailModal,
+  toggleRowExpansion,
+} from '../components/KemaskiniTableControls';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { DigitalCompetencyAnalyticsView } from '../components/analytics/CompetencyAnalytics';
@@ -181,6 +188,16 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
   const [adminEditListType, setAdminEditListType] = useState<CompetencySkillType | null>(null);
   const [savingAdminList, setSavingAdminList] = useState(false);
 
+  // Table pagination / expansion / detail view state
+  const [showAllAppComp, setShowAllAppComp] = useState(false);
+  const [showAllKnowComp, setShowAllKnowComp] = useState(false);
+  const [expandedCompRows, setExpandedCompRows] = useState<Record<string, boolean>>({});
+  const [viewingCompItem, setViewingCompItem] = useState<{
+    item: CompetencyItem;
+    index: number;
+    skillType: CompetencySkillType;
+  } | null>(null);
+
   // Cert preview modal
   const [compCertPreview, setCompCertPreview] = useState<{
     title: string;
@@ -204,6 +221,10 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
 
   useEffect(() => {
     setAdminEditMode(false);
+    setShowAllAppComp(false);
+    setShowAllKnowComp(false);
+    setExpandedCompRows({});
+    setViewingCompItem(null);
   }, [selectedStaffId]);
 
   const activeProfile =
@@ -771,132 +792,282 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                 Tiada kemahiran aplikasi direkodkan lagi.
               </div>
             ) : (
-              <div className="overflow-x-auto bg-black/10">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-neutral-700 border-b border-neutral-800 text-[11px] font-semibold uppercase tracking-wider text-white">
-                      <th className="py-2.5 px-4 w-12">Bil.</th>
-                      <th className="py-2.5 px-4">Kemahiran Aplikasi</th>
-                      <th className="py-2.5 px-4 w-28">Tahap</th>
-                      <th className="py-2.5 px-4 w-40">Pengalaman</th>
-                      <th className="py-2.5 px-4 w-36">Sijil Kursus</th>
-                      <th className="py-2.5 px-4 w-52">Tempoh Sah Laku</th>
-                      <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                      {canEdit && <th className="py-2.5 px-4 text-right w-40">Tindakan</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/15 text-xs sm:text-sm">
-                    {indexedAppCompetencies.map(({ item, index }, rowNum) => {
-                      const isUploaded = Boolean(item.certificateDriveFileId);
-                      const hasValidity = Boolean(
-                        item.hasCertificate &&
-                          item.hasValidityPeriod &&
-                          item.certificateStartDate &&
-                          item.certificateEndDate
-                      );
-                      const validityLabel = hasValidity
-                        ? item.certificateValidityDuration ||
-                          computeValidityDuration(
-                            item.certificateStartDate || '',
-                            item.certificateEndDate || ''
-                          ).label
-                        : 'TIDAK BERKENAAN';
-                      const todayIso = new Date().toISOString().slice(0, 10);
-                      const isExpired = hasValidity && (item.certificateEndDate || '') < todayIso;
+              (() => {
+                const visibleApp = showAllAppComp
+                  ? indexedAppCompetencies
+                  : indexedAppCompetencies.slice(0, KEMASKINI_INITIAL_ROWS);
+                const todayIso = new Date().toISOString().slice(0, 10);
+                return (
+                  <>
+                    <div className="lg:hidden divide-y divide-black/15 bg-black/10">
+                      {visibleApp.map(({ item, index }, rowNum) => {
+                        const isUploaded = Boolean(item.certificateDriveFileId);
+                        const hasValidity = Boolean(
+                          item.hasCertificate &&
+                            item.hasValidityPeriod &&
+                            item.certificateStartDate &&
+                            item.certificateEndDate
+                        );
+                        const validityLabel = hasValidity
+                          ? item.certificateValidityDuration ||
+                            computeValidityDuration(
+                              item.certificateStartDate || '',
+                              item.certificateEndDate || ''
+                            ).label
+                          : 'TIDAK BERKENAAN';
+                        const isExpired =
+                          hasValidity && (item.certificateEndDate || '') < todayIso;
+                        const rowKey = `app-${item.categoryId}-${index}`;
 
-                      return (
-                        <tr
-                          key={`${item.categoryId}-${index}`}
-                          className="hover:bg-black/15 transition-colors"
-                        >
-                          <td className="py-3 px-4 font-mono-tabular font-semibold text-neutral-900 align-top">
-                            {rowNum + 1}.
-                          </td>
-                          <td className="py-3 px-4 align-top">
-                            <div className="font-semibold text-neutral-950">{item.categoryName}</div>
-                            {item.notes && (
-                              <p className="text-[11px] text-neutral-700 mt-0.5">{item.notes}</p>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 font-medium text-neutral-900 whitespace-nowrap align-top">
-                            {item.level}
-                          </td>
-                          <td className="py-3 px-4 font-mono-tabular text-neutral-800 whitespace-nowrap align-top">
-                            {item.years} Tahun Pengalaman
-                          </td>
-                          <td className="py-3 px-4 whitespace-nowrap align-top">
-                            {isUploaded ? (
-                              <button
-                                type="button"
-                                onClick={() => handlePreviewCompetencyCert(item)}
-                                disabled={loadingCertPreviewId === item.categoryId + item.categoryName}
-                                className="inline-flex items-center gap-1.5 py-1 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60 touch-manipulation"
-                                title={item.certificateTitle || 'Lihat Sijil Kursus'}
-                              >
-                                <span>Ada</span>
-                                <span className="underline text-neutral-900 font-semibold">
-                                  {loadingCertPreviewId === item.categoryId + item.categoryName
-                                    ? '[memuatkan...]'
-                                    : '[preview]'}
-                                </span>
-                              </button>
-                            ) : item.hasCertificate ? (
-                              <span className="text-amber-700 font-medium">Ada (belum muat naik)</span>
-                            ) : (
-                              <span className="text-neutral-700">Tiada</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 align-top">
-                            {hasValidity ? (
-                              <div className="space-y-0.5">
-                                <div className="font-semibold text-neutral-900 text-xs sm:text-sm">
-                                  {validityLabel}
+                        return (
+                          <div key={rowKey} className="p-3.5 space-y-2 bg-white/75">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] font-semibold text-neutral-600">
+                                  #{rowNum + 1} · {item.level} · {item.years} Tahun
                                 </div>
-                                <div className="text-[11px] font-mono-tabular text-neutral-700">
-                                  {formatDisplayDate(item.certificateStartDate || '')} –{' '}
-                                  {formatDisplayDate(item.certificateEndDate || '')}
+                                <div className="font-semibold text-sm text-neutral-950 mt-0.5">
+                                  <KemaskiniExpandableText
+                                    text={item.categoryName}
+                                    expanded={Boolean(expandedCompRows[`${rowKey}-name`])}
+                                    onToggle={() =>
+                                      setExpandedCompRows((prev) =>
+                                        toggleRowExpansion(prev, `${rowKey}-name`)
+                                      )
+                                    }
+                                    maxChars={60}
+                                  />
                                 </div>
-                                {isExpired && (
-                                  <div className="text-[11px] font-semibold text-red-600">
-                                    Tamat tempoh
+                                {item.notes && (
+                                  <div className="text-[11px] text-neutral-700 mt-1">
+                                    <KemaskiniExpandableText
+                                      text={item.notes}
+                                      expanded={Boolean(expandedCompRows[`${rowKey}-notes`])}
+                                      onToggle={() =>
+                                        setExpandedCompRows((prev) =>
+                                          toggleRowExpansion(prev, `${rowKey}-notes`)
+                                        )
+                                      }
+                                      maxChars={65}
+                                    />
                                   </div>
                                 )}
                               </div>
-                            ) : (
-                              <span className="text-xs font-medium text-neutral-700 uppercase tracking-wide">
-                                TIDAK BERKENAAN
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-xs text-neutral-700 font-mono-tabular whitespace-nowrap align-top">
-                            {formatKemaskiniTimestamp(item.updatedAt || competenciesUpdatedAt) || '-'}
-                          </td>
-                          {canEdit && (
-                            <td className="py-3 px-4 text-right align-top">
-                              <div className="inline-flex items-center justify-end gap-2 text-xs">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditCompetencyForm(item, index)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-neutral-900 bg-white border border-black/20 hover:bg-neutral-100 rounded"
-                                >
-                                  <Edit3 className="w-3 h-3" /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeletingCompIndex(index)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded"
-                                >
-                                  <Trash2 className="w-3 h-3" /> Delete
-                                </button>
+                              <KemaskiniIconActions
+                                onView={() =>
+                                  setViewingCompItem({ item, index, skillType: 'aplikasi' })
+                                }
+                                canEdit={canEdit}
+                                onEdit={() => openEditCompetencyForm(item, index)}
+                                onDelete={() => setDeletingCompIndex(index)}
+                              />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                              <div>
+                                <span className="text-neutral-600">Sijil: </span>
+                                {isUploaded ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePreviewCompetencyCert(item)}
+                                    disabled={
+                                      loadingCertPreviewId === item.categoryId + item.categoryName
+                                    }
+                                    className="text-emerald-700 font-semibold underline disabled:opacity-60"
+                                  >
+                                    {loadingCertPreviewId === item.categoryId + item.categoryName
+                                      ? 'Memuatkan...'
+                                      : 'Ada [preview]'}
+                                  </button>
+                                ) : item.hasCertificate ? (
+                                  <span className="text-amber-700 font-medium">
+                                    Ada (belum muat naik)
+                                  </span>
+                                ) : (
+                                  <span className="text-neutral-700">Tiada</span>
+                                )}
                               </div>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                              <div>
+                                <span className="text-neutral-600">Sah Laku: </span>
+                                <span className="font-medium text-neutral-900">{validityLabel}</span>
+                                {isExpired && (
+                                  <span className="ml-1 text-[11px] font-semibold text-red-600">
+                                    (Tamat tempoh)
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-[11px] text-neutral-600 font-mono-tabular">
+                              Kemaskini:{' '}
+                              {formatKemaskiniTimestamp(item.updatedAt || competenciesUpdatedAt) ||
+                                '-'}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hidden lg:block bg-black/10">
+                      <table className="w-full table-fixed text-left border-collapse">
+                        <colgroup>
+                          <col className="w-[5%]" />
+                          <col className="w-[26%]" />
+                          <col className="w-[10%]" />
+                          <col className="w-[12%]" />
+                          <col className="w-[12%]" />
+                          <col className="w-[14%]" />
+                          <col className="w-[11%]" />
+                          <col className="w-[10%]" />
+                        </colgroup>
+                        <thead>
+                          <tr className="bg-neutral-700 border-b border-neutral-800 text-[11px] font-semibold uppercase tracking-wider text-white">
+                            <th className="py-2.5 px-2.5">Bil.</th>
+                            <th className="py-2.5 px-2.5">Kemahiran Aplikasi</th>
+                            <th className="py-2.5 px-2.5">Tahap</th>
+                            <th className="py-2.5 px-2.5">Pengalaman</th>
+                            <th className="py-2.5 px-2.5">Sijil Kursus</th>
+                            <th className="py-2.5 px-2.5">Tempoh Sah Laku</th>
+                            <th className="py-2.5 px-2.5">Kemaskini</th>
+                            <th className="py-2.5 px-2.5 text-right">Tindakan</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-black/15 text-xs">
+                          {visibleApp.map(({ item, index }, rowNum) => {
+                            const isUploaded = Boolean(item.certificateDriveFileId);
+                            const hasValidity = Boolean(
+                              item.hasCertificate &&
+                                item.hasValidityPeriod &&
+                                item.certificateStartDate &&
+                                item.certificateEndDate
+                            );
+                            const validityLabel = hasValidity
+                              ? item.certificateValidityDuration ||
+                                computeValidityDuration(
+                                  item.certificateStartDate || '',
+                                  item.certificateEndDate || ''
+                                ).label
+                              : 'TIDAK BERKENAAN';
+                            const isExpired =
+                              hasValidity && (item.certificateEndDate || '') < todayIso;
+                            const rowKey = `app-${item.categoryId}-${index}`;
+
+                            return (
+                              <tr key={rowKey} className="hover:bg-black/15 transition-colors">
+                                <td className="py-2.5 px-2.5 font-mono-tabular font-semibold text-neutral-900 align-top">
+                                  {rowNum + 1}.
+                                </td>
+                                <td className="py-2.5 px-2.5 align-top">
+                                  <div className="font-semibold text-neutral-950">
+                                    <KemaskiniExpandableText
+                                      text={item.categoryName}
+                                      expanded={Boolean(expandedCompRows[`${rowKey}-name`])}
+                                      onToggle={() =>
+                                        setExpandedCompRows((prev) =>
+                                          toggleRowExpansion(prev, `${rowKey}-name`)
+                                        )
+                                      }
+                                      maxChars={55}
+                                    />
+                                  </div>
+                                  {item.notes && (
+                                    <div className="text-[11px] text-neutral-700 mt-0.5">
+                                      <KemaskiniExpandableText
+                                        text={item.notes}
+                                        expanded={Boolean(expandedCompRows[`${rowKey}-notes`])}
+                                        onToggle={() =>
+                                          setExpandedCompRows((prev) =>
+                                            toggleRowExpansion(prev, `${rowKey}-notes`)
+                                          )
+                                        }
+                                        maxChars={55}
+                                      />
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-2.5 font-medium text-neutral-900 align-top break-words">
+                                  {item.level}
+                                </td>
+                                <td className="py-2.5 px-2.5 font-mono-tabular text-neutral-800 align-top">
+                                  {item.years} Tahun
+                                </td>
+                                <td className="py-2.5 px-2.5 align-top">
+                                  {isUploaded ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePreviewCompetencyCert(item)}
+                                      disabled={
+                                        loadingCertPreviewId === item.categoryId + item.categoryName
+                                      }
+                                      className="inline-flex flex-wrap items-center gap-1 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60 touch-manipulation"
+                                      title={item.certificateTitle || 'Lihat Sijil Kursus'}
+                                    >
+                                      <span>Ada</span>
+                                      <span className="underline text-neutral-900 font-semibold">
+                                        {loadingCertPreviewId === item.categoryId + item.categoryName
+                                          ? '[memuatkan...]'
+                                          : '[preview]'}
+                                      </span>
+                                    </button>
+                                  ) : item.hasCertificate ? (
+                                    <span className="text-amber-700 font-medium break-words">
+                                      Ada (belum muat naik)
+                                    </span>
+                                  ) : (
+                                    <span className="text-neutral-700">Tiada</span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-2.5 align-top">
+                                  {hasValidity ? (
+                                    <div className="space-y-0.5">
+                                      <div className="font-semibold text-neutral-900 text-xs break-words">
+                                        {validityLabel}
+                                      </div>
+                                      <div className="text-[11px] font-mono-tabular text-neutral-700">
+                                        {formatDisplayDate(item.certificateStartDate || '')} –{' '}
+                                        {formatDisplayDate(item.certificateEndDate || '')}
+                                      </div>
+                                      {isExpired && (
+                                        <div className="text-[11px] font-semibold text-red-600">
+                                          Tamat tempoh
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="text-[11px] font-medium text-neutral-700 uppercase tracking-wide">
+                                      TIDAK BERKENAAN
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-2.5 text-[11px] text-neutral-700 font-mono-tabular align-top break-words">
+                                  {formatKemaskiniTimestamp(
+                                    item.updatedAt || competenciesUpdatedAt
+                                  ) || '-'}
+                                </td>
+                                <td className="py-2.5 px-2.5 text-right align-top">
+                                  <KemaskiniIconActions
+                                    onView={() =>
+                                      setViewingCompItem({ item, index, skillType: 'aplikasi' })
+                                    }
+                                    canEdit={canEdit}
+                                    onEdit={() => openEditCompetencyForm(item, index)}
+                                    onDelete={() => setDeletingCompIndex(index)}
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <KemaskiniPaginationFooter
+                      totalCount={indexedAppCompetencies.length}
+                      showAll={showAllAppComp}
+                      onToggleShowAll={() => setShowAllAppComp((prev) => !prev)}
+                      noun="kemahiran aplikasi"
+                    />
+                  </>
+                );
+              })()
             )}
 
             {canEdit && (
@@ -941,93 +1112,214 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                 Tiada kemahiran pengetahuan direkodkan lagi.
               </div>
             ) : (
-              <div className="overflow-x-auto bg-black/10">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-neutral-700 border-b border-neutral-800 text-[11px] font-semibold uppercase tracking-wider text-white">
-                      <th className="py-2.5 px-4 w-12">Bil.</th>
-                      <th className="py-2.5 px-4">Kemahiran Pengetahuan</th>
-                      <th className="py-2.5 px-4 w-32">Tahap</th>
-                      <th className="py-2.5 px-4 w-44">Pengalaman</th>
-                      <th className="py-2.5 px-4 w-36">Sijil Kursus</th>
-                      <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                      {canEdit && <th className="py-2.5 px-4 text-right w-40">Tindakan</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/15 text-xs sm:text-sm">
-                    {indexedKnowCompetencies.map(({ item, index }, rowNum) => {
-                      const isUploaded = Boolean(item.certificateDriveFileId);
-                      return (
-                        <tr
-                          key={`${item.categoryId}-${index}`}
-                          className="hover:bg-black/15 transition-colors"
-                        >
-                          <td className="py-3 px-4 font-mono-tabular font-semibold text-neutral-900 align-top">
-                            {rowNum + 1}.
-                          </td>
-                          <td className="py-3 px-4 align-top">
-                            <div className="font-semibold text-neutral-950">{item.categoryName}</div>
-                            {item.notes && (
-                              <p className="text-[11px] text-neutral-700 mt-0.5">{item.notes}</p>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 font-medium text-neutral-900 whitespace-nowrap align-top">
-                            {item.level}
-                          </td>
-                          <td className="py-3 px-4 font-mono-tabular text-neutral-800 whitespace-nowrap align-top">
-                            {item.years} Tahun Pengalaman
-                          </td>
-                          <td className="py-3 px-4 whitespace-nowrap align-top">
-                            {isUploaded ? (
-                              <button
-                                type="button"
-                                onClick={() => handlePreviewCompetencyCert(item)}
-                                disabled={loadingCertPreviewId === item.categoryId + item.categoryName}
-                                className="inline-flex items-center gap-1.5 py-1 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60 touch-manipulation"
-                                title={item.certificateTitle || 'Lihat Sijil Kursus'}
-                              >
-                                <span>Ada</span>
-                                <span className="underline text-neutral-900 font-semibold">
-                                  {loadingCertPreviewId === item.categoryId + item.categoryName
-                                    ? '[memuatkan...]'
-                                    : '[preview]'}
-                                </span>
-                              </button>
-                            ) : item.hasCertificate ? (
-                              <span className="text-amber-700 font-medium">Ada (belum muat naik)</span>
-                            ) : (
-                              <span className="text-neutral-700">Tiada</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-xs text-neutral-700 font-mono-tabular whitespace-nowrap align-top">
-                            {formatKemaskiniTimestamp(item.updatedAt || competenciesUpdatedAt) || '-'}
-                          </td>
-                          {canEdit && (
-                            <td className="py-3 px-4 text-right align-top">
-                              <div className="inline-flex items-center justify-end gap-2 text-xs">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditCompetencyForm(item, index)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-neutral-900 bg-white border border-black/20 hover:bg-neutral-100 rounded"
-                                >
-                                  <Edit3 className="w-3 h-3" /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeletingCompIndex(index)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded"
-                                >
-                                  <Trash2 className="w-3 h-3" /> Delete
-                                </button>
+              (() => {
+                const visibleKnow = showAllKnowComp
+                  ? indexedKnowCompetencies
+                  : indexedKnowCompetencies.slice(0, KEMASKINI_INITIAL_ROWS);
+                return (
+                  <>
+                    <div className="lg:hidden divide-y divide-black/15 bg-black/10">
+                      {visibleKnow.map(({ item, index }, rowNum) => {
+                        const isUploaded = Boolean(item.certificateDriveFileId);
+                        const rowKey = `know-${item.categoryId}-${index}`;
+                        return (
+                          <div key={rowKey} className="p-3.5 space-y-2 bg-white/75">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] font-semibold text-neutral-600">
+                                  #{rowNum + 1} · {item.level} · {item.years} Tahun
+                                </div>
+                                <div className="font-semibold text-sm text-neutral-950 mt-0.5">
+                                  <KemaskiniExpandableText
+                                    text={item.categoryName}
+                                    expanded={Boolean(expandedCompRows[`${rowKey}-name`])}
+                                    onToggle={() =>
+                                      setExpandedCompRows((prev) =>
+                                        toggleRowExpansion(prev, `${rowKey}-name`)
+                                      )
+                                    }
+                                    maxChars={60}
+                                  />
+                                </div>
+                                {item.notes && (
+                                  <div className="text-[11px] text-neutral-700 mt-1">
+                                    <KemaskiniExpandableText
+                                      text={item.notes}
+                                      expanded={Boolean(expandedCompRows[`${rowKey}-notes`])}
+                                      onToggle={() =>
+                                        setExpandedCompRows((prev) =>
+                                          toggleRowExpansion(prev, `${rowKey}-notes`)
+                                        )
+                                      }
+                                      maxChars={65}
+                                    />
+                                  </div>
+                                )}
                               </div>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                              <KemaskiniIconActions
+                                onView={() =>
+                                  setViewingCompItem({ item, index, skillType: 'pengetahuan' })
+                                }
+                                canEdit={canEdit}
+                                onEdit={() => openEditCompetencyForm(item, index)}
+                                onDelete={() => setDeletingCompIndex(index)}
+                              />
+                            </div>
+                            <div className="text-xs">
+                              <span className="text-neutral-600">Sijil: </span>
+                              {isUploaded ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handlePreviewCompetencyCert(item)}
+                                  disabled={
+                                    loadingCertPreviewId === item.categoryId + item.categoryName
+                                  }
+                                  className="text-emerald-700 font-semibold underline disabled:opacity-60"
+                                >
+                                  {loadingCertPreviewId === item.categoryId + item.categoryName
+                                    ? 'Memuatkan...'
+                                    : 'Ada [preview]'}
+                                </button>
+                              ) : item.hasCertificate ? (
+                                <span className="text-amber-700 font-medium">
+                                  Ada (belum muat naik)
+                                </span>
+                              ) : (
+                                <span className="text-neutral-700">Tiada</span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-neutral-600 font-mono-tabular">
+                              Kemaskini:{' '}
+                              {formatKemaskiniTimestamp(item.updatedAt || competenciesUpdatedAt) ||
+                                '-'}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hidden lg:block bg-black/10">
+                      <table className="w-full table-fixed text-left border-collapse">
+                        <colgroup>
+                          <col className="w-[5%]" />
+                          <col className="w-[33%]" />
+                          <col className="w-[11%]" />
+                          <col className="w-[13%]" />
+                          <col className="w-[14%]" />
+                          <col className="w-[13%]" />
+                          <col className="w-[11%]" />
+                        </colgroup>
+                        <thead>
+                          <tr className="bg-neutral-700 border-b border-neutral-800 text-[11px] font-semibold uppercase tracking-wider text-white">
+                            <th className="py-2.5 px-3">Bil.</th>
+                            <th className="py-2.5 px-3">Kemahiran Pengetahuan</th>
+                            <th className="py-2.5 px-3">Tahap</th>
+                            <th className="py-2.5 px-3">Pengalaman</th>
+                            <th className="py-2.5 px-3">Sijil Kursus</th>
+                            <th className="py-2.5 px-3">Kemaskini</th>
+                            <th className="py-2.5 px-3 text-right">Tindakan</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-black/15 text-xs">
+                          {visibleKnow.map(({ item, index }, rowNum) => {
+                            const isUploaded = Boolean(item.certificateDriveFileId);
+                            const rowKey = `know-${item.categoryId}-${index}`;
+                            return (
+                              <tr key={rowKey} className="hover:bg-black/15 transition-colors">
+                                <td className="py-2.5 px-3 font-mono-tabular font-semibold text-neutral-900 align-top">
+                                  {rowNum + 1}.
+                                </td>
+                                <td className="py-2.5 px-3 align-top">
+                                  <div className="font-semibold text-neutral-950">
+                                    <KemaskiniExpandableText
+                                      text={item.categoryName}
+                                      expanded={Boolean(expandedCompRows[`${rowKey}-name`])}
+                                      onToggle={() =>
+                                        setExpandedCompRows((prev) =>
+                                          toggleRowExpansion(prev, `${rowKey}-name`)
+                                        )
+                                      }
+                                      maxChars={65}
+                                    />
+                                  </div>
+                                  {item.notes && (
+                                    <div className="text-[11px] text-neutral-700 mt-0.5">
+                                      <KemaskiniExpandableText
+                                        text={item.notes}
+                                        expanded={Boolean(expandedCompRows[`${rowKey}-notes`])}
+                                        onToggle={() =>
+                                          setExpandedCompRows((prev) =>
+                                            toggleRowExpansion(prev, `${rowKey}-notes`)
+                                          )
+                                        }
+                                        maxChars={65}
+                                      />
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-3 font-medium text-neutral-900 align-top break-words">
+                                  {item.level}
+                                </td>
+                                <td className="py-2.5 px-3 font-mono-tabular text-neutral-800 align-top">
+                                  {item.years} Tahun
+                                </td>
+                                <td className="py-2.5 px-3 align-top">
+                                  {isUploaded ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePreviewCompetencyCert(item)}
+                                      disabled={
+                                        loadingCertPreviewId === item.categoryId + item.categoryName
+                                      }
+                                      className="inline-flex flex-wrap items-center gap-1 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60 touch-manipulation"
+                                      title={item.certificateTitle || 'Lihat Sijil Kursus'}
+                                    >
+                                      <span>Ada</span>
+                                      <span className="underline text-neutral-900 font-semibold">
+                                        {loadingCertPreviewId === item.categoryId + item.categoryName
+                                          ? '[memuatkan...]'
+                                          : '[preview]'}
+                                      </span>
+                                    </button>
+                                  ) : item.hasCertificate ? (
+                                    <span className="text-amber-700 font-medium break-words">
+                                      Ada (belum muat naik)
+                                    </span>
+                                  ) : (
+                                    <span className="text-neutral-700">Tiada</span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-3 text-[11px] text-neutral-700 font-mono-tabular align-top break-words">
+                                  {formatKemaskiniTimestamp(
+                                    item.updatedAt || competenciesUpdatedAt
+                                  ) || '-'}
+                                </td>
+                                <td className="py-2.5 px-3 text-right align-top">
+                                  <KemaskiniIconActions
+                                    onView={() =>
+                                      setViewingCompItem({ item, index, skillType: 'pengetahuan' })
+                                    }
+                                    canEdit={canEdit}
+                                    onEdit={() => openEditCompetencyForm(item, index)}
+                                    onDelete={() => setDeletingCompIndex(index)}
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <KemaskiniPaginationFooter
+                      totalCount={indexedKnowCompetencies.length}
+                      showAll={showAllKnowComp}
+                      onToggleShowAll={() => setShowAllKnowComp((prev) => !prev)}
+                      noun="kemahiran pengetahuan"
+                    />
+                  </>
+                );
+              })()
             )}
 
             {canEdit && (
@@ -1551,6 +1843,94 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
           </div>
         </div>
       )}
+      <KemaskiniRecordDetailModal
+        open={Boolean(viewingCompItem)}
+        title={viewingCompItem?.item.categoryName || 'Butiran Kompetensi Digital'}
+        subtitle={
+          viewingCompItem?.skillType === 'aplikasi'
+            ? 'Kemahiran Aplikasi'
+            : 'Kemahiran Pengetahuan'
+        }
+        fields={
+          viewingCompItem
+            ? [
+                {
+                  label:
+                    viewingCompItem.skillType === 'aplikasi'
+                      ? 'Kemahiran Aplikasi'
+                      : 'Kemahiran Pengetahuan',
+                  value: viewingCompItem.item.categoryName,
+                  fullWidth: true,
+                },
+                { label: 'Tahap Penguasaan', value: viewingCompItem.item.level },
+                {
+                  label: 'Tempoh Pengalaman',
+                  value: `${viewingCompItem.item.years} Tahun Pengalaman`,
+                },
+                {
+                  label: 'Sijil Kursus',
+                  value: viewingCompItem.item.certificateDriveFileId ? (
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewCompetencyCert(viewingCompItem.item)}
+                      className="inline-flex items-center gap-1.5 text-emerald-700 underline font-semibold"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      {viewingCompItem.item.certificateTitle || 'Lihat Sijil Kursus'}
+                    </button>
+                  ) : viewingCompItem.item.hasCertificate ? (
+                    'Ada (belum muat naik)'
+                  ) : (
+                    'Tiada'
+                  ),
+                  fullWidth: true,
+                },
+                ...(viewingCompItem.skillType === 'aplikasi'
+                  ? [
+                      {
+                        label: 'Tempoh Sah Laku',
+                        value:
+                          viewingCompItem.item.hasCertificate &&
+                          viewingCompItem.item.hasValidityPeriod &&
+                          viewingCompItem.item.certificateStartDate &&
+                          viewingCompItem.item.certificateEndDate
+                            ? `${
+                                viewingCompItem.item.certificateValidityDuration ||
+                                computeValidityDuration(
+                                  viewingCompItem.item.certificateStartDate,
+                                  viewingCompItem.item.certificateEndDate
+                                ).label
+                              } (${formatDisplayDate(
+                                viewingCompItem.item.certificateStartDate
+                              )} – ${formatDisplayDate(viewingCompItem.item.certificateEndDate)})`
+                            : 'TIDAK BERKENAAN',
+                        fullWidth: true,
+                      },
+                    ]
+                  : []),
+                {
+                  label: 'Catatan',
+                  value: viewingCompItem.item.notes || '-',
+                  fullWidth: true,
+                },
+                {
+                  label: 'Kemaskini Terakhir',
+                  value:
+                    formatKemaskiniTimestamp(
+                      viewingCompItem.item.updatedAt || competenciesUpdatedAt
+                    ) || '-',
+                  fullWidth: true,
+                },
+              ]
+            : []
+        }
+        onClose={() => setViewingCompItem(null)}
+        onEdit={
+          canEdit && viewingCompItem
+            ? () => openEditCompetencyForm(viewingCompItem.item, viewingCompItem.index)
+            : undefined
+        }
+      />
     </div>
   );
 };

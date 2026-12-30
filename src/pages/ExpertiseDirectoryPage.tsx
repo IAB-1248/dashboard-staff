@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, Briefcase, CalendarDays, Cpu, FileText, History, RotateCcw, Search, UserCheck } from 'lucide-react';
+import { Award, Briefcase, CalendarDays, ChevronDown, ChevronUp, Cpu, FileText, History, RotateCcw, Search, UserCheck } from 'lucide-react';
 import { DriveImage } from '../components/DriveImage';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -125,6 +125,17 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
   const [attendedLevelFilter, setAttendedLevelFilter] = useState('ALL');
   const [attendedYearFilter, setAttendedYearFilter] = useState('ALL');
   const [serviceHistoryFilter, setServiceHistoryFilter] = useState<'ALL' | 'ANY' | 'NONE' | 'GTE_5'>('ALL');
+
+  const [openSections, setOpenSections] = useState<Record<'b1' | 'b2' | 'b3' | 'b4' | 'b5', boolean>>({
+    b1: false,
+    b2: false,
+    b3: false,
+    b4: false,
+    b5: false,
+  });
+  const toggleSection = (key: 'b1' | 'b2' | 'b3' | 'b4' | 'b5') => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const sysSettings = propSysSettings || localSettings;
   const activeDigitalTaxonomy = useMemo(
@@ -703,16 +714,39 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         </div>
 
         {/* 3 BAHAGIAN FILTER */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
           {/* BAHAGIAN 1: KOMPETENSI IAB */}
-          <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-              <Award className="w-4 h-4 text-[#C69738] shrink-0" />
-              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
-                BAHAGIAN 1: KOMPETENSI IAB
-              </h3>
-            </div>
+          <div className="border border-slate-200 rounded-xl p-4 bg-white">
+            <button
+              type="button"
+              onClick={() => toggleSection('b1')}
+              aria-expanded={openSections.b1}
+              className={`w-full flex items-center justify-between gap-2 text-left ${
+                openSections.b1 ? 'border-b border-slate-100 pb-2.5 mb-3' : ''
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Award className="w-4 h-4 text-[#C69738] shrink-0" />
+                <span className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
+                  BAHAGIAN 1: KOMPETENSI IAB
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-slate-500">
+                {(iabCertFilter !== 'ALL' || iabModuleFilter !== 'ALL' || iabModuleRoleFilter !== 'ALL') && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    Aktif
+                  </span>
+                )}
+                <span>{openSections.b1 ? 'Sembunyi' : 'Papar'}</span>
+                {openSections.b1 ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500" />
+                )}
+              </span>
+            </button>
 
+            {openSections.b1 && (
             <div className="space-y-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -772,17 +806,45 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                 </select>
               </div>
             </div>
+            )}
           </div>
 
           {/* BAHAGIAN 2: KOMPETENSI DIGITAL & AI */}
-          <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-              <Cpu className="w-4 h-4 text-[#C69738] shrink-0" />
-              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
-                BAHAGIAN 2: KOMPETENSI DIGITAL &amp; AI
-              </h3>
-            </div>
+          <div className="border border-slate-200 rounded-xl p-4 bg-white">
+            <button
+              type="button"
+              onClick={() => toggleSection('b2')}
+              aria-expanded={openSections.b2}
+              className={`w-full flex items-center justify-between gap-2 text-left ${
+                openSections.b2 ? 'border-b border-slate-100 pb-2.5 mb-3' : ''
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Cpu className="w-4 h-4 text-[#C69738] shrink-0" />
+                <span className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
+                  BAHAGIAN 2: KOMPETENSI DIGITAL &amp; AI
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-slate-500">
+                {(digitalCatFilter !== 'ALL' ||
+                  digitalDomainFilter !== 'ALL' ||
+                  skillTypeFilter !== 'ALL' ||
+                  competencyFilter !== 'ALL' ||
+                  skillLevelFilter !== 'ALL') && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    Aktif
+                  </span>
+                )}
+                <span>{openSections.b2 ? 'Sembunyi' : 'Papar'}</span>
+                {openSections.b2 ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500" />
+                )}
+              </span>
+            </button>
 
+            {openSections.b2 && (
             <div className="space-y-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -886,17 +948,41 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                 </select>
               </div>
             </div>
+            )}
           </div>
 
           {/* BAHAGIAN 3: KEPAKARAN MENGIKUT FUNGSI */}
-          <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-              <Briefcase className="w-4 h-4 text-[#C69738] shrink-0" />
-              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
-                BAHAGIAN 3: KEPAKARAN MENGIKUT FUNGSI
-              </h3>
-            </div>
+          <div className="border border-slate-200 rounded-xl p-4 bg-white">
+            <button
+              type="button"
+              onClick={() => toggleSection('b3')}
+              aria-expanded={openSections.b3}
+              className={`w-full flex items-center justify-between gap-2 text-left ${
+                openSections.b3 ? 'border-b border-slate-100 pb-2.5 mb-3' : ''
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Briefcase className="w-4 h-4 text-[#C69738] shrink-0" />
+                <span className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
+                  BAHAGIAN 3: KEPAKARAN MENGIKUT FUNGSI
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-slate-500">
+                {(functionFilter !== 'ALL' || expertiseFilter !== 'ALL' || roleExpFilter !== 'ALL') && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    Aktif
+                  </span>
+                )}
+                <span>{openSections.b3 ? 'Sembunyi' : 'Papar'}</span>
+                {openSections.b3 ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500" />
+                )}
+              </span>
+            </button>
 
+            {openSections.b3 && (
             <div className="space-y-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -954,18 +1040,42 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                 </select>
               </div>
             </div>
+            )}
           </div>
         </div>
 
         {/* BAHAGIAN 4: KURSUS DIHADIRI & SEJARAH PERKHIDMATAN */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 border border-slate-200 rounded-xl p-4 bg-white space-y-3">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-              <CalendarDays className="w-4 h-4 text-[#C69738] shrink-0" />
-              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
-                KURSUS DIHADIRI (PROGRAM / LATIHAN / KURSUS / SEMINAR)
-              </h3>
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <div className="lg:col-span-2 border border-slate-200 rounded-xl p-4 bg-white">
+            <button
+              type="button"
+              onClick={() => toggleSection('b4')}
+              aria-expanded={openSections.b4}
+              className={`w-full flex items-center justify-between gap-2 text-left ${
+                openSections.b4 ? 'border-b border-slate-100 pb-2.5 mb-3' : ''
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <CalendarDays className="w-4 h-4 text-[#C69738] shrink-0" />
+                <span className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
+                  KURSUS DIHADIRI (PROGRAM / LATIHAN / KURSUS / SEMINAR)
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-slate-500">
+                {(attendedLevelFilter !== 'ALL' || attendedYearFilter !== 'ALL') && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    Aktif
+                  </span>
+                )}
+                <span>{openSections.b4 ? 'Sembunyi' : 'Papar'}</span>
+                {openSections.b4 ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500" />
+                )}
+              </span>
+            </button>
+            {openSections.b4 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -1004,15 +1114,39 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                 </select>
               </div>
             </div>
+            )}
           </div>
 
-          <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-              <History className="w-4 h-4 text-[#C69738] shrink-0" />
-              <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
-                SEJARAH PERKHIDMATAN
-              </h3>
-            </div>
+          <div className="border border-slate-200 rounded-xl p-4 bg-white">
+            <button
+              type="button"
+              onClick={() => toggleSection('b5')}
+              aria-expanded={openSections.b5}
+              className={`w-full flex items-center justify-between gap-2 text-left ${
+                openSections.b5 ? 'border-b border-slate-100 pb-2.5 mb-3' : ''
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <History className="w-4 h-4 text-[#C69738] shrink-0" />
+                <span className="text-xs font-bold uppercase tracking-wide text-[#0B1F3B]">
+                  SEJARAH PERKHIDMATAN
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 shrink-0 text-[11px] font-semibold text-slate-500">
+                {serviceHistoryFilter !== 'ALL' && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    Aktif
+                  </span>
+                )}
+                <span>{openSections.b5 ? 'Sembunyi' : 'Papar'}</span>
+                {openSections.b5 ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500" />
+                )}
+              </span>
+            </button>
+            {openSections.b5 && (
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                 Status Rekod Jawatan Terdahulu
@@ -1030,6 +1164,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                 <option value="NONE">Tiada Rekod Sejarah Perkhidmatan</option>
               </select>
             </div>
+            )}
           </div>
         </div>
       </div>

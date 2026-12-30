@@ -10,11 +10,19 @@ import {
   Save,
   School,
   Settings,
-  Trash2,
   X,
 } from 'lucide-react';
 import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniIconActions,
+  KemaskiniPaginationFooter,
+  KemaskiniRecordDetailModal,
+  type DetailFieldItem,
+  toggleRowExpansion,
+} from '../components/KemaskiniTableControls';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { TeachingExperienceAnalyticsView } from '../components/analytics/ProfileAndCareerAnalytics';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
@@ -99,6 +107,16 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
   const [extModule, setExtModule] = useState('');
   const [extType, setExtType] = useState<string>(EXTERNAL_TEACHING_TYPES[0]);
   const [extYears, setExtYears] = useState<string>('1');
+
+  const [showAllIab, setShowAllIab] = useState(false);
+  const [showAllSchool, setShowAllSchool] = useState(false);
+  const [showAllExt, setShowAllExt] = useState(false);
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
+  const [viewingDetail, setViewingDetail] = useState<{
+    title: string;
+    fields: DetailFieldItem[];
+    onEdit?: () => void;
+  } | null>(null);
 
   // Confirm delete
   const [confirmState, setConfirmState] = useState<{
@@ -596,72 +614,152 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-12">Bil.</th>
-                    <th className="py-3 px-4">Bidang/Modul</th>
-                    <th className="py-3 px-4">Jenis Pengajaran</th>
-                    <th className="py-3 px-4 w-40">Tahun Pengalaman</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
-                    {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {iabList.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canEdit ? 6 : 5}
-                        className="py-8 px-4 text-center text-slate-500"
-                      >
-                        Tiada pengalaman mengajar di IAB direkodkan.
-                      </td>
-                    </tr>
-                  ) : (
-                    iabList.map((item, idx) => (
-                      <tr key={item.id} className="hover:bg-slate-50/60">
-                        <td className="py-3 px-4 font-mono-tabular tabular-nums text-slate-500">
-                          {idx + 1}.
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-[#0B1F3B]">
-                          {item.moduleOrField}
-                        </td>
-                        <td className="py-3 px-4 text-slate-700">{item.teachingType}</td>
-                        <td className="py-3 px-4 font-mono-tabular tabular-nums text-slate-700">
-                          {item.years} tahun
-                        </td>
-                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                          {formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-'}
-                        </td>
-                        {canEdit && (
-                          <td className="py-3 px-4 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openEditIab(item)}
-                                className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                                title="Edit"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => requestDelete('iab', item.id, item.moduleOrField)}
-                                className="p-1 text-red-600 hover:text-red-800"
-                                title="Padam"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+            {iabList.length === 0 ? (
+              <div className="py-8 px-4 text-center text-xs text-slate-500">
+                Tiada pengalaman mengajar di IAB direkodkan.
+              </div>
+            ) : (
+              <>
+                <div className="lg:hidden divide-y divide-slate-200">
+                  {(showAllIab ? iabList : iabList.slice(0, KEMASKINI_INITIAL_ROWS)).map(
+                    (item, idx) => {
+                      const isExpanded = Boolean(expandedRowIds[item.id]);
+                      const kemaskiniLabel =
+                        formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-';
+                      return (
+                        <div key={item.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-mono-tabular text-slate-400 mr-1.5">
+                                {idx + 1}.
+                              </span>
+                              <span className="font-semibold text-slate-600">{item.teachingType}</span>
+                              <span className="ml-2 font-mono-tabular text-slate-700">
+                                ({item.years} tahun)
+                              </span>
                             </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
+                            <KemaskiniIconActions
+                              canEdit={canEdit}
+                              onView={() =>
+                                setViewingDetail({
+                                  title: 'Pengalaman Mengajar di IAB',
+                                  onEdit: canEdit ? () => openEditIab(item) : undefined,
+                                  fields: [
+                                    { label: 'Bidang / Modul', value: item.moduleOrField, fullWidth: true },
+                                    { label: 'Jenis Pengajaran', value: item.teachingType },
+                                    { label: 'Tahun Pengalaman', value: `${item.years} tahun` },
+                                    { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                  ],
+                                })
+                              }
+                              onEdit={() => openEditIab(item)}
+                              onDelete={() => requestDelete('iab', item.id, item.moduleOrField)}
+                            />
+                          </div>
+                          <KemaskiniExpandableText
+                            text={item.moduleOrField}
+                            expanded={isExpanded}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                            }
+                            maxChars={70}
+                            className="font-semibold text-[#0B1F3B]"
+                          />
+                          <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
+                            Kemaskini: {kemaskiniLabel}
+                          </div>
+                        </div>
+                      );
+                    }
                   )}
-                </tbody>
-              </table>
-            </div>
+                </div>
+
+                <div className="hidden lg:block">
+                  <table className="w-full table-fixed text-left border-collapse text-xs">
+                    <colgroup>
+                      <col className="w-[6%]" />
+                      <col className="w-[36%]" />
+                      <col className="w-[20%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[10%]" />
+                    </colgroup>
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider text-[11px]">
+                        <th className="py-2.5 px-3">Bil.</th>
+                        <th className="py-2.5 px-3">Bidang/Modul</th>
+                        <th className="py-2.5 px-3">Jenis Pengajaran</th>
+                        <th className="py-2.5 px-3">Tahun Pengalaman</th>
+                        <th className="py-2.5 px-3">Kemaskini</th>
+                        <th className="py-2.5 px-3 text-right">Tindakan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {(showAllIab ? iabList : iabList.slice(0, KEMASKINI_INITIAL_ROWS)).map(
+                        (item, idx) => {
+                          const isExpanded = Boolean(expandedRowIds[item.id]);
+                          const kemaskiniLabel =
+                            formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-';
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 px-3 font-mono-tabular text-slate-500 align-top">
+                                {idx + 1}.
+                              </td>
+                              <td className="py-2.5 px-3 align-top">
+                                <KemaskiniExpandableText
+                                  text={item.moduleOrField}
+                                  expanded={isExpanded}
+                                  onToggle={() =>
+                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                                  }
+                                  maxChars={70}
+                                  className="font-semibold text-[#0B1F3B]"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3 text-slate-700 align-top break-words">
+                                {item.teachingType}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono-tabular text-slate-700 align-top">
+                                {item.years} tahun
+                              </td>
+                              <td className="py-2.5 px-3 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                {kemaskiniLabel}
+                              </td>
+                              <td className="py-2.5 px-3 text-right align-top">
+                                <KemaskiniIconActions
+                                  canEdit={canEdit}
+                                  onView={() =>
+                                    setViewingDetail({
+                                      title: 'Pengalaman Mengajar di IAB',
+                                      onEdit: canEdit ? () => openEditIab(item) : undefined,
+                                      fields: [
+                                        { label: 'Bidang / Modul', value: item.moduleOrField, fullWidth: true },
+                                        { label: 'Jenis Pengajaran', value: item.teachingType },
+                                        { label: 'Tahun Pengalaman', value: `${item.years} tahun` },
+                                        { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                      ],
+                                    })
+                                  }
+                                  onEdit={() => openEditIab(item)}
+                                  onDelete={() => requestDelete('iab', item.id, item.moduleOrField)}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        }
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <KemaskiniPaginationFooter
+                  totalCount={iabList.length}
+                  showAll={showAllIab}
+                  onToggleShowAll={() => setShowAllIab((prev) => !prev)}
+                  noun="rekod IAB"
+                />
+              </>
+            )}
           </section>
 
           {/* BAHAGIAN B: PENGALAMAN MENGAJAR DI SEKOLAH */}
@@ -701,68 +799,144 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-12">Bil.</th>
-                    <th className="py-3 px-4">Mata Pelajaran</th>
-                    <th className="py-3 px-4 w-40">Tahun Pengalaman</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
-                    {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {schoolList.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canEdit ? 5 : 4}
-                        className="py-8 px-4 text-center text-slate-500"
-                      >
-                        Tiada pengalaman mengajar di sekolah direkodkan.
-                      </td>
-                    </tr>
-                  ) : (
-                    schoolList.map((item, idx) => (
-                      <tr key={item.id} className="hover:bg-slate-50/60">
-                        <td className="py-3 px-4 font-mono-tabular tabular-nums text-slate-500">
-                          {idx + 1}.
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-[#0B1F3B]">{item.subject}</td>
-                        <td className="py-3 px-4 font-mono-tabular tabular-nums text-slate-700">
-                          {item.years} tahun
-                        </td>
-                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                          {formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-'}
-                        </td>
-                        {canEdit && (
-                          <td className="py-3 px-4 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openEditSchool(item)}
-                                className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                                title="Edit"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => requestDelete('school', item.id, item.subject)}
-                                className="p-1 text-red-600 hover:text-red-800"
-                                title="Padam"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+            {schoolList.length === 0 ? (
+              <div className="py-8 px-4 text-center text-xs text-slate-500">
+                Tiada pengalaman mengajar di sekolah direkodkan.
+              </div>
+            ) : (
+              <>
+                <div className="lg:hidden divide-y divide-slate-200">
+                  {(showAllSchool ? schoolList : schoolList.slice(0, KEMASKINI_INITIAL_ROWS)).map(
+                    (item, idx) => {
+                      const isExpanded = Boolean(expandedRowIds[item.id]);
+                      const kemaskiniLabel =
+                        formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-';
+                      return (
+                        <div key={item.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-mono-tabular text-slate-400 mr-1.5">
+                                {idx + 1}.
+                              </span>
+                              <span className="font-mono-tabular text-slate-700">
+                                {item.years} tahun pengalaman
+                              </span>
                             </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
+                            <KemaskiniIconActions
+                              canEdit={canEdit}
+                              onView={() =>
+                                setViewingDetail({
+                                  title: 'Pengalaman Mengajar di Sekolah',
+                                  onEdit: canEdit ? () => openEditSchool(item) : undefined,
+                                  fields: [
+                                    { label: 'Mata Pelajaran', value: item.subject, fullWidth: true },
+                                    { label: 'Tahun Pengalaman', value: `${item.years} tahun` },
+                                    { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                  ],
+                                })
+                              }
+                              onEdit={() => openEditSchool(item)}
+                              onDelete={() => requestDelete('school', item.id, item.subject)}
+                            />
+                          </div>
+                          <KemaskiniExpandableText
+                            text={item.subject}
+                            expanded={isExpanded}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                            }
+                            maxChars={70}
+                            className="font-semibold text-[#0B1F3B]"
+                          />
+                          <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
+                            Kemaskini: {kemaskiniLabel}
+                          </div>
+                        </div>
+                      );
+                    }
                   )}
-                </tbody>
-              </table>
-            </div>
+                </div>
+
+                <div className="hidden lg:block">
+                  <table className="w-full table-fixed text-left border-collapse text-xs">
+                    <colgroup>
+                      <col className="w-[6%]" />
+                      <col className="w-[52%]" />
+                      <col className="w-[16%]" />
+                      <col className="w-[16%]" />
+                      <col className="w-[10%]" />
+                    </colgroup>
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider text-[11px]">
+                        <th className="py-2.5 px-3">Bil.</th>
+                        <th className="py-2.5 px-3">Mata Pelajaran</th>
+                        <th className="py-2.5 px-3">Tahun Pengalaman</th>
+                        <th className="py-2.5 px-3">Kemaskini</th>
+                        <th className="py-2.5 px-3 text-right">Tindakan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {(showAllSchool ? schoolList : schoolList.slice(0, KEMASKINI_INITIAL_ROWS)).map(
+                        (item, idx) => {
+                          const isExpanded = Boolean(expandedRowIds[item.id]);
+                          const kemaskiniLabel =
+                            formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-';
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 px-3 font-mono-tabular text-slate-500 align-top">
+                                {idx + 1}.
+                              </td>
+                              <td className="py-2.5 px-3 align-top">
+                                <KemaskiniExpandableText
+                                  text={item.subject}
+                                  expanded={isExpanded}
+                                  onToggle={() =>
+                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                                  }
+                                  maxChars={80}
+                                  className="font-semibold text-[#0B1F3B]"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3 font-mono-tabular text-slate-700 align-top">
+                                {item.years} tahun
+                              </td>
+                              <td className="py-2.5 px-3 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                {kemaskiniLabel}
+                              </td>
+                              <td className="py-2.5 px-3 text-right align-top">
+                                <KemaskiniIconActions
+                                  canEdit={canEdit}
+                                  onView={() =>
+                                    setViewingDetail({
+                                      title: 'Pengalaman Mengajar di Sekolah',
+                                      onEdit: canEdit ? () => openEditSchool(item) : undefined,
+                                      fields: [
+                                        { label: 'Mata Pelajaran', value: item.subject, fullWidth: true },
+                                        { label: 'Tahun Pengalaman', value: `${item.years} tahun` },
+                                        { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                      ],
+                                    })
+                                  }
+                                  onEdit={() => openEditSchool(item)}
+                                  onDelete={() => requestDelete('school', item.id, item.subject)}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        }
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <KemaskiniPaginationFooter
+                  totalCount={schoolList.length}
+                  showAll={showAllSchool}
+                  onToggleShowAll={() => setShowAllSchool((prev) => !prev)}
+                  noun="rekod sekolah"
+                />
+              </>
+            )}
           </section>
 
           {/* BAHAGIAN C: PENGALAMAN MENGAJAR SELAIN DI IAB & SEKOLAH */}
@@ -802,83 +976,200 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-12">Bil.</th>
-                    <th className="py-3 px-4">Institusi / Organisasi</th>
-                    <th className="py-3 px-4">Bidang/Modul</th>
-                    <th className="py-3 px-4">Jenis Pengajaran</th>
-                    <th className="py-3 px-4 w-40">Tahun Pengalaman</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
-                    {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {externalList.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canEdit ? 7 : 6}
-                        className="py-8 px-4 text-center text-slate-500"
-                      >
-                        Tiada pengalaman mengajar selain di IAB &amp; sekolah direkodkan.
-                      </td>
-                    </tr>
-                  ) : (
-                    externalList.map((item, idx) => (
-                      <tr key={item.id} className="hover:bg-slate-50/60">
-                        <td className="py-3 px-4 font-mono-tabular tabular-nums text-slate-500">
-                          {idx + 1}.
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-[#0B1F3B]">
-                          {item.institution}
-                        </td>
-                        <td className="py-3 px-4 text-slate-800">{item.moduleOrField}</td>
-                        <td className="py-3 px-4 text-slate-700">{item.teachingType}</td>
-                        <td className="py-3 px-4 font-mono-tabular tabular-nums text-slate-700">
-                          {item.years} tahun
-                        </td>
-                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                          {formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-'}
-                        </td>
-                        {canEdit && (
-                          <td className="py-3 px-4 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openEditExternal(item)}
-                                className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                                title="Edit"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  requestDelete(
-                                    'external',
-                                    item.id,
-                                    `${item.institution} — ${item.moduleOrField}`
-                                  )
-                                }
-                                className="p-1 text-red-600 hover:text-red-800"
-                                title="Padam"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+            {externalList.length === 0 ? (
+              <div className="py-8 px-4 text-center text-xs text-slate-500">
+                Tiada pengalaman mengajar selain di IAB &amp; sekolah direkodkan.
+              </div>
+            ) : (
+              <>
+                <div className="lg:hidden divide-y divide-slate-200">
+                  {(showAllExt ? externalList : externalList.slice(0, KEMASKINI_INITIAL_ROWS)).map(
+                    (item, idx) => {
+                      const isExpanded = Boolean(expandedRowIds[item.id]);
+                      const kemaskiniLabel =
+                        formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-';
+                      return (
+                        <div key={item.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-mono-tabular text-slate-400 mr-1.5">
+                                {idx + 1}.
+                              </span>
+                              <span className="font-semibold text-slate-700">{item.teachingType}</span>
+                              <span className="ml-2 font-mono-tabular text-slate-600">
+                                ({item.years} tahun)
+                              </span>
                             </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
+                            <KemaskiniIconActions
+                              canEdit={canEdit}
+                              onView={() =>
+                                setViewingDetail({
+                                  title: 'Pengalaman Mengajar Selain Di IAB & Sekolah',
+                                  onEdit: canEdit ? () => openEditExternal(item) : undefined,
+                                  fields: [
+                                    { label: 'Institusi / Organisasi', value: item.institution, fullWidth: true },
+                                    { label: 'Bidang / Modul', value: item.moduleOrField, fullWidth: true },
+                                    { label: 'Jenis Pengajaran', value: item.teachingType },
+                                    { label: 'Tahun Pengalaman', value: `${item.years} tahun` },
+                                    { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                  ],
+                                })
+                              }
+                              onEdit={() => openEditExternal(item)}
+                              onDelete={() =>
+                                requestDelete(
+                                  'external',
+                                  item.id,
+                                  `${item.institution} — ${item.moduleOrField}`
+                                )
+                              }
+                            />
+                          </div>
+                          <KemaskiniExpandableText
+                            text={item.institution}
+                            expanded={isExpanded}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                            }
+                            maxChars={70}
+                            className="font-semibold text-[#0B1F3B]"
+                          />
+                          <KemaskiniExpandableText
+                            text={item.moduleOrField}
+                            expanded={isExpanded}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                            }
+                            maxChars={70}
+                            className="text-slate-700"
+                          />
+                          <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
+                            Kemaskini: {kemaskiniLabel}
+                          </div>
+                        </div>
+                      );
+                    }
                   )}
-                </tbody>
-              </table>
-            </div>
+                </div>
+
+                <div className="hidden lg:block">
+                  <table className="w-full table-fixed text-left border-collapse text-xs">
+                    <colgroup>
+                      <col className="w-[5%]" />
+                      <col className="w-[24%]" />
+                      <col className="w-[23%]" />
+                      <col className="w-[15%]" />
+                      <col className="w-[11%]" />
+                      <col className="w-[12%]" />
+                      <col className="w-[10%]" />
+                    </colgroup>
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider text-[11px]">
+                        <th className="py-2.5 px-2.5">Bil.</th>
+                        <th className="py-2.5 px-2.5">Institusi / Organisasi</th>
+                        <th className="py-2.5 px-2.5">Bidang/Modul</th>
+                        <th className="py-2.5 px-2.5">Jenis Pengajaran</th>
+                        <th className="py-2.5 px-2.5">Tahun</th>
+                        <th className="py-2.5 px-2.5">Kemaskini</th>
+                        <th className="py-2.5 px-2.5 text-right">Tindakan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {(showAllExt ? externalList : externalList.slice(0, KEMASKINI_INITIAL_ROWS)).map(
+                        (item, idx) => {
+                          const isExpanded = Boolean(expandedRowIds[item.id]);
+                          const kemaskiniLabel =
+                            formatKemaskiniTimestamp(item.updatedAt || recordUpdatedAt) || '-';
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 px-2.5 font-mono-tabular text-slate-500 align-top">
+                                {idx + 1}.
+                              </td>
+                              <td className="py-2.5 px-2.5 align-top">
+                                <KemaskiniExpandableText
+                                  text={item.institution}
+                                  expanded={isExpanded}
+                                  onToggle={() =>
+                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                                  }
+                                  maxChars={60}
+                                  className="font-semibold text-[#0B1F3B]"
+                                />
+                              </td>
+                              <td className="py-2.5 px-2.5 align-top">
+                                <KemaskiniExpandableText
+                                  text={item.moduleOrField}
+                                  expanded={isExpanded}
+                                  onToggle={() =>
+                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                                  }
+                                  maxChars={60}
+                                  className="text-slate-800"
+                                />
+                              </td>
+                              <td className="py-2.5 px-2.5 text-slate-700 align-top break-words">
+                                {item.teachingType}
+                              </td>
+                              <td className="py-2.5 px-2.5 font-mono-tabular text-slate-700 align-top">
+                                {item.years} tahun
+                              </td>
+                              <td className="py-2.5 px-2.5 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                {kemaskiniLabel}
+                              </td>
+                              <td className="py-2.5 px-2.5 text-right align-top">
+                                <KemaskiniIconActions
+                                  canEdit={canEdit}
+                                  onView={() =>
+                                    setViewingDetail({
+                                      title: 'Pengalaman Mengajar Selain Di IAB & Sekolah',
+                                      onEdit: canEdit ? () => openEditExternal(item) : undefined,
+                                      fields: [
+                                        { label: 'Institusi / Organisasi', value: item.institution, fullWidth: true },
+                                        { label: 'Bidang / Modul', value: item.moduleOrField, fullWidth: true },
+                                        { label: 'Jenis Pengajaran', value: item.teachingType },
+                                        { label: 'Tahun Pengalaman', value: `${item.years} tahun` },
+                                        { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                      ],
+                                    })
+                                  }
+                                  onEdit={() => openEditExternal(item)}
+                                  onDelete={() =>
+                                    requestDelete(
+                                      'external',
+                                      item.id,
+                                      `${item.institution} — ${item.moduleOrField}`
+                                    )
+                                  }
+                                />
+                              </td>
+                            </tr>
+                          );
+                        }
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <KemaskiniPaginationFooter
+                  totalCount={externalList.length}
+                  showAll={showAllExt}
+                  onToggleShowAll={() => setShowAllExt((prev) => !prev)}
+                  noun="rekod luar"
+                />
+              </>
+            )}
           </section>
         </div>
       )}
+
+      <KemaskiniRecordDetailModal
+        open={Boolean(viewingDetail)}
+        title={viewingDetail?.title || ''}
+        subtitle={activeProfile?.fullName || undefined}
+        fields={viewingDetail?.fields || []}
+        onClose={() => setViewingDetail(null)}
+        onEdit={viewingDetail?.onEdit}
+      />
 
       {/* MODAL BAHAGIAN A: DI IAB */}
       {iabModalOpen && (

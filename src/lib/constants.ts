@@ -1183,7 +1183,7 @@ export function formatKemaskiniTimestamp(value: unknown): string {
   const month = MALAY_SHORT_MONTHS[d.getMonth()] || '';
   const year = d.getFullYear();
   const hours24 = d.getHours();
-  const period = hours24 < 12 ? 'PG' : 'PTG';
+  const period = hours24 < 12 ? 'AM' : 'PM';
   const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
   const mins = String(d.getMinutes()).padStart(2, '0');
   return `${day} ${month} ${year}, ${hours12}:${mins} ${period}`;

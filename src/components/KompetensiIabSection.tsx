@@ -18,6 +18,14 @@ import {
 } from 'lucide-react';
 import { AdminCatalogModal } from './AdminCatalogModal';
 import { ConfirmDialog } from './ConfirmDialog';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniIconActions,
+  KemaskiniPaginationFooter,
+  KemaskiniRecordDetailModal,
+  toggleRowExpansion,
+} from './KemaskiniTableControls';
 import { PdfPreviewViewer } from './PdfPreviewViewer';
 import { useToast } from './Toast';
 import { auth } from '../lib/firebase';
@@ -148,6 +156,9 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
   // Admin Sumbangan list editor modal
   const [showContribCatalogModal, setShowContribCatalogModal] = useState(false);
   const [savingContribList, setSavingContribList] = useState(false);
+  const [showAllModules, setShowAllModules] = useState(false);
+  const [expandedModRows, setExpandedModRows] = useState<Record<string, boolean>>({});
+  const [viewingMod, setViewingMod] = useState<IabModuleContribution | null>(null);
 
   useEffect(() => {
     setCerts(buildDefaultCerts(record?.certifications, currentYear));
@@ -818,72 +829,168 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
           </div>
         </div>
 
-        <div className="border border-slate-200 rounded-xl overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
-              <tr>
-                <th className="px-4 py-3 font-bold w-14">Bil.</th>
-                <th className="px-4 py-3 font-bold">Nama Modul</th>
-                <th className="px-4 py-3 font-bold w-24">Tahun</th>
-                <th className="px-4 py-3 font-bold">Sumbangan</th>
-                <th className="px-4 py-3 font-bold w-32">Status Aktif</th>
-                <th className="px-4 py-3 font-bold w-40">Kemaskini</th>
-                {canEdit && <th className="px-4 py-3 font-bold text-right w-36">Tindakan</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {modules.length === 0 ? (
-                <tr>
-                  <td colSpan={canEdit ? 7 : 6} className="px-4 py-8 text-center text-xs text-slate-500">
-                    Tiada rekod penggubal/pembangun modul direkodkan lagi.
-                  </td>
-                </tr>
-              ) : (
-                modules.map((m, idx) => (
-                  <tr key={m.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 text-slate-500 font-semibold tabular-nums">{idx + 1}.</td>
-                    <td className="px-4 py-3 font-semibold text-[#0B1F3B]">{m.moduleName}</td>
-                    <td className="px-4 py-3 text-slate-700 tabular-nums">{m.year}</td>
-                    <td className="px-4 py-3 text-slate-800 font-medium">{m.contribution}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`text-xs font-semibold ${
-                          m.activeStatus === 'Aktif' ? 'text-emerald-700' : 'text-slate-500'
-                        }`}
-                      >
-                        {m.activeStatus}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
-                      {formatKemaskiniTimestamp(m.updatedAt || recordUpdatedAt) || '-'}
-                    </td>
-                    {canEdit && (
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditModModal(m)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-200 hover:bg-slate-50 rounded-md"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(m)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded-md"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Delete
-                          </button>
+        <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+          {modules.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-500">
+              Tiada rekod penggubal/pembangun modul direkodkan lagi.
+            </div>
+          ) : (
+            (() => {
+              const visibleModules = showAllModules
+                ? modules
+                : modules.slice(0, KEMASKINI_INITIAL_ROWS);
+              return (
+                <>
+                  <div className="lg:hidden divide-y divide-slate-100">
+                    {visibleModules.map((m, idx) => (
+                      <div key={m.id} className="p-3.5 space-y-2 hover:bg-slate-50/70">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 text-[11px] text-slate-500 font-semibold">
+                              <span className="tabular-nums">#{idx + 1}</span>
+                              <span>·</span>
+                              <span className="tabular-nums">Tahun {m.year}</span>
+                              <span>·</span>
+                              <span
+                                className={
+                                  m.activeStatus === 'Aktif' ? 'text-emerald-700' : 'text-slate-500'
+                                }
+                              >
+                                {m.activeStatus}
+                              </span>
+                            </div>
+                            <div className="mt-1 font-semibold text-sm text-[#0B1F3B]">
+                              <KemaskiniExpandableText
+                                text={m.moduleName}
+                                expanded={Boolean(expandedModRows[`${m.id}-mod`])}
+                                onToggle={() =>
+                                  setExpandedModRows((prev) =>
+                                    toggleRowExpansion(prev, `${m.id}-mod`)
+                                  )
+                                }
+                                maxChars={65}
+                              />
+                            </div>
+                          </div>
+                          <KemaskiniIconActions
+                            onView={() => setViewingMod(m)}
+                            canEdit={canEdit}
+                            onEdit={() => openEditModModal(m)}
+                            onDelete={() => setDeleteTarget(m)}
+                          />
                         </div>
-                      </td>
-                    )}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                        <div className="text-xs text-slate-700">
+                          <span className="font-semibold text-slate-500">Sumbangan: </span>
+                          <KemaskiniExpandableText
+                            text={m.contribution}
+                            expanded={Boolean(expandedModRows[`${m.id}-contrib`])}
+                            onToggle={() =>
+                              setExpandedModRows((prev) =>
+                                toggleRowExpansion(prev, `${m.id}-contrib`)
+                              )
+                            }
+                            maxChars={60}
+                            className="font-medium text-slate-800 inline"
+                          />
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono-tabular">
+                          Kemaskini: {formatKemaskiniTimestamp(m.updatedAt || recordUpdatedAt) || '-'}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden lg:block">
+                    <table className="w-full table-fixed text-sm text-left">
+                      <colgroup>
+                        <col className="w-[5%]" />
+                        <col className="w-[33%]" />
+                        <col className="w-[8%]" />
+                        <col className="w-[20%]" />
+                        <col className="w-[10%]" />
+                        <col className="w-[13%]" />
+                        <col className="w-[11%]" />
+                      </colgroup>
+                      <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-600">
+                        <tr>
+                          <th className="px-3 py-3 font-bold">Bil.</th>
+                          <th className="px-3 py-3 font-bold">Nama Modul</th>
+                          <th className="px-3 py-3 font-bold">Tahun</th>
+                          <th className="px-3 py-3 font-bold">Sumbangan</th>
+                          <th className="px-3 py-3 font-bold">Status Aktif</th>
+                          <th className="px-3 py-3 font-bold">Kemaskini</th>
+                          <th className="px-3 py-3 font-bold text-right">Tindakan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {visibleModules.map((m, idx) => (
+                          <tr key={m.id} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-3 text-slate-500 font-semibold tabular-nums align-top">
+                              {idx + 1}.
+                            </td>
+                            <td className="px-3 py-3 font-semibold text-[#0B1F3B] align-top">
+                              <KemaskiniExpandableText
+                                text={m.moduleName}
+                                expanded={Boolean(expandedModRows[`${m.id}-mod`])}
+                                onToggle={() =>
+                                  setExpandedModRows((prev) =>
+                                    toggleRowExpansion(prev, `${m.id}-mod`)
+                                  )
+                                }
+                                maxChars={70}
+                              />
+                            </td>
+                            <td className="px-3 py-3 text-slate-700 tabular-nums align-top">
+                              {m.year}
+                            </td>
+                            <td className="px-3 py-3 text-slate-800 font-medium align-top">
+                              <KemaskiniExpandableText
+                                text={m.contribution}
+                                expanded={Boolean(expandedModRows[`${m.id}-contrib`])}
+                                onToggle={() =>
+                                  setExpandedModRows((prev) =>
+                                    toggleRowExpansion(prev, `${m.id}-contrib`)
+                                  )
+                                }
+                                maxChars={55}
+                              />
+                            </td>
+                            <td className="px-3 py-3 align-top">
+                              <span
+                                className={`text-xs font-semibold ${
+                                  m.activeStatus === 'Aktif' ? 'text-emerald-700' : 'text-slate-500'
+                                }`}
+                              >
+                                {m.activeStatus}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                              {formatKemaskiniTimestamp(m.updatedAt || recordUpdatedAt) || '-'}
+                            </td>
+                            <td className="px-3 py-3 text-right align-top">
+                              <KemaskiniIconActions
+                                onView={() => setViewingMod(m)}
+                                canEdit={canEdit}
+                                onEdit={() => openEditModModal(m)}
+                                onDelete={() => setDeleteTarget(m)}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <KemaskiniPaginationFooter
+                    totalCount={modules.length}
+                    showAll={showAllModules}
+                    onToggleShowAll={() => setShowAllModules((prev) => !prev)}
+                    noun="rekod modul"
+                  />
+                </>
+              );
+            })()
+          )}
         </div>
       </div>
 
@@ -1519,6 +1626,28 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
           onSave={handleSaveAdminContributions}
         />
       )}
+      <KemaskiniRecordDetailModal
+        open={Boolean(viewingMod)}
+        title={viewingMod?.moduleName || 'Butiran Rekod Modul / CPD'}
+        subtitle="Penggubal / Pembangun Modul / CPD"
+        fields={
+          viewingMod
+            ? [
+                { label: 'Nama Modul', value: viewingMod.moduleName, fullWidth: true },
+                { label: 'Tahun', value: viewingMod.year || '-' },
+                { label: 'Status Aktif', value: viewingMod.activeStatus || '-' },
+                { label: 'Sumbangan', value: viewingMod.contribution || '-', fullWidth: true },
+                {
+                  label: 'Kemaskini Terakhir',
+                  value: formatKemaskiniTimestamp(viewingMod.updatedAt || recordUpdatedAt) || '-',
+                  fullWidth: true,
+                },
+              ]
+            : []
+        }
+        onClose={() => setViewingMod(null)}
+        onEdit={canEdit && viewingMod ? () => openEditModModal(viewingMod) : undefined}
+      />
     </div>
   );
 };

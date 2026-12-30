@@ -10,13 +10,21 @@ import {
   Save,
   Settings,
   Sparkles,
-  Trash2,
   Trophy,
   Upload,
   X,
 } from 'lucide-react';
 import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniIconActions,
+  KemaskiniPaginationFooter,
+  KemaskiniRecordDetailModal,
+  type DetailFieldItem,
+  toggleRowExpansion,
+} from '../components/KemaskiniTableControls';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { AchievementsAnalyticsView } from '../components/analytics/ProfileAndCareerAnalytics';
@@ -115,6 +123,15 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     fileName?: string;
   } | null>(null);
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
+  const [showAllApc, setShowAllApc] = useState(false);
+  const [showAllInv, setShowAllInv] = useState(false);
+  const [showAllOther, setShowAllOther] = useState(false);
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
+  const [viewingDetail, setViewingDetail] = useState<{
+    title: string;
+    fields: DetailFieldItem[];
+    onEdit?: () => void;
+  } | null>(null);
 
   // Confirm delete dialog
   const [confirmState, setConfirmState] = useState<{
@@ -1063,94 +1080,184 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-12">Bil.</th>
-                    <th className="py-3 px-4">Nama Anugerah</th>
-                    <th className="py-3 px-4 w-32">Tahun Anugerah</th>
-                    <th className="py-3 px-4">Bukti: Sijil</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
-                    {canEdit && <th className="py-3 px-4 text-right w-28">Tindakan</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {apcList.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canEdit ? 6 : 5}
-                        className="py-8 px-4 text-center text-slate-500"
-                      >
-                        Tiada rekod Anugerah Perkhidmatan Cemerlang (APC) didaftarkan.
-                      </td>
-                    </tr>
-                  ) : (
-                    [...apcList]
-                      .sort((a, b) => Number(b.year || 0) - Number(a.year || 0))
-                      .map((item, idx) => (
-                        <tr key={item.id} className="hover:bg-slate-50/60">
-                          <td className="py-3 px-4 font-mono-tabular text-slate-500">{idx + 1}.</td>
-                          <td className="py-3 px-4 font-semibold text-[#0B1F3B]">{item.awardName}</td>
-                          <td className="py-3 px-4 font-mono-tabular text-slate-700">{item.year}</td>
-                          <td className="py-3 px-4">
-                            {item.certificateDriveFileId ? (
-                              <div className="flex items-center gap-2">
-                                <span className="text-slate-700">Ada</span>
-                                <button
-                                  type="button"
-                                  disabled={loadingPreviewId === item.certificateDriveFileId}
-                                  onClick={() =>
-                                    handleOpenPreview(
-                                      item.certificateDriveFileId || '',
-                                      `${item.awardName} (${item.year})`
-                                    )
-                                  }
-                                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] hover:underline disabled:opacity-50"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  {loadingPreviewId === item.certificateDriveFileId
-                                    ? 'Membuka...'
-                                    : '[Preview]'}
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-slate-400">Tiada</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                            {formatKemaskiniTimestamp(
-                              item.updatedAt || record?.updatedAt || record?.createdAt
-                            ) || '-'}
-                          </td>
-                          {canEdit && (
-                            <td className="py-3 px-4 text-right">
-                              <div className="inline-flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditApc(item)}
-                                  className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                                  title="Edit"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => requestDelete('apc', item.id, item.awardName)}
-                                  className="p-1 text-red-600 hover:text-red-800"
-                                  title="Padam"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </td>
+            {apcList.length === 0 ? (
+              <div className="py-8 px-4 text-center text-xs text-slate-500">
+                Tiada rekod Anugerah Perkhidmatan Cemerlang (APC) didaftarkan.
+              </div>
+            ) : (() => {
+              const sortedApc = [...apcList].sort(
+                (a, b) => Number(b.year || 0) - Number(a.year || 0)
+              );
+              const visibleApc = showAllApc
+                ? sortedApc
+                : sortedApc.slice(0, KEMASKINI_INITIAL_ROWS);
+              return (
+                <>
+                  <div className="lg:hidden divide-y divide-slate-200">
+                    {visibleApc.map((item, idx) => {
+                      const kemaskiniLabel =
+                        formatKemaskiniTimestamp(
+                          item.updatedAt || record?.updatedAt || record?.createdAt
+                        ) || '-';
+                      return (
+                        <div key={item.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-mono-tabular text-slate-400 mr-1.5">
+                                {idx + 1}.
+                              </span>
+                              <span className="font-semibold text-[#0B1F3B]">{item.awardName}</span>
+                              <span className="ml-2 font-mono-tabular text-slate-600">
+                                ({item.year})
+                              </span>
+                            </div>
+                            <KemaskiniIconActions
+                              canEdit={canEdit}
+                              onView={() =>
+                                setViewingDetail({
+                                  title: 'Rekod Anugerah Perkhidmatan Cemerlang (APC)',
+                                  onEdit: canEdit ? () => openEditApc(item) : undefined,
+                                  fields: [
+                                    { label: 'Nama Anugerah', value: item.awardName, fullWidth: true },
+                                    { label: 'Tahun Anugerah', value: item.year },
+                                    {
+                                      label: 'Sijil APC',
+                                      value: item.certificateDriveFileId ? 'Ada fail sijil dimuat naik' : 'Tiada',
+                                    },
+                                    { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                  ],
+                                })
+                              }
+                              onEdit={() => openEditApc(item)}
+                              onDelete={() => requestDelete('apc', item.id, item.awardName)}
+                            />
+                          </div>
+                          {item.certificateDriveFileId && (
+                            <button
+                              type="button"
+                              disabled={loadingPreviewId === item.certificateDriveFileId}
+                              onClick={() =>
+                                handleOpenPreview(
+                                  item.certificateDriveFileId || '',
+                                  `${item.awardName} (${item.year})`
+                                )
+                              }
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline disabled:opacity-50"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              {loadingPreviewId === item.certificateDriveFileId
+                                ? 'Membuka...'
+                                : 'Pratonton Sijil'}
+                            </button>
                           )}
+                          <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
+                            Kemaskini: {kemaskiniLabel}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hidden lg:block">
+                    <table className="w-full table-fixed text-left border-collapse text-xs">
+                      <colgroup>
+                        <col className="w-[6%]" />
+                        <col className="w-[40%]" />
+                        <col className="w-[12%]" />
+                        <col className="w-[17%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[10%]" />
+                      </colgroup>
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider text-[11px]">
+                          <th className="py-2.5 px-3">Bil.</th>
+                          <th className="py-2.5 px-3">Nama Anugerah</th>
+                          <th className="py-2.5 px-3">Tahun</th>
+                          <th className="py-2.5 px-3">Bukti: Sijil</th>
+                          <th className="py-2.5 px-3">Kemaskini</th>
+                          <th className="py-2.5 px-3 text-right">Tindakan</th>
                         </tr>
-                      ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {visibleApc.map((item, idx) => {
+                          const kemaskiniLabel =
+                            formatKemaskiniTimestamp(
+                              item.updatedAt || record?.updatedAt || record?.createdAt
+                            ) || '-';
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 px-3 font-mono-tabular text-slate-500 align-top">
+                                {idx + 1}.
+                              </td>
+                              <td className="py-2.5 px-3 font-semibold text-[#0B1F3B] align-top break-words">
+                                {item.awardName}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono-tabular text-slate-700 align-top">
+                                {item.year}
+                              </td>
+                              <td className="py-2.5 px-3 align-top">
+                                {item.certificateDriveFileId ? (
+                                  <button
+                                    type="button"
+                                    disabled={loadingPreviewId === item.certificateDriveFileId}
+                                    onClick={() =>
+                                      handleOpenPreview(
+                                        item.certificateDriveFileId || '',
+                                        `${item.awardName} (${item.year})`
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] hover:underline disabled:opacity-50"
+                                  >
+                                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                                    {loadingPreviewId === item.certificateDriveFileId
+                                      ? 'Membuka...'
+                                      : '[Preview]'}
+                                  </button>
+                                ) : (
+                                  <span className="text-slate-400">Tiada</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                {kemaskiniLabel}
+                              </td>
+                              <td className="py-2.5 px-3 text-right align-top">
+                                <KemaskiniIconActions
+                                  canEdit={canEdit}
+                                  onView={() =>
+                                    setViewingDetail({
+                                      title: 'Rekod Anugerah Perkhidmatan Cemerlang (APC)',
+                                      onEdit: canEdit ? () => openEditApc(item) : undefined,
+                                      fields: [
+                                        { label: 'Nama Anugerah', value: item.awardName, fullWidth: true },
+                                        { label: 'Tahun Anugerah', value: item.year },
+                                        {
+                                          label: 'Sijil APC',
+                                          value: item.certificateDriveFileId ? 'Ada fail sijil dimuat naik' : 'Tiada',
+                                        },
+                                        { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                      ],
+                                    })
+                                  }
+                                  onEdit={() => openEditApc(item)}
+                                  onDelete={() => requestDelete('apc', item.id, item.awardName)}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <KemaskiniPaginationFooter
+                    totalCount={sortedApc.length}
+                    showAll={showAllApc}
+                    onToggleShowAll={() => setShowAllApc((prev) => !prev)}
+                    noun="rekod APC"
+                  />
+                </>
+              );
+            })()}
           </section>
 
           {/* BAHAGIAN B: INOVASI, KREATIVITI & PENAMBAHBAIKAN */}
@@ -1190,46 +1297,92 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-12">Bil.</th>
-                    <th className="py-3 px-4">Nama Inovasi / Projek</th>
-                    <th className="py-3 px-4">Jenis Inovasi</th>
-                    <th className="py-3 px-4">Peranan Pegawai</th>
-                    <th className="py-3 px-4">Peringkat</th>
-                    <th className="py-3 px-4">Pengiktirafan</th>
-                    <th className="py-3 px-4 w-20">Tahun</th>
-                    <th className="py-3 px-4">Bukti</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
-                    {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {innovationList.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canEdit ? 10 : 9}
-                        className="py-8 px-4 text-center text-slate-500"
-                      >
-                        Tiada rekod inovasi, kreativiti & penambahbaikan didaftarkan.
-                      </td>
-                    </tr>
-                  ) : (
-                    innovationList.map((item, idx) => (
-                      <tr key={item.id} className="hover:bg-slate-50/60">
-                        <td className="py-3 px-4 font-mono-tabular text-slate-500">{idx + 1}.</td>
-                        <td className="py-3 px-4 font-semibold text-[#0B1F3B]">{item.projectName}</td>
-                        <td className="py-3 px-4 text-slate-700">{item.innovationType}</td>
-                        <td className="py-3 px-4 text-slate-700">{item.role}</td>
-                        <td className="py-3 px-4 text-slate-700">{item.level}</td>
-                        <td className="py-3 px-4 text-slate-700">
-                          {item.recognition || 'Tidak Berkenaan'}
-                        </td>
-                        <td className="py-3 px-4 font-mono-tabular text-slate-700">{item.year}</td>
-                        <td className="py-3 px-4">
-                          <div className="flex flex-wrap items-center gap-2">
+            {innovationList.length === 0 ? (
+              <div className="py-8 px-4 text-center text-xs text-slate-500">
+                Tiada rekod inovasi, kreativiti & penambahbaikan didaftarkan.
+              </div>
+            ) : (() => {
+              const visibleInv = showAllInv
+                ? innovationList
+                : innovationList.slice(0, KEMASKINI_INITIAL_ROWS);
+              return (
+                <>
+                  <div className="lg:hidden divide-y divide-slate-200">
+                    {visibleInv.map((item, idx) => {
+                      const isExpanded = Boolean(expandedRowIds[item.id]);
+                      const kemaskiniLabel =
+                        formatKemaskiniTimestamp(
+                          item.updatedAt || record?.updatedAt || record?.createdAt
+                        ) || '-';
+                      return (
+                        <div key={item.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-mono-tabular text-slate-400 mr-1.5">
+                                {idx + 1}.
+                              </span>
+                              <span className="font-semibold text-[#9D741E]">{item.innovationType}</span>
+                              <span className="mx-1 text-slate-300">·</span>
+                              <span className="text-slate-600">{item.level}</span>
+                              <span className="ml-1.5 font-mono-tabular text-slate-600">
+                                ({item.year})
+                              </span>
+                            </div>
+                            <KemaskiniIconActions
+                              canEdit={canEdit}
+                              onView={() =>
+                                setViewingDetail({
+                                  title: item.projectName,
+                                  onEdit: canEdit ? () => openEditInnovation(item) : undefined,
+                                  fields: [
+                                    { label: 'Nama Inovasi / Projek', value: item.projectName, fullWidth: true },
+                                    { label: 'Jenis Inovasi', value: item.innovationType },
+                                    { label: 'Peranan Pegawai', value: item.role },
+                                    { label: 'Peringkat', value: item.level },
+                                    { label: 'Tahun', value: item.year },
+                                    { label: 'Pengiktirafan', value: item.recognition || 'Tidak Berkenaan', fullWidth: true },
+                                    {
+                                      label: 'Pautan Bukti',
+                                      value: item.evidenceUrl ? (
+                                        <a
+                                          href={formatSafeExternalUrl(item.evidenceUrl)}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-[#0B1F3B] underline break-all"
+                                        >
+                                          {item.evidenceUrl}
+                                        </a>
+                                      ) : (
+                                        'Tiada'
+                                      ),
+                                      fullWidth: true,
+                                    },
+                                    { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                  ],
+                                })
+                              }
+                              onEdit={() => openEditInnovation(item)}
+                              onDelete={() => requestDelete('inv', item.id, item.projectName)}
+                            />
+                          </div>
+
+                          <KemaskiniExpandableText
+                            text={item.projectName}
+                            expanded={isExpanded}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                            }
+                            maxChars={75}
+                            className="font-semibold text-[#0B1F3B]"
+                          />
+
+                          <div className="text-slate-700">
+                            <span className="text-slate-500">Peranan:</span> {item.role} ·{' '}
+                            <span className="text-slate-500">Pengiktirafan:</span>{' '}
+                            {item.recognition || 'Tidak Berkenaan'}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3">
                             {item.evidenceDriveFileId && (
                               <button
                                 type="button"
@@ -1237,7 +1390,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                 onClick={() =>
                                   handleOpenPreview(item.evidenceDriveFileId!, item.projectName)
                                 }
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] hover:underline"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 Preview
@@ -1248,50 +1401,183 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                 href={formatSafeExternalUrl(item.evidenceUrl)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] hover:underline"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
                                 Pautan
                               </a>
                             )}
-                            {!item.evidenceDriveFileId && !item.evidenceUrl && (
-                              <span className="text-slate-400">Tiada</span>
-                            )}
                           </div>
-                        </td>
-                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                          {formatKemaskiniTimestamp(
-                            item.updatedAt || record?.updatedAt || record?.createdAt
-                          ) || '-'}
-                        </td>
-                        {canEdit && (
-                          <td className="py-3 px-4 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openEditInnovation(item)}
-                                className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                                title="Edit"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => requestDelete('inv', item.id, item.projectName)}
-                                className="p-1 text-red-600 hover:text-red-800"
-                                title="Padam"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+
+                          <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
+                            Kemaskini: {kemaskiniLabel}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hidden lg:block">
+                    <table className="w-full table-fixed text-left border-collapse text-xs">
+                      <colgroup>
+                        <col className="w-[4%]" />
+                        <col className="w-[17%]" />
+                        <col className="w-[10%]" />
+                        <col className="w-[9%]" />
+                        <col className="w-[9%]" />
+                        <col className="w-[13%]" />
+                        <col className="w-[6%]" />
+                        <col className="w-[10%]" />
+                        <col className="w-[12%]" />
+                        <col className="w-[10%]" />
+                      </colgroup>
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider text-[11px]">
+                          <th className="py-2.5 px-2">Bil.</th>
+                          <th className="py-2.5 px-2">Nama Inovasi / Projek</th>
+                          <th className="py-2.5 px-2">Jenis</th>
+                          <th className="py-2.5 px-2">Peranan</th>
+                          <th className="py-2.5 px-2">Peringkat</th>
+                          <th className="py-2.5 px-2">Pengiktirafan</th>
+                          <th className="py-2.5 px-2">Tahun</th>
+                          <th className="py-2.5 px-2">Bukti</th>
+                          <th className="py-2.5 px-2">Kemaskini</th>
+                          <th className="py-2.5 px-2 text-right">Tindakan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {visibleInv.map((item, idx) => {
+                          const isExpanded = Boolean(expandedRowIds[item.id]);
+                          const kemaskiniLabel =
+                            formatKemaskiniTimestamp(
+                              item.updatedAt || record?.updatedAt || record?.createdAt
+                            ) || '-';
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 px-2 font-mono-tabular text-slate-500 align-top">
+                                {idx + 1}.
+                              </td>
+                              <td className="py-2.5 px-2 align-top">
+                                <KemaskiniExpandableText
+                                  text={item.projectName}
+                                  expanded={isExpanded}
+                                  onToggle={() =>
+                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                                  }
+                                  maxChars={55}
+                                  className="font-semibold text-[#0B1F3B]"
+                                />
+                              </td>
+                              <td className="py-2.5 px-2 text-slate-700 align-top break-words">
+                                {item.innovationType}
+                              </td>
+                              <td className="py-2.5 px-2 text-slate-700 align-top break-words">
+                                {item.role}
+                              </td>
+                              <td className="py-2.5 px-2 text-slate-700 align-top break-words">
+                                {item.level}
+                              </td>
+                              <td className="py-2.5 px-2 text-slate-700 align-top">
+                                <KemaskiniExpandableText
+                                  text={item.recognition || 'Tidak Berkenaan'}
+                                  expanded={isExpanded}
+                                  onToggle={() =>
+                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                                  }
+                                  maxChars={45}
+                                />
+                              </td>
+                              <td className="py-2.5 px-2 font-mono-tabular text-slate-700 align-top">
+                                {item.year}
+                              </td>
+                              <td className="py-2.5 px-2 align-top">
+                                <div className="flex flex-col items-start gap-1">
+                                  {item.evidenceDriveFileId && (
+                                    <button
+                                      type="button"
+                                      disabled={loadingPreviewId === item.evidenceDriveFileId}
+                                      onClick={() =>
+                                        handleOpenPreview(item.evidenceDriveFileId!, item.projectName)
+                                      }
+                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                                    >
+                                      <Eye className="w-3 h-3 shrink-0" />
+                                      Preview
+                                    </button>
+                                  )}
+                                  {item.evidenceUrl && (
+                                    <a
+                                      href={formatSafeExternalUrl(item.evidenceUrl)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                                    >
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                      Pautan
+                                    </a>
+                                  )}
+                                  {!item.evidenceDriveFileId && !item.evidenceUrl && (
+                                    <span className="text-slate-400">Tiada</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-2 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                {kemaskiniLabel}
+                              </td>
+                              <td className="py-2.5 px-2 text-right align-top">
+                                <KemaskiniIconActions
+                                  canEdit={canEdit}
+                                  onView={() =>
+                                    setViewingDetail({
+                                      title: item.projectName,
+                                      onEdit: canEdit ? () => openEditInnovation(item) : undefined,
+                                      fields: [
+                                        { label: 'Nama Inovasi / Projek', value: item.projectName, fullWidth: true },
+                                        { label: 'Jenis Inovasi', value: item.innovationType },
+                                        { label: 'Peranan Pegawai', value: item.role },
+                                        { label: 'Peringkat', value: item.level },
+                                        { label: 'Tahun', value: item.year },
+                                        { label: 'Pengiktirafan', value: item.recognition || 'Tidak Berkenaan', fullWidth: true },
+                                        {
+                                          label: 'Pautan Bukti',
+                                          value: item.evidenceUrl ? (
+                                            <a
+                                              href={formatSafeExternalUrl(item.evidenceUrl)}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="text-[#0B1F3B] underline break-all"
+                                            >
+                                              {item.evidenceUrl}
+                                            </a>
+                                          ) : (
+                                            'Tiada'
+                                          ),
+                                          fullWidth: true,
+                                        },
+                                        { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                      ],
+                                    })
+                                  }
+                                  onEdit={() => openEditInnovation(item)}
+                                  onDelete={() => requestDelete('inv', item.id, item.projectName)}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <KemaskiniPaginationFooter
+                    totalCount={innovationList.length}
+                    showAll={showAllInv}
+                    onToggleShowAll={() => setShowAllInv((prev) => !prev)}
+                    noun="rekod inovasi"
+                  />
+                </>
+              );
+            })()}
           </section>
 
           {/* BAHAGIAN C: LAIN-LAIN PENCAPAIAN / PENGIKTIRAFAN */}
@@ -1332,62 +1618,95 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider">
-                    <th className="py-3 px-4 w-12">Bil.</th>
-                    <th className="py-3 px-4">Nama Pencapaian</th>
-                    <th className="py-3 px-4">Jenis Pencapaian</th>
-                    <th className="py-3 px-4">Peranan Pegawai</th>
-                    <th className="py-3 px-4">Organisasi / Institusi</th>
-                    <th className="py-3 px-4">Peringkat</th>
-                    <th className="py-3 px-4">Tarikh / Tahun</th>
-                    <th className="py-3 px-4">Impak & Catatan</th>
-                    <th className="py-3 px-4">Bukti</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Kemaskini</th>
-                    {canEdit && <th className="py-3 px-4 text-right w-24">Tindakan</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {otherList.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canEdit ? 11 : 10}
-                        className="py-8 px-4 text-center text-slate-500"
-                      >
-                        Tiada rekod pencapaian atau pengiktirafan lain didaftarkan.
-                      </td>
-                    </tr>
-                  ) : (
-                    otherList.map((item, idx) => (
-                      <tr key={item.id} className="hover:bg-slate-50/60">
-                        <td className="py-3 px-4 font-mono-tabular text-slate-500">{idx + 1}.</td>
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-[#0B1F3B]">{item.title}</div>
-                          {item.description && (
-                            <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
-                              {item.description}
-                            </p>
+            {otherList.length === 0 ? (
+              <div className="py-8 px-4 text-center text-xs text-slate-500">
+                Tiada rekod pencapaian atau pengiktirafan lain didaftarkan.
+              </div>
+            ) : (() => {
+              const visibleOther = showAllOther
+                ? otherList
+                : otherList.slice(0, KEMASKINI_INITIAL_ROWS);
+              return (
+                <>
+                  <div className="lg:hidden divide-y divide-slate-200">
+                    {visibleOther.map((item, idx) => {
+                      const isExpanded = Boolean(expandedRowIds[item.id]);
+                      const kemaskiniLabel =
+                        formatKemaskiniTimestamp(
+                          item.updatedAt || record?.updatedAt || record?.createdAt
+                        ) || '-';
+                      return (
+                        <div key={item.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-mono-tabular text-slate-400 mr-1.5">
+                                {idx + 1}.
+                              </span>
+                              <span className="font-semibold text-[#9D741E]">
+                                {item.achievementType}
+                              </span>
+                              <span className="mx-1 text-slate-300">·</span>
+                              <span className="text-slate-600">{item.level}</span>
+                              <span className="ml-1.5 font-mono-tabular text-slate-600">
+                                ({item.dateOrYear})
+                              </span>
+                            </div>
+                            <KemaskiniIconActions
+                              canEdit={canEdit}
+                              onView={() =>
+                                setViewingDetail({
+                                  title: item.title,
+                                  onEdit: canEdit ? () => openEditOther(item) : undefined,
+                                  fields: [
+                                    { label: 'Nama Pencapaian', value: item.title, fullWidth: true },
+                                    { label: 'Keterangan', value: item.description || '-', fullWidth: true },
+                                    { label: 'Jenis Pencapaian', value: item.achievementType },
+                                    { label: 'Peranan Pegawai', value: item.role },
+                                    { label: 'Organisasi / Institusi', value: item.organization || '-' },
+                                    { label: 'Peringkat', value: item.level },
+                                    { label: 'Tarikh / Tahun', value: item.dateOrYear },
+                                    { label: 'Impak', value: item.impact || '-' },
+                                    { label: 'Catatan', value: item.notes || '-', fullWidth: true },
+                                    { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                  ],
+                                })
+                              }
+                              onEdit={() => openEditOther(item)}
+                              onDelete={() => requestDelete('other', item.id, item.title)}
+                            />
+                          </div>
+
+                          <KemaskiniExpandableText
+                            text={[item.title, item.description].filter(Boolean).join('\n')}
+                            expanded={isExpanded}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                            }
+                            maxChars={75}
+                            className="font-semibold text-[#0B1F3B]"
+                          />
+
+                          <div className="text-slate-700">
+                            <span className="text-slate-500">Peranan:</span> {item.role} ·{' '}
+                            <span className="text-slate-500">Organisasi:</span>{' '}
+                            {item.organization || '-'}
+                          </div>
+
+                          {(item.impact || item.notes) && (
+                            <KemaskiniExpandableText
+                              text={[item.impact, item.notes ? `Catatan: ${item.notes}` : '']
+                                .filter(Boolean)
+                                .join('\n')}
+                              expanded={isExpanded}
+                              onToggle={() =>
+                                setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                              }
+                              maxChars={70}
+                              className="text-slate-600"
+                            />
                           )}
-                        </td>
-                        <td className="py-3 px-4 text-slate-700">{item.achievementType}</td>
-                        <td className="py-3 px-4 text-slate-700">{item.role}</td>
-                        <td className="py-3 px-4 text-slate-700">{item.organization || '-'}</td>
-                        <td className="py-3 px-4 text-slate-700">{item.level}</td>
-                        <td className="py-3 px-4 font-mono-tabular text-slate-700">
-                          {item.dateOrYear}
-                        </td>
-                        <td className="py-3 px-4 text-slate-700 max-w-[200px]">
-                          <div>{item.impact || '-'}</div>
-                          {item.notes && (
-                            <p className="text-[11px] text-slate-500 mt-0.5">
-                              Catatan: {item.notes}
-                            </p>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex flex-wrap items-center gap-2">
+
+                          <div className="flex flex-wrap items-center gap-3">
                             {item.evidenceDriveFileId && (
                               <button
                                 type="button"
@@ -1395,7 +1714,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                 onClick={() =>
                                   handleOpenPreview(item.evidenceDriveFileId!, item.title)
                                 }
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] hover:underline"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 Preview
@@ -1406,53 +1725,196 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                 href={formatSafeExternalUrl(item.evidenceUrl)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] hover:underline"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
                                 Pautan
                               </a>
                             )}
-                            {!item.evidenceDriveFileId && !item.evidenceUrl && (
-                              <span className="text-slate-400">Tiada</span>
-                            )}
                           </div>
-                        </td>
-                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                          {formatKemaskiniTimestamp(
-                            item.updatedAt || record?.updatedAt || record?.createdAt
-                          ) || '-'}
-                        </td>
-                        {canEdit && (
-                          <td className="py-3 px-4 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openEditOther(item)}
-                                className="p-1 text-slate-500 hover:text-[#0B1F3B]"
-                                title="Edit"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => requestDelete('other', item.id, item.title)}
-                                className="p-1 text-red-600 hover:text-red-800"
-                                title="Padam"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+
+                          <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
+                            Kemaskini: {kemaskiniLabel}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hidden lg:block">
+                    <table className="w-full table-fixed text-left border-collapse text-xs">
+                      <colgroup>
+                        <col className="w-[4%]" />
+                        <col className="w-[14%]" />
+                        <col className="w-[9%]" />
+                        <col className="w-[8%]" />
+                        <col className="w-[10%]" />
+                        <col className="w-[8%]" />
+                        <col className="w-[8%]" />
+                        <col className="w-[12%]" />
+                        <col className="w-[8%]" />
+                        <col className="w-[10%]" />
+                        <col className="w-[9%]" />
+                      </colgroup>
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider text-[10px]">
+                          <th className="py-2.5 px-1.5">Bil.</th>
+                          <th className="py-2.5 px-1.5">Nama Pencapaian</th>
+                          <th className="py-2.5 px-1.5">Jenis</th>
+                          <th className="py-2.5 px-1.5">Peranan</th>
+                          <th className="py-2.5 px-1.5">Organisasi</th>
+                          <th className="py-2.5 px-1.5">Peringkat</th>
+                          <th className="py-2.5 px-1.5">Tarikh/Tahun</th>
+                          <th className="py-2.5 px-1.5">Impak & Catatan</th>
+                          <th className="py-2.5 px-1.5">Bukti</th>
+                          <th className="py-2.5 px-1.5">Kemaskini</th>
+                          <th className="py-2.5 px-1.5 text-right">Tindakan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 text-[11px]">
+                        {visibleOther.map((item, idx) => {
+                          const isExpanded = Boolean(expandedRowIds[item.id]);
+                          const kemaskiniLabel =
+                            formatKemaskiniTimestamp(
+                              item.updatedAt || record?.updatedAt || record?.createdAt
+                            ) || '-';
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 px-1.5 font-mono-tabular text-slate-500 align-top">
+                                {idx + 1}.
+                              </td>
+                              <td className="py-2.5 px-1.5 align-top">
+                                <KemaskiniExpandableText
+                                  text={[item.title, item.description].filter(Boolean).join('\n')}
+                                  expanded={isExpanded}
+                                  onToggle={() =>
+                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                                  }
+                                  maxChars={45}
+                                  className="font-semibold text-[#0B1F3B]"
+                                />
+                              </td>
+                              <td className="py-2.5 px-1.5 text-slate-700 align-top break-words">
+                                {item.achievementType}
+                              </td>
+                              <td className="py-2.5 px-1.5 text-slate-700 align-top break-words">
+                                {item.role}
+                              </td>
+                              <td className="py-2.5 px-1.5 text-slate-700 align-top">
+                                <KemaskiniExpandableText
+                                  text={item.organization || '-'}
+                                  expanded={isExpanded}
+                                  onToggle={() =>
+                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                                  }
+                                  maxChars={40}
+                                />
+                              </td>
+                              <td className="py-2.5 px-1.5 text-slate-700 align-top break-words">
+                                {item.level}
+                              </td>
+                              <td className="py-2.5 px-1.5 font-mono-tabular text-slate-700 align-top break-words">
+                                {item.dateOrYear}
+                              </td>
+                              <td className="py-2.5 px-1.5 text-slate-700 align-top">
+                                <KemaskiniExpandableText
+                                  text={[item.impact || '-', item.notes ? `Catatan: ${item.notes}` : '']
+                                    .filter(Boolean)
+                                    .join('\n')}
+                                  expanded={isExpanded}
+                                  onToggle={() =>
+                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
+                                  }
+                                  maxChars={45}
+                                />
+                              </td>
+                              <td className="py-2.5 px-1.5 align-top">
+                                <div className="flex flex-col items-start gap-1">
+                                  {item.evidenceDriveFileId && (
+                                    <button
+                                      type="button"
+                                      disabled={loadingPreviewId === item.evidenceDriveFileId}
+                                      onClick={() =>
+                                        handleOpenPreview(item.evidenceDriveFileId!, item.title)
+                                      }
+                                      className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                                    >
+                                      <Eye className="w-3 h-3 shrink-0" />
+                                      Preview
+                                    </button>
+                                  )}
+                                  {item.evidenceUrl && (
+                                    <a
+                                      href={formatSafeExternalUrl(item.evidenceUrl)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                                    >
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                      Pautan
+                                    </a>
+                                  )}
+                                  {!item.evidenceDriveFileId && !item.evidenceUrl && (
+                                    <span className="text-slate-400">Tiada</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-1.5 text-[10px] text-slate-500 font-mono-tabular align-top break-words">
+                                {kemaskiniLabel}
+                              </td>
+                              <td className="py-2.5 px-1.5 text-right align-top">
+                                <KemaskiniIconActions
+                                  canEdit={canEdit}
+                                  onView={() =>
+                                    setViewingDetail({
+                                      title: item.title,
+                                      onEdit: canEdit ? () => openEditOther(item) : undefined,
+                                      fields: [
+                                        { label: 'Nama Pencapaian', value: item.title, fullWidth: true },
+                                        { label: 'Keterangan', value: item.description || '-', fullWidth: true },
+                                        { label: 'Jenis Pencapaian', value: item.achievementType },
+                                        { label: 'Peranan Pegawai', value: item.role },
+                                        { label: 'Organisasi / Institusi', value: item.organization || '-' },
+                                        { label: 'Peringkat', value: item.level },
+                                        { label: 'Tarikh / Tahun', value: item.dateOrYear },
+                                        { label: 'Impak', value: item.impact || '-' },
+                                        { label: 'Catatan', value: item.notes || '-', fullWidth: true },
+                                        { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
+                                      ],
+                                    })
+                                  }
+                                  onEdit={() => openEditOther(item)}
+                                  onDelete={() => requestDelete('other', item.id, item.title)}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <KemaskiniPaginationFooter
+                    totalCount={otherList.length}
+                    showAll={showAllOther}
+                    onToggleShowAll={() => setShowAllOther((prev) => !prev)}
+                    noun="rekod pencapaian lain"
+                  />
+                </>
+              );
+            })()}
           </section>
         </div>
       )}
+
+      <KemaskiniRecordDetailModal
+        open={Boolean(viewingDetail)}
+        title={viewingDetail?.title || ''}
+        subtitle={activeProfile?.fullName || undefined}
+        fields={viewingDetail?.fields || []}
+        onClose={() => setViewingDetail(null)}
+        onEdit={viewingDetail?.onEdit}
+      />
 
       {/* ========================================================= */}
       {/* MODAL BAHAGIAN A: APC                                     */}

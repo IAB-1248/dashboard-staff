@@ -30,6 +30,13 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniIconActions,
+  KemaskiniPaginationFooter,
+  toggleRowExpansion,
+} from '../components/KemaskiniTableControls';
 import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { useToast } from '../components/Toast';
 import {
@@ -149,6 +156,8 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
 
   const [activeTab, setActiveTab] = useState<'records' | 'analytics'>('records');
   const [viewMode, setViewMode] = useState<'list' | 'history'>('list');
+  const [showAllRows, setShowAllRows] = useState(false);
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
 
   const [searchQuery, setSearchQuery] = useState('');
   const [yearFilter, setYearFilter] = useState('ALL');
@@ -316,9 +325,14 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
     });
   }, [records, searchQuery, yearFilter, deptFilter, staffFilter]);
 
+  const visibleRecords = useMemo(
+    () => (showAllRows ? filteredRecords : filteredRecords.slice(0, KEMASKINI_INITIAL_ROWS)),
+    [filteredRecords, showAllRows]
+  );
+
   const groupedByPeriod = useMemo(() => {
     const groups = new Map<string, ServiceHistoryRecord[]>();
-    for (const r of filteredRecords) {
+    for (const r of visibleRecords) {
       const yr = r.endYear || r.startYear || 'Lain-lain';
       if (!groups.has(yr)) groups.set(yr, []);
       groups.get(yr)!.push(r);
@@ -326,7 +340,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
     return Array.from(groups.entries()).sort(
       (a, b) => (parseInt(b[0], 10) || 0) - (parseInt(a[0], 10) || 0)
     );
-  }, [filteredRecords]);
+  }, [visibleRecords]);
 
   const analyticsRecords = useMemo(() => {
     return records.filter((r) => {
@@ -724,39 +738,16 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
   const renderRecordActions = (rec: ServiceHistoryRecord) => {
     const editable = canManageRecord(rec);
     return (
-      <div className="flex items-center justify-end gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => setDetailRecord(rec)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
-          title="Lihat Perincian"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>Lihat</span>
-        </button>
-        {editable && (
-          <>
-            <button
-              type="button"
-              onClick={() => openEditModal(rec)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0B1F3B] bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap"
-              title="Kemaskini Rekod"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeleteTarget(rec)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors whitespace-nowrap"
-              title="Padam Rekod"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Padam</span>
-            </button>
-          </>
-        )}
-      </div>
+      <KemaskiniIconActions
+        onView={() => setDetailRecord(rec)}
+        canEdit={editable}
+        onEdit={() => openEditModal(rec)}
+        onDelete={() => setDeleteTarget(rec)}
+        disabled={deletingId === rec.id}
+        viewTitle="Lihat Perincian"
+        editTitle="Kemaskini Rekod"
+        deleteTitle="Padam Rekod"
+      />
     );
   };
 
@@ -1026,46 +1017,78 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
             </div>
           ) : viewMode === 'list' ? (
             <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="hidden lg:block overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+              <div className="hidden lg:block">
+                <table className="w-full table-fixed text-left border-collapse">
+                  <colgroup>
+                    <col className="w-[5%]" />
+                    {isSupervisor && <col className="w-[15%]" />}
+                    <col className={isSupervisor ? 'w-[21%]' : 'w-[26%]'} />
+                    <col className={isSupervisor ? 'w-[19%]' : 'w-[24%]'} />
+                    <col className={isSupervisor ? 'w-[10%]' : 'w-[12%]'} />
+                    <col className={isSupervisor ? 'w-[9%]' : 'w-[10%]'} />
+                    <col className={isSupervisor ? 'w-[12%]' : 'w-[14%]'} />
+                    <col className="w-[9%]" />
+                  </colgroup>
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                      <th className="py-3 px-4 w-12">Bil.</th>
-                      {isSupervisor && <th className="py-3 px-4">Pegawai / Jabatan</th>}
-                      <th className="py-3 px-4">Nama Jawatan</th>
-                      <th className="py-3 px-4">Nama Organisasi</th>
-                      <th className="py-3 px-4 w-36 text-center">Tahun Mula – Akhir</th>
-                      <th className="py-3 px-4 w-28 text-center">Tempoh</th>
-                      <th className="py-3 px-4">Bukti</th>
-                      <th className="py-3 px-4 text-right w-48">Tindakan</th>
+                      <th className="py-3 px-2.5">Bil.</th>
+                      {isSupervisor && <th className="py-3 px-2.5">Pegawai / Jabatan</th>}
+                      <th className="py-3 px-2.5">Nama Jawatan</th>
+                      <th className="py-3 px-2.5">Nama Organisasi</th>
+                      <th className="py-3 px-2.5 text-center">Tahun Mula – Akhir</th>
+                      <th className="py-3 px-2.5 text-center">Tempoh</th>
+                      <th className="py-3 px-2.5">Bukti</th>
+                      <th className="py-3 px-3 text-right">Tindakan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-xs">
-                    {filteredRecords.map((rec, idx) => (
+                    {visibleRecords.map((rec, idx) => (
                       <tr key={rec.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-3 px-4 font-mono-tabular text-slate-500">{idx + 1}.</td>
+                        <td className="py-3 px-2.5 font-mono-tabular text-slate-500 align-top">
+                          {idx + 1}.
+                        </td>
                         {isSupervisor && (
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-2.5 align-top min-w-0 break-words">
                             <p className="font-semibold text-[#0B1F3B]">{rec.staffName}</p>
                             <p className="text-[11px] text-slate-500">
                               {rec.departmentName || '-'}
                             </p>
                           </td>
                         )}
-                        <td className="py-3 px-4 font-semibold text-[#0B1F3B]">
-                          {rec.positionTitle}
+                        <td className="py-3 px-2.5 font-semibold text-[#0B1F3B] align-top min-w-0">
+                          <KemaskiniExpandableText
+                            text={rec.positionTitle}
+                            expanded={Boolean(expandedRowIds[`${rec.id}-pos`])}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) =>
+                                toggleRowExpansion(prev, `${rec.id}-pos`)
+                              )
+                            }
+                            maxChars={60}
+                          />
                         </td>
-                        <td className="py-3 px-4 text-slate-700">{rec.organizationName}</td>
-                        <td className="py-3 px-4 font-mono-tabular text-center text-slate-700">
+                        <td className="py-3 px-2.5 text-slate-700 align-top min-w-0">
+                          <KemaskiniExpandableText
+                            text={rec.organizationName}
+                            expanded={Boolean(expandedRowIds[`${rec.id}-org`])}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) =>
+                                toggleRowExpansion(prev, `${rec.id}-org`)
+                              )
+                            }
+                            maxChars={60}
+                          />
+                        </td>
+                        <td className="py-3 px-2.5 font-mono-tabular text-center text-slate-700 align-top">
                           {rec.startYear} – {rec.endYear}
                         </td>
-                        <td className="py-3 px-4 text-center">
+                        <td className="py-3 px-2.5 text-center align-top">
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
                             {rec.durationDisplay}
                           </span>
                         </td>
-                        <td className="py-3 px-4">{renderEvidenceLinks(rec)}</td>
-                        <td className="py-3 px-4 text-right">{renderRecordActions(rec)}</td>
+                        <td className="py-3 px-2.5 align-top min-w-0">{renderEvidenceLinks(rec)}</td>
+                        <td className="py-3 px-3 text-right align-top">{renderRecordActions(rec)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1074,17 +1097,37 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
 
               {/* Mobile / Tablet Card View */}
               <div className="lg:hidden divide-y divide-slate-200">
-                {filteredRecords.map((rec, idx) => (
+                {visibleRecords.map((rec, idx) => (
                   <div key={rec.id} className="p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-xs font-mono-tabular text-slate-500">
                           #{idx + 1} · {rec.startYear} – {rec.endYear}
                         </p>
-                        <h4 className="text-sm font-bold text-[#0B1F3B] mt-0.5">
-                          {rec.positionTitle}
-                        </h4>
-                        <p className="text-xs text-slate-600 mt-0.5">{rec.organizationName}</p>
+                        <div className="text-sm font-bold text-[#0B1F3B] mt-0.5">
+                          <KemaskiniExpandableText
+                            text={rec.positionTitle}
+                            expanded={Boolean(expandedRowIds[`${rec.id}-pos`])}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) =>
+                                toggleRowExpansion(prev, `${rec.id}-pos`)
+                              )
+                            }
+                            maxChars={60}
+                          />
+                        </div>
+                        <div className="text-xs text-slate-600 mt-0.5">
+                          <KemaskiniExpandableText
+                            text={rec.organizationName}
+                            expanded={Boolean(expandedRowIds[`${rec.id}-org`])}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) =>
+                                toggleRowExpansion(prev, `${rec.id}-org`)
+                              )
+                            }
+                            maxChars={60}
+                          />
+                        </div>
                         {isSupervisor && (
                           <p className="text-[11px] text-slate-500 mt-1">
                             Pegawai: <span className="font-semibold text-slate-700">{rec.staffName}</span>{' '}
@@ -1103,6 +1146,13 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                   </div>
                 ))}
               </div>
+
+              <KemaskiniPaginationFooter
+                totalCount={filteredRecords.length}
+                showAll={showAllRows}
+                onToggleShowAll={() => setShowAllRows((prev) => !prev)}
+                noun="rekod sejarah perkhidmatan"
+              />
             </div>
           ) : (
             /* GARIS MASA MENGIKUT TAHUN AKHIR */
@@ -1156,6 +1206,15 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                   </div>
                 </div>
               ))}
+
+              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                <KemaskiniPaginationFooter
+                  totalCount={filteredRecords.length}
+                  showAll={showAllRows}
+                  onToggleShowAll={() => setShowAllRows((prev) => !prev)}
+                  noun="rekod sejarah perkhidmatan"
+                />
+              </div>
             </div>
           )}
         </div>

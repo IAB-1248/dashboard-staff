@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   Download,
-  ExternalLink,
+  Eye,
   FileCheck2,
   Plus,
   RefreshCw,
@@ -9,6 +9,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniPaginationFooter,
+  toggleRowExpansion,
+} from './KemaskiniTableControls';
 import { CERTIFICATE_CATEGORIES, buildSafeDriveFilePrefix, formatBytes } from '../lib/constants';
 import {
   deleteDriveFileApi,
@@ -70,6 +76,8 @@ export const CertificateManager: React.FC<CertificateManagerProps> = ({
     fileName?: string;
   } | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [showAllCerts, setShowAllCerts] = useState(false);
+  const [expandedCertIds, setExpandedCertIds] = useState<Record<string, boolean>>({});
 
   const handleUploadNew = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -350,70 +358,92 @@ export const CertificateManager: React.FC<CertificateManagerProps> = ({
           </p>
         </div>
       ) : (
-        <div className="border border-slate-200 rounded-xl overflow-hidden bg-white divide-y divide-slate-100">
-          {certificates.map((cert) => (
-            <div
-              key={cert.id}
-              className="p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
-            >
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#0B1F3B] truncate">{cert.title}</p>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5">
-                  <span>{cert.category}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{cert.certificateDate || 'Tarikh tidak dinyatakan'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-tabular">{formatBytes(cert.fileSize)}</span>
-                </div>
-              </div>
+        <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+          <div className="divide-y divide-slate-100">
+            {(showAllCerts ? certificates : certificates.slice(0, KEMASKINI_INITIAL_ROWS)).map(
+              (cert) => (
+                <div
+                  key={cert.id}
+                  className="p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                >
+                  <div className="min-w-0 flex-1">
+                    <KemaskiniExpandableText
+                      text={cert.title}
+                      expanded={Boolean(expandedCertIds[cert.id])}
+                      onToggle={() =>
+                        setExpandedCertIds((prev) => toggleRowExpansion(prev, cert.id))
+                      }
+                      maxChars={70}
+                      className="text-sm font-semibold text-[#0B1F3B]"
+                    />
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5">
+                      <span>{cert.category}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{cert.certificateDate || 'Tarikh tidak dinyatakan'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular">{formatBytes(cert.fileSize)}</span>
+                    </div>
+                  </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleViewCert(cert)}
-                  disabled={loadingId === cert.id}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Buka Sijil
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDownloadCert(cert)}
-                  disabled={loadingId === cert.id}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-md transition-colors"
-                  title="Muat turun"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                </button>
-                {canEdit && (
-                  <>
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
-                      onClick={() => {
-                        setReplacingCert(cert);
-                        replaceInputRef.current?.click();
-                      }}
+                      onClick={() => handleViewCert(cert)}
                       disabled={loadingId === cert.id}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-md transition-colors"
-                      title="Ganti Fail"
+                      title="Buka / Pratonton Sijil"
+                      aria-label="Buka / Pratonton Sijil"
+                      className="p-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition-colors disabled:opacity-50"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      <Eye className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDeletingCert(cert)}
+                      onClick={() => handleDownloadCert(cert)}
                       disabled={loadingId === cert.id}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded-md transition-colors"
-                      title="Padam Sijil"
+                      className="p-1.5 rounded-lg border border-slate-200 bg-slate-100 text-[#0B1F3B] hover:bg-slate-200 transition-colors disabled:opacity-50"
+                      title="Muat turun sijil"
+                      aria-label="Muat turun sijil"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Download className="w-3.5 h-3.5" />
                     </button>
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
+                    {canEdit && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplacingCert(cert);
+                            replaceInputRef.current?.click();
+                          }}
+                          disabled={loadingId === cert.id}
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-50"
+                          title="Ganti Fail"
+                          aria-label="Ganti Fail"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingCert(cert)}
+                          disabled={loadingId === cert.id}
+                          className="p-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 transition-colors disabled:opacity-50"
+                          title="Padam Sijil"
+                          aria-label="Padam Sijil"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )
+            )}
+          </div>
+          <KemaskiniPaginationFooter
+            totalCount={certificates.length}
+            showAll={showAllCerts}
+            onToggleShowAll={() => setShowAllCerts((prev) => !prev)}
+            noun="sijil"
+          />
         </div>
       )}
 

@@ -1,7 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Edit3, Eye, GraduationCap, Loader2, Plus, Save, Settings, Trash2, X, Check } from 'lucide-react';
+import { Edit3, Eye, GraduationCap, Loader2, Plus, Save, Settings, X } from 'lucide-react';
 import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniIconActions,
+  KemaskiniPaginationFooter,
+  KemaskiniRecordDetailModal,
+  toggleRowExpansion,
+} from '../components/KemaskiniTableControls';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { AcademicQualificationsAnalyticsView } from '../components/analytics/ProfileAndCareerAnalytics';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
@@ -69,6 +77,9 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
   const [qNotes, setQNotes] = useState('');
   const [savingQual, setSavingQual] = useState(false);
   const [deletingQual, setDeletingQual] = useState<Qualification | null>(null);
+  const [viewingQual, setViewingQual] = useState<Qualification | null>(null);
+  const [showAllQual, setShowAllQual] = useState(false);
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
 
   // Admin Catalog Modal (Tahap & Institusi)
   const [catalogModalKind, setCatalogModalKind] = useState<null | 'level' | 'institution'>(null);
@@ -381,80 +392,209 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
             <GraduationCap className="w-8 h-8 text-slate-400 mx-auto mb-2" />
             <p className="text-sm font-medium text-slate-700">Tiada kelayakan akademik direkodkan</p>
           </div>
-        ) : (
-          <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="py-2.5 px-4 w-14">Bil.</th>
-                    <th className="py-2.5 px-4 w-36">TAHAP</th>
-                    <th className="py-2.5 px-4">INSTITUSI</th>
-                    <th className="py-2.5 px-4">BIDANG PENGAJIAN</th>
-                    <th className="py-2.5 px-4 w-32">TAHUN TAMAT</th>
-                    <th className="py-2.5 px-4 whitespace-nowrap">KEMASKINI</th>
-                    {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                  {sortedQualifications.map((q, idx) => (
-                    <tr key={q.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-500 align-top">
-                        {idx + 1}.
-                      </td>
-                      <td className="py-3 px-4 font-bold text-[#0B1F3B] whitespace-nowrap align-top">
-                        {q.level}
-                      </td>
-                      <td className="py-3 px-4 text-slate-800 font-medium align-top">
-                        {q.institution}
-                      </td>
-                      <td className="py-3 px-4 align-top">
-                        <div className="text-slate-800 font-medium">{q.fieldOfStudy}</div>
-                        {q.notes && <p className="text-[11px] text-slate-500 mt-0.5">{q.notes}</p>}
-                      </td>
-                      <td className="py-3 px-4 font-mono-tabular text-slate-700 whitespace-nowrap align-top">
-                        {q.graduationYear}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap align-top">
-                        {formatKemaskiniTimestamp(q.updatedAt || q.createdAt) || '-'}
-                      </td>
-                      {canEdit && (
-                        <td className="py-3 px-4 text-right align-top">
-                          <div className="inline-flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingQualId(q.id);
-                                setQLevel(q.level);
-                                setQInst(q.institution);
-                                setQField(q.fieldOfStudy);
-                                setQYear(q.graduationYear);
-                                setQNotes(q.notes || '');
-                                setShowQualForm(true);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
-                            >
-                              <Edit3 className="w-3 h-3" /> Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeletingQual(q)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
-                            >
-                              <Trash2 className="w-3 h-3" /> Padam
-                            </button>
-                          </div>
-                        </td>
-                      )}
+        ) : (() => {
+          const visibleQualifications = showAllQual
+            ? sortedQualifications
+            : sortedQualifications.slice(0, KEMASKINI_INITIAL_ROWS);
+          const openEditModal = (q: Qualification) => {
+            setEditingQualId(q.id);
+            setQLevel(q.level);
+            setQInst(q.institution);
+            setQField(q.fieldOfStudy);
+            setQYear(q.graduationYear);
+            setQNotes(q.notes || '');
+            setShowQualForm(true);
+          };
+
+          return (
+            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+              {/* Mobile & Tablet Card View */}
+              <div className="lg:hidden divide-y divide-slate-200">
+                {visibleQualifications.map((q, idx) => {
+                  const isExpanded = Boolean(expandedRowIds[q.id]);
+                  const kemaskiniLabel = formatKemaskiniTimestamp(q.updatedAt || q.createdAt) || '-';
+                  return (
+                    <div key={q.id} className="p-4 space-y-2.5 bg-white">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-mono-tabular font-semibold text-slate-400 mr-1.5">
+                            {idx + 1}.
+                          </span>
+                          <span className="text-xs font-bold text-[#0B1F3B]">{q.level}</span>
+                          <span className="ml-2 text-xs font-mono-tabular text-slate-600">
+                            ({q.graduationYear})
+                          </span>
+                        </div>
+                        <KemaskiniIconActions
+                          canEdit={canEdit}
+                          onView={() => setViewingQual(q)}
+                          onEdit={() => openEditModal(q)}
+                          onDelete={() => setDeletingQual(q)}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-1.5 text-xs">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                            Institusi
+                          </span>
+                          <KemaskiniExpandableText
+                            text={q.institution}
+                            expanded={isExpanded}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) => toggleRowExpansion(prev, q.id))
+                            }
+                            maxChars={70}
+                            className="font-medium text-slate-800"
+                          />
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                            Bidang Pengajian
+                          </span>
+                          <KemaskiniExpandableText
+                            text={[q.fieldOfStudy, q.notes].filter(Boolean).join('\n')}
+                            expanded={isExpanded}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) => toggleRowExpansion(prev, q.id))
+                            }
+                            maxChars={75}
+                            className="text-slate-700"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
+                        Kemaskini: {kemaskiniLabel}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop 1-Page Table View */}
+              <div className="hidden lg:block">
+                <table className="w-full table-fixed text-left border-collapse">
+                  <colgroup>
+                    <col className="w-[5%]" />
+                    <col className="w-[14%]" />
+                    <col className="w-[22%]" />
+                    <col className="w-[29%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[10%]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="py-2.5 px-2.5">Bil.</th>
+                      <th className="py-2.5 px-2.5">TAHAP</th>
+                      <th className="py-2.5 px-2.5">INSTITUSI</th>
+                      <th className="py-2.5 px-2.5">BIDANG PENGAJIAN</th>
+                      <th className="py-2.5 px-2.5">TAHUN</th>
+                      <th className="py-2.5 px-2.5">KEMASKINI</th>
+                      <th className="py-2.5 px-2.5 text-right">Tindakan</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {visibleQualifications.map((q, idx) => {
+                      const isExpanded = Boolean(expandedRowIds[q.id]);
+                      return (
+                        <tr key={q.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-2.5 px-2.5 font-mono-tabular font-semibold text-slate-500 align-top">
+                            {idx + 1}.
+                          </td>
+                          <td className="py-2.5 px-2.5 font-bold text-[#0B1F3B] align-top break-words">
+                            {q.level}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-slate-800 font-medium align-top">
+                            <KemaskiniExpandableText
+                              text={q.institution}
+                              expanded={isExpanded}
+                              onToggle={() =>
+                                setExpandedRowIds((prev) => toggleRowExpansion(prev, q.id))
+                              }
+                              maxChars={60}
+                            />
+                          </td>
+                          <td className="py-2.5 px-2.5 align-top">
+                            <KemaskiniExpandableText
+                              text={[q.fieldOfStudy, q.notes].filter(Boolean).join('\n')}
+                              expanded={isExpanded}
+                              onToggle={() =>
+                                setExpandedRowIds((prev) => toggleRowExpansion(prev, q.id))
+                              }
+                              maxChars={75}
+                              className="text-slate-800 font-medium"
+                            />
+                          </td>
+                          <td className="py-2.5 px-2.5 font-mono-tabular text-slate-700 align-top">
+                            {q.graduationYear}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                            {formatKemaskiniTimestamp(q.updatedAt || q.createdAt) || '-'}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right align-top">
+                            <KemaskiniIconActions
+                              canEdit={canEdit}
+                              onView={() => setViewingQual(q)}
+                              onEdit={() => openEditModal(q)}
+                              onDelete={() => setDeletingQual(q)}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <KemaskiniPaginationFooter
+                totalCount={sortedQualifications.length}
+                showAll={showAllQual}
+                onToggleShowAll={() => setShowAllQual((prev) => !prev)}
+                noun="kelayakan akademik"
+              />
             </div>
-          </div>
-        )}
+          );
+        })()}
         </div>
       )}
+
+      <KemaskiniRecordDetailModal
+        open={Boolean(viewingQual)}
+        title={viewingQual ? `${viewingQual.level} — ${viewingQual.fieldOfStudy}` : ''}
+        subtitle={activeProfile?.fullName || undefined}
+        onClose={() => setViewingQual(null)}
+        onEdit={
+          canEdit && viewingQual
+            ? () => {
+                setEditingQualId(viewingQual.id);
+                setQLevel(viewingQual.level);
+                setQInst(viewingQual.institution);
+                setQField(viewingQual.fieldOfStudy);
+                setQYear(viewingQual.graduationYear);
+                setQNotes(viewingQual.notes || '');
+                setShowQualForm(true);
+              }
+            : undefined
+        }
+        fields={
+          viewingQual
+            ? [
+                { label: 'Tahap Kelayakan', value: viewingQual.level },
+                { label: 'Tahun Tamat', value: viewingQual.graduationYear },
+                { label: 'Institusi', value: viewingQual.institution, fullWidth: true },
+                { label: 'Bidang Pengajian', value: viewingQual.fieldOfStudy, fullWidth: true },
+                { label: 'Maklumat Berkaitan', value: viewingQual.notes || '-', fullWidth: true },
+                {
+                  label: 'Kemaskini Terakhir',
+                  value: formatKemaskiniTimestamp(viewingQual.updatedAt || viewingQual.createdAt) || '-',
+                  fullWidth: true,
+                },
+              ]
+            : []
+        }
+      />
 
       <ConfirmDialog
         open={Boolean(deletingQual)}

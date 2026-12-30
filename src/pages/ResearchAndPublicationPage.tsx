@@ -12,11 +12,18 @@ import {
   Plus,
   Save,
   Settings,
-  Trash2,
   X,
 } from 'lucide-react';
 import { AdminCatalogModal } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniIconActions,
+  KemaskiniPaginationFooter,
+  KemaskiniRecordDetailModal,
+  toggleRowExpansion,
+} from '../components/KemaskiniTableControls';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
@@ -119,6 +126,9 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   const [pDesc, setPDesc] = useState('');
   const [savingPub, setSavingPub] = useState(false);
   const [deletingPub, setDeletingPub] = useState<Publication | null>(null);
+  const [viewingPub, setViewingPub] = useState<Publication | null>(null);
+  const [showAllPubs, setShowAllPubs] = useState(false);
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
 
   // Admin Catalog Modal
   const [adminCatalogOpen, setAdminCatalogOpen] = useState(false);
@@ -421,92 +431,72 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                 : 'Tiada penerbitan bahan ilmiah direkodkan'}
             </p>
           </div>
-        ) : (
-          <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="py-2.5 px-4 w-12">Bil.</th>
-                    {(
-                      [
-                        ['type', 'Kategori'],
-                        ['level', 'Peringkat'],
-                        ['title', 'Tajuk'],
-                        ['year', 'Tahun'],
-                        ['achievement', 'Pencapaian'],
-                      ] as const
-                    ).map(([colKey, label]) => {
-                      const active = pubSort.key === colKey;
-                      const SortIcon = !active
-                        ? ArrowUpDown
-                        : pubSort.dir === 'asc'
-                        ? ArrowUp
-                        : ArrowDown;
-                      return (
-                        <th key={colKey} className="py-2.5 px-4">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPubSort((prev) =>
-                                prev.key === colKey
-                                  ? { key: colKey, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
-                                  : {
-                                      key: colKey,
-                                      dir:
-                                        colKey === 'year' || colKey === 'achievement'
-                                          ? 'desc'
-                                          : 'asc',
-                                    }
-                              )
-                            }
-                            className={`inline-flex items-center gap-1 font-semibold uppercase tracking-wider hover:text-[#0B1F3B] ${
-                              active ? 'text-[#0B1F3B]' : 'text-slate-500'
-                            }`}
-                          >
-                            {label}
-                            <SortIcon className="w-3 h-3" />
-                          </button>
-                        </th>
-                      );
-                    })}
-                    <th className="py-2.5 px-4">
-                      {mode === 'penyelidikan' ? 'Pautan (URL)' : 'Pautan Penerbitan (URL)'}
-                    </th>
-                    <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                    {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                  {sortedPublications.map((p, idx) => (
-                    <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-500 align-top">
-                        {idx + 1}.
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-[#9D741E] whitespace-nowrap align-top">
-                        {p.type}
-                      </td>
-                      <td className="py-3 px-4 text-slate-700 whitespace-nowrap align-top">
-                        {p.level || '-'}
-                      </td>
-                      <td className="py-3 px-4 align-top">
-                        <div className="font-bold text-[#0B1F3B]">{p.title}</div>
-                        {p.publisherOrVenue && (
-                          <p className="text-[11px] text-slate-500 mt-0.5">{p.publisherOrVenue}</p>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 font-mono-tabular text-slate-700 whitespace-nowrap align-top">
-                        {p.year}
-                      </td>
-                      <td className="py-3 px-4 align-top">
-                        {hasValidAchievement(p.achievement) ? (
-                          <span className="font-semibold text-emerald-800">{p.achievement}</span>
-                        ) : (
-                          <span className="text-slate-500">Tidak Berkenaan</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 align-top">
-                        {p.url ? (
+        ) : (() => {
+          const visiblePubs = showAllPubs
+            ? sortedPublications
+            : sortedPublications.slice(0, KEMASKINI_INITIAL_ROWS);
+          const openEditPubModal = (p: Publication) => {
+            setEditingPubId(p.id);
+            setPType(p.type);
+            setPLevel(p.level || allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]);
+            setPTitle(p.title);
+            setPVenue(p.publisherOrVenue || '');
+            setPYear(p.year);
+            setPAchievement(p.achievement || 'Tidak Berkenaan');
+            setPUrl(p.url || '');
+            setPDesc(p.description || '');
+            setShowPubForm(true);
+          };
+
+          return (
+            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+              {/* Mobile & Tablet Card View */}
+              <div className="lg:hidden divide-y divide-slate-200">
+                {visiblePubs.map((p, idx) => {
+                  const isExpanded = Boolean(expandedRowIds[p.id]);
+                  const kemaskiniLabel = formatKemaskiniTimestamp(p.updatedAt || p.createdAt) || '-';
+                  return (
+                    <div key={p.id} className="p-4 space-y-2.5 bg-white">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-mono-tabular font-semibold text-slate-400 mr-1.5">
+                            {idx + 1}.
+                          </span>
+                          <span className="text-xs font-bold text-[#9D741E]">{p.type}</span>
+                          <span className="mx-1.5 text-slate-300">·</span>
+                          <span className="text-xs text-slate-600">{p.level || '-'}</span>
+                          <span className="ml-1.5 text-xs font-mono-tabular text-slate-600">
+                            ({p.year})
+                          </span>
+                        </div>
+                        <KemaskiniIconActions
+                          canEdit={canEdit}
+                          onView={() => setViewingPub(p)}
+                          onEdit={() => openEditPubModal(p)}
+                          onDelete={() => setDeletingPub(p)}
+                        />
+                      </div>
+
+                      <KemaskiniExpandableText
+                        text={[p.title, p.publisherOrVenue].filter(Boolean).join('\n')}
+                        expanded={isExpanded}
+                        onToggle={() =>
+                          setExpandedRowIds((prev) => toggleRowExpansion(prev, p.id))
+                        }
+                        maxChars={75}
+                        className="font-bold text-[#0B1F3B] text-xs"
+                      />
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+                        <div>
+                          <span className="text-slate-500">Pencapaian: </span>
+                          {hasValidAchievement(p.achievement) ? (
+                            <span className="font-semibold text-emerald-800">{p.achievement}</span>
+                          ) : (
+                            <span className="text-slate-500">Tidak Berkenaan</span>
+                          )}
+                        </div>
+                        {p.url && (
                           <a
                             href={p.url}
                             target="_blank"
@@ -515,55 +505,229 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                           >
                             Pautan <ExternalLink className="w-3 h-3" />
                           </a>
-                        ) : (
-                          <span className="text-slate-500">Tidak Berkenaan</span>
                         )}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap align-top">
-                        {formatKemaskiniTimestamp(p.updatedAt || p.createdAt) || '-'}
-                      </td>
-                      {canEdit && (
-                        <td className="py-3 px-4 text-right align-top">
-                          <div className="inline-flex items-center justify-end gap-2">
+                      </div>
+
+                      <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
+                        Kemaskini: {kemaskiniLabel}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop 1-Page Table View */}
+              <div className="hidden lg:block">
+                <table className="w-full table-fixed text-left border-collapse">
+                  <colgroup>
+                    <col className="w-[5%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[24%]" />
+                    <col className="w-[7%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[10%]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="py-2.5 px-2">Bil.</th>
+                      {(
+                        [
+                          ['type', 'Kategori'],
+                          ['level', 'Peringkat'],
+                          ['title', 'Tajuk'],
+                          ['year', 'Tahun'],
+                          ['achievement', 'Pencapaian'],
+                        ] as const
+                      ).map(([colKey, label]) => {
+                        const active = pubSort.key === colKey;
+                        const SortIcon = !active
+                          ? ArrowUpDown
+                          : pubSort.dir === 'asc'
+                          ? ArrowUp
+                          : ArrowDown;
+                        return (
+                          <th key={colKey} className="py-2.5 px-2">
                             <button
                               type="button"
-                              onClick={() => {
-                                setEditingPubId(p.id);
-                                setPType(p.type);
-                                setPLevel(
-                                  p.level || allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]
-                                );
-                                setPTitle(p.title);
-                                setPVenue(p.publisherOrVenue || '');
-                                setPYear(p.year);
-                                setPAchievement(p.achievement || 'Tidak Berkenaan');
-                                setPUrl(p.url || '');
-                                setPDesc(p.description || '');
-                                setShowPubForm(true);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
+                              onClick={() =>
+                                setPubSort((prev) =>
+                                  prev.key === colKey
+                                    ? { key: colKey, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+                                    : {
+                                        key: colKey,
+                                        dir:
+                                          colKey === 'year' || colKey === 'achievement'
+                                            ? 'desc'
+                                            : 'asc',
+                                      }
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 font-semibold uppercase tracking-wider hover:text-[#0B1F3B] ${
+                                active ? 'text-[#0B1F3B]' : 'text-slate-500'
+                              }`}
                             >
-                              <Edit3 className="w-3 h-3" /> Edit
+                              {label}
+                              <SortIcon className="w-3 h-3 shrink-0" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeletingPub(p)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
-                            >
-                              <Trash2 className="w-3 h-3" /> Padam
-                            </button>
-                          </div>
-                        </td>
-                      )}
+                          </th>
+                        );
+                      })}
+                      <th className="py-2.5 px-2">Pautan</th>
+                      <th className="py-2.5 px-2">Kemaskini</th>
+                      <th className="py-2.5 px-2 text-right">Tindakan</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {visiblePubs.map((p, idx) => {
+                      const isExpanded = Boolean(expandedRowIds[p.id]);
+                      return (
+                        <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-2.5 px-2 font-mono-tabular font-semibold text-slate-500 align-top">
+                            {idx + 1}.
+                          </td>
+                          <td className="py-2.5 px-2 font-semibold text-[#9D741E] align-top break-words">
+                            {p.type}
+                          </td>
+                          <td className="py-2.5 px-2 text-slate-700 align-top break-words">
+                            {p.level || '-'}
+                          </td>
+                          <td className="py-2.5 px-2 align-top">
+                            <KemaskiniExpandableText
+                              text={[p.title, p.publisherOrVenue].filter(Boolean).join('\n')}
+                              expanded={isExpanded}
+                              onToggle={() =>
+                                setExpandedRowIds((prev) => toggleRowExpansion(prev, p.id))
+                              }
+                              maxChars={75}
+                              className="font-bold text-[#0B1F3B]"
+                            />
+                          </td>
+                          <td className="py-2.5 px-2 font-mono-tabular text-slate-700 align-top">
+                            {p.year}
+                          </td>
+                          <td className="py-2.5 px-2 align-top break-words">
+                            {hasValidAchievement(p.achievement) ? (
+                              <KemaskiniExpandableText
+                                text={p.achievement}
+                                expanded={isExpanded}
+                                onToggle={() =>
+                                  setExpandedRowIds((prev) => toggleRowExpansion(prev, p.id))
+                                }
+                                maxChars={45}
+                                className="font-semibold text-emerald-800"
+                              />
+                            ) : (
+                              <span className="text-slate-500">Tidak Berkenaan</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2 align-top">
+                            {p.url ? (
+                              <a
+                                href={p.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline hover:text-[#9D741E]"
+                              >
+                                Pautan <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            ) : (
+                              <span className="text-slate-400">-</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                            {formatKemaskiniTimestamp(p.updatedAt || p.createdAt) || '-'}
+                          </td>
+                          <td className="py-2.5 px-2 text-right align-top">
+                            <KemaskiniIconActions
+                              canEdit={canEdit}
+                              onView={() => setViewingPub(p)}
+                              onEdit={() => openEditPubModal(p)}
+                              onDelete={() => setDeletingPub(p)}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <KemaskiniPaginationFooter
+                totalCount={sortedPublications.length}
+                showAll={showAllPubs}
+                onToggleShowAll={() => setShowAllPubs((prev) => !prev)}
+                noun={mode === 'penyelidikan' ? 'rekod penyelidikan' : 'rekod penerbitan'}
+              />
             </div>
-          </div>
-        )}
+          );
+        })()}
         </div>
       )}
+
+      <KemaskiniRecordDetailModal
+        open={Boolean(viewingPub)}
+        title={viewingPub?.title || ''}
+        subtitle={activeProfile?.fullName || undefined}
+        onClose={() => setViewingPub(null)}
+        onEdit={
+          canEdit && viewingPub
+            ? () => {
+                setEditingPubId(viewingPub.id);
+                setPType(viewingPub.type);
+                setPLevel(
+                  viewingPub.level || allowedLevels[0] || FUNCTION_LEVEL_OPTIONS[0]
+                );
+                setPTitle(viewingPub.title);
+                setPVenue(viewingPub.publisherOrVenue || '');
+                setPYear(viewingPub.year);
+                setPAchievement(viewingPub.achievement || 'Tidak Berkenaan');
+                setPUrl(viewingPub.url || '');
+                setPDesc(viewingPub.description || '');
+                setShowPubForm(true);
+              }
+            : undefined
+        }
+        fields={
+          viewingPub
+            ? [
+                { label: 'Kategori', value: viewingPub.type },
+                { label: 'Peringkat', value: viewingPub.level || '-' },
+                { label: 'Tajuk', value: viewingPub.title, fullWidth: true },
+                {
+                  label: mode === 'penyelidikan' ? 'Penganjur / Geran' : 'Penerbit / Persidangan',
+                  value: viewingPub.publisherOrVenue || '-',
+                  fullWidth: true,
+                },
+                { label: 'Tahun', value: viewingPub.year },
+                { label: 'Pencapaian', value: viewingPub.achievement || 'Tidak Berkenaan' },
+                {
+                  label: mode === 'penyelidikan' ? 'Pautan (URL)' : 'Pautan Penerbitan (URL)',
+                  value: viewingPub.url ? (
+                    <a
+                      href={viewingPub.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#0B1F3B] underline break-all"
+                    >
+                      {viewingPub.url}
+                    </a>
+                  ) : (
+                    'Tidak Berkenaan'
+                  ),
+                  fullWidth: true,
+                },
+                {
+                  label: 'Kemaskini Terakhir',
+                  value: formatKemaskiniTimestamp(viewingPub.updatedAt || viewingPub.createdAt) || '-',
+                  fullWidth: true,
+                },
+              ]
+            : []
+        }
+      />
 
       <ConfirmDialog
         open={Boolean(deletingPub)}

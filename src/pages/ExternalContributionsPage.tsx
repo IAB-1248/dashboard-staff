@@ -19,7 +19,6 @@ import {
   Clock,
   Edit3,
   ExternalLink,
-  Eye,
   FileText,
   Filter,
   Globe,
@@ -31,13 +30,19 @@ import {
   Plus,
   Search,
   Settings,
-  Trash2,
   Upload,
   Users,
   X,
 } from 'lucide-react';
 import { AdminCatalogModal } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniIconActions,
+  KemaskiniPaginationFooter,
+  toggleRowExpansion,
+} from '../components/KemaskiniTableControls';
 import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { useToast } from '../components/Toast';
 import { formatStaffFilterLabel } from '../lib/staffDisplay';
@@ -183,6 +188,8 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
   const [activeTab, setActiveTab] = useState<'records' | 'analytics'>('records');
   const [viewMode, setViewMode] = useState<'list' | 'history'>('list');
   const [showDimensionsGuide, setShowDimensionsGuide] = useState(false);
+  const [showAllRows, setShowAllRows] = useState(false);
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
 
   // Filters for Rekod Pegawai
   const [searchQuery, setSearchQuery] = useState('');
@@ -368,9 +375,14 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     searchQuery,
   ]);
 
+  const visibleRecords = useMemo(
+    () => (showAllRows ? filteredRecords : filteredRecords.slice(0, KEMASKINI_INITIAL_ROWS)),
+    [filteredRecords, showAllRows]
+  );
+
   const recordsGroupedByYear = useMemo(() => {
     const groups = new Map<string, ExternalContributionRecord[]>();
-    for (const rec of filteredRecords) {
+    for (const rec of visibleRecords) {
       const yr = rec.year || 'Lain-lain';
       const arr = groups.get(yr) || [];
       arr.push(rec);
@@ -379,7 +391,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
     return Array.from(groups.entries()).sort(
       ([yrA], [yrB]) => (parseInt(yrB, 10) || 0) - (parseInt(yrA, 10) || 0)
     );
-  }, [filteredRecords]);
+  }, [visibleRecords]);
 
   // Analytics derived data
   const analyticsRecords = useMemo(() => {
@@ -814,40 +826,16 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
   const renderRecordActions = (rec: ExternalContributionRecord) => {
     const editable = canManageRecord(rec);
     return (
-      <div className="flex items-center justify-end gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => setDetailRecord(rec)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
-          title="Lihat Perincian Rekod"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>Papar</span>
-        </button>
-        {editable && (
-          <>
-            <button
-              type="button"
-              onClick={() => openEditModal(rec)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0B1F3B] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
-              title="Kemas Kini Rekod"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeleteTarget(rec)}
-              disabled={deletingId === rec.id}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 transition-colors whitespace-nowrap disabled:opacity-50"
-              title="Padam Rekod"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Padam</span>
-            </button>
-          </>
-        )}
-      </div>
+      <KemaskiniIconActions
+        onView={() => setDetailRecord(rec)}
+        canEdit={editable}
+        onEdit={() => openEditModal(rec)}
+        onDelete={() => setDeleteTarget(rec)}
+        disabled={deletingId === rec.id}
+        viewTitle="Lihat Perincian Rekod"
+        editTitle="Kemas Kini Rekod"
+        deleteTitle="Padam Rekod"
+      />
     );
   };
 
@@ -1212,72 +1200,161 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
           ) : viewMode === 'list' ? (
             /* TABLE / LIST VIEW */
             <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+              <div className="lg:hidden divide-y divide-slate-200">
+                {visibleRecords.map((rec) => (
+                  <div key={rec.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-bold text-[#0B1F3B] leading-snug">
+                          <KemaskiniExpandableText
+                            text={rec.activityName}
+                            expanded={Boolean(expandedRowIds[`${rec.id}-act`])}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) =>
+                                toggleRowExpansion(prev, `${rec.id}-act`)
+                              )
+                            }
+                            maxChars={70}
+                          />
+                        </div>
+                        <p className="mt-0.5 text-[11px] font-mono-tabular text-slate-400">
+                          {rec.id}
+                        </p>
+                      </div>
+                      {renderRecordActions(rec)}
+                    </div>
+                    {isSupervisor && (
+                      <p className="text-xs text-slate-600">
+                        Pegawai: <span className="font-semibold text-slate-800">{rec.staffName}</span>{' '}
+                        <span className="text-[11px] text-slate-500">
+                          ({rec.departmentName || rec.staffId})
+                        </span>
+                      </p>
+                    )}
+                    <div className="text-xs text-slate-700 space-y-1">
+                      <div>
+                        <span className="font-semibold text-slate-800">{rec.contributionType}</span>{' '}
+                        · Peranan: {rec.role}
+                      </div>
+                      <div>
+                        <span className="font-medium text-slate-800">{rec.level}</span> ·{' '}
+                        <span className="font-mono-tabular text-slate-600">{rec.dateOrDuration}</span>
+                      </div>
+                      <div>
+                        <span className="font-semibold text-slate-500">Bentuk: </span>
+                        <KemaskiniExpandableText
+                          text={rec.contributionForms.join(' · ')}
+                          expanded={Boolean(expandedRowIds[`${rec.id}-forms`])}
+                          onToggle={() =>
+                            setExpandedRowIds((prev) =>
+                              toggleRowExpansion(prev, `${rec.id}-forms`)
+                            )
+                          }
+                          maxChars={70}
+                          className="inline text-slate-700"
+                        />
+                      </div>
+                    </div>
+                    <div>{renderEvidenceLinks(rec)}</div>
+                    <div className="text-[11px] text-slate-500 font-mono-tabular">
+                      Kemaskini: {formatFirestoreTimestamp(rec.updatedAt || rec.createdAt)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden lg:block">
+                <table className="w-full table-fixed text-left border-collapse">
+                  <colgroup>
+                    <col className={isSupervisor ? 'w-[21%]' : 'w-[25%]'} />
+                    {isSupervisor && <col className="w-[13%]" />}
+                    <col className={isSupervisor ? 'w-[14%]' : 'w-[16%]'} />
+                    <col className={isSupervisor ? 'w-[12%]' : 'w-[13%]'} />
+                    <col className={isSupervisor ? 'w-[12%]' : 'w-[15%]'} />
+                    <col className={isSupervisor ? 'w-[10%]' : 'w-[12%]'} />
+                    <col className={isSupervisor ? 'w-[9%]' : 'w-[10%]'} />
+                    <col className="w-[9%]" />
+                  </colgroup>
                   <thead>
-                    <tr className="bg-[#0B1F3B] text-white text-xs">
-                      <th className="px-4 py-3 font-semibold whitespace-nowrap">Aktiviti / ID</th>
-                      {isSupervisor && (
-                        <th className="px-4 py-3 font-semibold whitespace-nowrap">Pegawai</th>
-                      )}
-                      <th className="px-4 py-3 font-semibold whitespace-nowrap">
-                        Jenis &amp; Peranan
-                      </th>
-                      <th className="px-4 py-3 font-semibold whitespace-nowrap">
-                        Peringkat &amp; Tempoh
-                      </th>
-                      <th className="px-4 py-3 font-semibold whitespace-nowrap">Bentuk Sumbangan</th>
-                      <th className="px-4 py-3 font-semibold whitespace-nowrap">Bukti Sokongan</th>
-                      <th className="px-4 py-3 font-semibold whitespace-nowrap">Kemaskini</th>
-                      <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">
-                        Tindakan
-                      </th>
+                    <tr className="bg-[#0B1F3B] text-white text-[11px] uppercase tracking-wider">
+                      <th className="px-3 py-3 font-semibold">Aktiviti / ID</th>
+                      {isSupervisor && <th className="px-2.5 py-3 font-semibold">Pegawai</th>}
+                      <th className="px-2.5 py-3 font-semibold">Jenis &amp; Peranan</th>
+                      <th className="px-2.5 py-3 font-semibold">Peringkat &amp; Tempoh</th>
+                      <th className="px-2.5 py-3 font-semibold">Bentuk Sumbangan</th>
+                      <th className="px-2.5 py-3 font-semibold">Bukti Sokongan</th>
+                      <th className="px-2.5 py-3 font-semibold">Kemaskini</th>
+                      <th className="px-3 py-3 font-semibold text-right">Tindakan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-xs">
-                    {filteredRecords.map((rec) => (
+                    {visibleRecords.map((rec) => (
                       <tr key={rec.id} className="hover:bg-slate-50/80 transition-colors align-top">
-                        <td className="px-4 py-3.5 max-w-[260px]">
-                          <p className="font-semibold text-[#0B1F3B] leading-snug">
-                            {rec.activityName}
-                          </p>
-                          <p className="mt-1 text-[11px] font-mono-tabular text-slate-400">
+                        <td className="px-3 py-3 min-w-0">
+                          <div className="font-semibold text-[#0B1F3B] leading-snug">
+                            <KemaskiniExpandableText
+                              text={rec.activityName}
+                              expanded={Boolean(expandedRowIds[`${rec.id}-act`])}
+                              onToggle={() =>
+                                setExpandedRowIds((prev) =>
+                                  toggleRowExpansion(prev, `${rec.id}-act`)
+                                )
+                              }
+                              maxChars={70}
+                            />
+                          </div>
+                          <p className="mt-1 text-[10px] font-mono-tabular text-slate-400 truncate">
                             {rec.id}
                           </p>
                         </td>
                         {isSupervisor && (
-                          <td className="px-4 py-3.5 max-w-[180px]">
+                          <td className="px-2.5 py-3 min-w-0 break-words">
                             <p className="font-medium text-slate-800">{rec.staffName}</p>
                             <p className="text-[11px] text-slate-500 truncate">
                               {rec.departmentName || rec.staffId}
                             </p>
                           </td>
                         )}
-                        <td className="px-4 py-3.5 max-w-[210px]">
+                        <td className="px-2.5 py-3 min-w-0 break-words">
                           <p className="font-semibold text-slate-800">{rec.contributionType}</p>
                           <p className="mt-0.5 text-slate-500">Peranan: {rec.role}</p>
                         </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
+                        <td className="px-2.5 py-3 min-w-0 break-words">
                           <p className="font-medium text-slate-800">{rec.level}</p>
                           <p className="mt-0.5 text-slate-500 font-mono-tabular">
                             {rec.dateOrDuration}
                           </p>
                         </td>
-                        <td className="px-4 py-3.5 max-w-[220px]">
-                          <p className="text-slate-700 leading-relaxed">
-                            {rec.contributionForms.join(' · ')}
-                          </p>
+                        <td className="px-2.5 py-3 min-w-0">
+                          <KemaskiniExpandableText
+                            text={rec.contributionForms.join(' · ')}
+                            expanded={Boolean(expandedRowIds[`${rec.id}-forms`])}
+                            onToggle={() =>
+                              setExpandedRowIds((prev) =>
+                                toggleRowExpansion(prev, `${rec.id}-forms`)
+                              )
+                            }
+                            maxChars={60}
+                            className="text-slate-700 leading-relaxed"
+                          />
                         </td>
-                        <td className="px-4 py-3.5">{renderEvidenceLinks(rec)}</td>
-                        <td className="px-4 py-3.5 whitespace-nowrap text-[11px] text-slate-500 font-mono-tabular">
+                        <td className="px-2.5 py-3 min-w-0">{renderEvidenceLinks(rec)}</td>
+                        <td className="px-2.5 py-3 text-[11px] text-slate-500 font-mono-tabular break-words">
                           {formatFirestoreTimestamp(rec.updatedAt || rec.createdAt)}
                         </td>
-                        <td className="px-4 py-3.5 text-right">{renderRecordActions(rec)}</td>
+                        <td className="px-3 py-3 text-right">{renderRecordActions(rec)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+
+              <KemaskiniPaginationFooter
+                totalCount={filteredRecords.length}
+                showAll={showAllRows}
+                onToggleShowAll={() => setShowAllRows((prev) => !prev)}
+                noun="rekod sumbangan luar"
+              />
             </div>
           ) : (
             /* HISTORY GROUPED BY YEAR VIEW */
@@ -1350,6 +1427,15 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                   </div>
                 </div>
               ))}
+
+              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                <KemaskiniPaginationFooter
+                  totalCount={filteredRecords.length}
+                  showAll={showAllRows}
+                  onToggleShowAll={() => setShowAllRows((prev) => !prev)}
+                  noun="rekod sumbangan luar"
+                />
+              </div>
             </div>
           )}
         </div>

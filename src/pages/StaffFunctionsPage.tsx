@@ -10,11 +10,19 @@ import {
   Plus,
   Save,
   Settings,
-  Trash2,
   X,
 } from 'lucide-react';
 import { AdminCatalogModal, type CatalogTabConfig } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import {
+  KEMASKINI_INITIAL_ROWS,
+  KemaskiniExpandableText,
+  KemaskiniIconActions,
+  KemaskiniPaginationFooter,
+  KemaskiniRecordDetailModal,
+  toggleRowExpansion,
+  type DetailFieldItem,
+} from '../components/KemaskiniTableControls';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
@@ -185,6 +193,15 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
     label: string;
   } | null>(null);
 
+  const [showAllBySection, setShowAllBySection] = useState<Record<string, boolean>>({});
+  const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+  const [viewingDetail, setViewingDetail] = useState<{
+    title: string;
+    subtitle: string;
+    fields: DetailFieldItem[];
+    onEdit?: () => void;
+  } | null>(null);
+
   useEffect(() => {
     if (!selectedStaffId && userAccount.staffId) {
       setSelectedStaffId(userAccount.staffId);
@@ -195,6 +212,8 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
 
   useEffect(() => {
     setAdminEditMode(false);
+    setExpandedRows({});
+    setViewingDetail(null);
   }, [selectedStaffId, activeSection]);
 
   useEffect(() => {
@@ -501,6 +520,83 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
     setThinkModalOpen(false);
   };
 
+  const openEditTraining = (item: TrainingRecord) => {
+    setEditingTrainingId(item.id);
+    const inList = moduleOptions.includes(item.moduleName);
+    setTrModuleMode(inList ? 'select' : 'other');
+    setTrModule(item.moduleName);
+    setTrRole(item.role);
+    setTrYear(item.year);
+    setTrainingModalOpen(true);
+  };
+
+  const openEditProgram = (item: ProgramManagementRecord) => {
+    setEditingProgramId(item.id);
+    setPgName(item.programName);
+    setPgCenterId(item.centerId);
+    setPgDeptId(item.departmentId);
+    setPgRole(item.role);
+    setPgYear(item.year);
+    setProgramModalOpen(true);
+  };
+
+  const openEditConsult = (item: ConsultationRecord) => {
+    setEditingConsultId(item.id);
+    setCoTitle(item.title);
+    setCoOrg(item.organization);
+    setCoType(item.consultationType);
+    setCoLevel(item.level || consultationLevelOptions[0] || FUNCTION_LEVEL_OPTIONS[0]);
+    const savedRole = (item.role || '').trim();
+    if (
+      savedRole &&
+      savedRole !== 'Lain-lain (Nyatakan)' &&
+      consultationRoleOptions.includes(savedRole)
+    ) {
+      setCoRole(savedRole);
+      setCoCustomRole('');
+    } else if (savedRole) {
+      setCoRole('Lain-lain (Nyatakan)');
+      setCoCustomRole(savedRole === 'Lain-lain (Nyatakan)' ? '' : savedRole);
+    } else {
+      setCoRole(consultationRoleOptions[0] || DEFAULT_CONSULTATION_ROLES[0]);
+      setCoCustomRole('');
+    }
+    setCoYear(item.year);
+    setCoImpact(item.impact);
+    setConsultModalOpen(true);
+  };
+
+  const openEditNpqel = (item: NpqelSupervisionRecord) => {
+    setEditingNpqelId(item.id);
+    setNqName(item.participantName);
+    setNqClass(item.participantClass);
+    setNqYear(item.year);
+    setNpqelModalOpen(true);
+  };
+
+  const openEditEval = (item: ProgramEvaluationRecord) => {
+    setEditingEvalId(item.id);
+    setEvName(item.programName);
+    setEvCenterName(
+      item.centerName || evalCenterOptions[0] || PROGRAM_EVALUATION_CENTERS[0]
+    );
+    setEvRole(item.role);
+    setEvYear(item.year);
+    setEvScore(String(item.score));
+    setEvalModalOpen(true);
+  };
+
+  const openEditThink = (item: ThinkTankRecord) => {
+    setEditingThinkId(item.id);
+    setThCommittee(item.committeeName);
+    setThLevel(item.level);
+    setThRole(item.role);
+    setThFocus(item.focusArea);
+    setThYear(item.year);
+    setThStatus(item.activeStatus);
+    setThinkModalOpen(true);
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     if (deleteTarget.kind === 'training') {
@@ -670,71 +766,156 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     Tiada rekod pengendalian modul latihan direkodkan lagi.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                          <th className="py-2.5 px-4 w-14">Bil.</th>
-                          <th className="py-2.5 px-4">Modul</th>
-                          <th className="py-2.5 px-4">Peranan</th>
-                          <th className="py-2.5 px-4 w-28">Tahun</th>
-                          <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                          {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                        {trainings.map((item, idx) => (
-                          <tr key={item.id} className="hover:bg-slate-50/70">
-                            <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-500">
-                              {idx + 1}.
-                            </td>
-                            <td className="py-3 px-4 font-semibold text-[#0B1F3B]">{item.moduleName}</td>
-                            <td className="py-3 px-4 text-slate-700">{item.role}</td>
-                            <td className="py-3 px-4 font-mono-tabular text-slate-700">{item.year}</td>
-                            <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
-                              {formatKemaskiniTimestamp(
+                  (() => {
+                    const showAll = Boolean(showAllBySection.training);
+                    const visible = showAll
+                      ? trainings
+                      : trainings.slice(0, KEMASKINI_INITIAL_ROWS);
+                    const viewTraining = (item: TrainingRecord) =>
+                      setViewingDetail({
+                        title: item.moduleName,
+                        subtitle: 'Fungsi 1 · Bahagian Latihan',
+                        fields: [
+                          { label: 'Nama Modul / Kursus', value: item.moduleName, fullWidth: true },
+                          { label: 'Peranan', value: item.role },
+                          { label: 'Tahun', value: item.year },
+                          {
+                            label: 'Kemaskini Terakhir',
+                            value:
+                              formatKemaskiniTimestamp(
                                 item.updatedAt || record?.updatedAt || record?.createdAt
-                              ) || '-'}
-                            </td>
-                            {canEdit && (
-                              <td className="py-3 px-4 text-right">
-                                <div className="inline-flex items-center justify-end gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingTrainingId(item.id);
-                                      const inList = moduleOptions.includes(item.moduleName);
-                                      setTrModuleMode(inList ? 'select' : 'other');
-                                      setTrModule(item.moduleName);
-                                      setTrRole(item.role);
-                                      setTrYear(item.year);
-                                      setTrainingModalOpen(true);
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
-                                  >
-                                    <Edit3 className="w-3 h-3" /> Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDeleteTarget({
-                                        kind: 'training',
-                                        id: item.id,
-                                        label: item.moduleName,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
-                                  >
-                                    <Trash2 className="w-3 h-3" /> Padam
-                                  </button>
+                              ) || '-',
+                            fullWidth: true,
+                          },
+                        ],
+                        onEdit: canEdit ? () => openEditTraining(item) : undefined,
+                      });
+                    return (
+                      <>
+                        <div className="lg:hidden divide-y divide-slate-100">
+                          {visible.map((item, idx) => (
+                            <div key={item.id} className="p-3.5 space-y-2 hover:bg-slate-50/70">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[11px] font-semibold text-slate-500">
+                                    #{idx + 1} · {item.role} · {item.year}
+                                  </div>
+                                  <div className="font-semibold text-sm text-[#0B1F3B] mt-0.5">
+                                    <KemaskiniExpandableText
+                                      text={item.moduleName}
+                                      expanded={Boolean(expandedRows[`tr-${item.id}-mod`])}
+                                      onToggle={() =>
+                                        setExpandedRows((prev) =>
+                                          toggleRowExpansion(prev, `tr-${item.id}-mod`)
+                                        )
+                                      }
+                                      maxChars={65}
+                                    />
+                                  </div>
                                 </div>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                                <KemaskiniIconActions
+                                  onView={() => viewTraining(item)}
+                                  canEdit={canEdit}
+                                  onEdit={() => openEditTraining(item)}
+                                  onDelete={() =>
+                                    setDeleteTarget({
+                                      kind: 'training',
+                                      id: item.id,
+                                      label: item.moduleName,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="text-[11px] text-slate-500 font-mono-tabular">
+                                Kemaskini:{' '}
+                                {formatKemaskiniTimestamp(
+                                  item.updatedAt || record?.updatedAt || record?.createdAt
+                                ) || '-'}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="hidden lg:block">
+                          <table className="w-full table-fixed text-left border-collapse">
+                            <colgroup>
+                              <col className="w-[5%]" />
+                              <col className="w-[37%]" />
+                              <col className="w-[21%]" />
+                              <col className="w-[9%]" />
+                              <col className="w-[16%]" />
+                              <col className="w-[12%]" />
+                            </colgroup>
+                            <thead>
+                              <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                <th className="py-2.5 px-3">Bil.</th>
+                                <th className="py-2.5 px-3">Modul</th>
+                                <th className="py-2.5 px-3">Peranan</th>
+                                <th className="py-2.5 px-3">Tahun</th>
+                                <th className="py-2.5 px-3">Kemaskini</th>
+                                <th className="py-2.5 px-3 text-right">Tindakan</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs">
+                              {visible.map((item, idx) => (
+                                <tr key={item.id} className="hover:bg-slate-50/70">
+                                  <td className="py-2.5 px-3 font-mono-tabular font-semibold text-slate-500 align-top">
+                                    {idx + 1}.
+                                  </td>
+                                  <td className="py-2.5 px-3 font-semibold text-[#0B1F3B] align-top min-w-0">
+                                    <KemaskiniExpandableText
+                                      text={item.moduleName}
+                                      expanded={Boolean(expandedRows[`tr-${item.id}-mod`])}
+                                      onToggle={() =>
+                                        setExpandedRows((prev) =>
+                                          toggleRowExpansion(prev, `tr-${item.id}-mod`)
+                                        )
+                                      }
+                                      maxChars={70}
+                                    />
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-700 align-top break-words">
+                                    {item.role}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono-tabular text-slate-700 align-top">
+                                    {item.year}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                    {formatKemaskiniTimestamp(
+                                      item.updatedAt || record?.updatedAt || record?.createdAt
+                                    ) || '-'}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right align-top">
+                                    <KemaskiniIconActions
+                                      onView={() => viewTraining(item)}
+                                      canEdit={canEdit}
+                                      onEdit={() => openEditTraining(item)}
+                                      onDelete={() =>
+                                        setDeleteTarget({
+                                          kind: 'training',
+                                          id: item.id,
+                                          label: item.moduleName,
+                                        })
+                                      }
+                                    />
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <KemaskiniPaginationFooter
+                          totalCount={trainings.length}
+                          showAll={showAll}
+                          onToggleShowAll={() =>
+                            setShowAllBySection((prev) => toggleRowExpansion(prev, 'training'))
+                          }
+                          noun="rekod latihan"
+                        />
+                      </>
+                    );
+                  })()
                 )}
               </div>
 
@@ -784,75 +965,171 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     Tiada rekod pengurusan program direkodkan lagi.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                          <th className="py-2.5 px-4 w-14">Bil.</th>
-                          <th className="py-2.5 px-4">Nama Program</th>
-                          <th className="py-2.5 px-4">Pusat</th>
-                          <th className="py-2.5 px-4">Jabatan</th>
-                          <th className="py-2.5 px-4">Peranan</th>
-                          <th className="py-2.5 px-4 w-24">Tahun</th>
-                          <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                          {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                        {programManagements.map((item, idx) => (
-                          <tr key={item.id} className="hover:bg-slate-50/70">
-                            <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-500">
-                              {idx + 1}.
-                            </td>
-                            <td className="py-3 px-4 font-semibold text-[#0B1F3B]">{item.programName}</td>
-                            <td className="py-3 px-4 text-slate-700">{item.centerName || '-'}</td>
-                            <td className="py-3 px-4 text-slate-700">{item.departmentName || '-'}</td>
-                            <td className="py-3 px-4 text-slate-700">{item.role}</td>
-                            <td className="py-3 px-4 font-mono-tabular text-slate-700">{item.year}</td>
-                            <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
-                              {formatKemaskiniTimestamp(
+                  (() => {
+                    const showAll = Boolean(showAllBySection.program);
+                    const visible = showAll
+                      ? programManagements
+                      : programManagements.slice(0, KEMASKINI_INITIAL_ROWS);
+                    const viewProgram = (item: ProgramManagementRecord) =>
+                      setViewingDetail({
+                        title: item.programName,
+                        subtitle: 'Fungsi 1 · Bahagian Pengurusan Program',
+                        fields: [
+                          { label: 'Nama Program', value: item.programName, fullWidth: true },
+                          { label: 'Pusat', value: item.centerName || '-' },
+                          { label: 'Jabatan', value: item.departmentName || '-' },
+                          { label: 'Peranan', value: item.role },
+                          { label: 'Tahun', value: item.year },
+                          {
+                            label: 'Kemaskini Terakhir',
+                            value:
+                              formatKemaskiniTimestamp(
                                 item.updatedAt || record?.updatedAt || record?.createdAt
-                              ) || '-'}
-                            </td>
-                            {canEdit && (
-                              <td className="py-3 px-4 text-right">
-                                <div className="inline-flex items-center justify-end gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingProgramId(item.id);
-                                      setPgName(item.programName);
-                                      setPgCenterId(item.centerId);
-                                      setPgDeptId(item.departmentId);
-                                      setPgRole(item.role);
-                                      setPgYear(item.year);
-                                      setProgramModalOpen(true);
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
-                                  >
-                                    <Edit3 className="w-3 h-3" /> Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDeleteTarget({
-                                        kind: 'program',
-                                        id: item.id,
-                                        label: item.programName,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
-                                  >
-                                    <Trash2 className="w-3 h-3" /> Padam
-                                  </button>
+                              ) || '-',
+                            fullWidth: true,
+                          },
+                        ],
+                        onEdit: canEdit ? () => openEditProgram(item) : undefined,
+                      });
+                    return (
+                      <>
+                        <div className="lg:hidden divide-y divide-slate-100">
+                          {visible.map((item, idx) => (
+                            <div key={item.id} className="p-3.5 space-y-2 hover:bg-slate-50/70">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[11px] font-semibold text-slate-500">
+                                    #{idx + 1} · {item.role} · {item.year}
+                                  </div>
+                                  <div className="font-semibold text-sm text-[#0B1F3B] mt-0.5">
+                                    <KemaskiniExpandableText
+                                      text={item.programName}
+                                      expanded={Boolean(expandedRows[`pg-${item.id}-name`])}
+                                      onToggle={() =>
+                                        setExpandedRows((prev) =>
+                                          toggleRowExpansion(prev, `pg-${item.id}-name`)
+                                        )
+                                      }
+                                      maxChars={65}
+                                    />
+                                  </div>
                                 </div>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                                <KemaskiniIconActions
+                                  onView={() => viewProgram(item)}
+                                  canEdit={canEdit}
+                                  onEdit={() => openEditProgram(item)}
+                                  onDelete={() =>
+                                    setDeleteTarget({
+                                      kind: 'program',
+                                      id: item.id,
+                                      label: item.programName,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="text-xs text-slate-700">
+                                {item.centerName || '-'} · {item.departmentName || '-'}
+                              </div>
+                              <div className="text-[11px] text-slate-500 font-mono-tabular">
+                                Kemaskini:{' '}
+                                {formatKemaskiniTimestamp(
+                                  item.updatedAt || record?.updatedAt || record?.createdAt
+                                ) || '-'}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="hidden lg:block">
+                          <table className="w-full table-fixed text-left border-collapse">
+                            <colgroup>
+                              <col className="w-[4%]" />
+                              <col className="w-[23%]" />
+                              <col className="w-[14%]" />
+                              <col className="w-[15%]" />
+                              <col className="w-[13%]" />
+                              <col className="w-[7%]" />
+                              <col className="w-[13%]" />
+                              <col className="w-[11%]" />
+                            </colgroup>
+                            <thead>
+                              <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                <th className="py-2.5 px-2.5">Bil.</th>
+                                <th className="py-2.5 px-2.5">Nama Program</th>
+                                <th className="py-2.5 px-2.5">Pusat</th>
+                                <th className="py-2.5 px-2.5">Jabatan</th>
+                                <th className="py-2.5 px-2.5">Peranan</th>
+                                <th className="py-2.5 px-2.5">Tahun</th>
+                                <th className="py-2.5 px-2.5">Kemaskini</th>
+                                <th className="py-2.5 px-2.5 text-right">Tindakan</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs">
+                              {visible.map((item, idx) => (
+                                <tr key={item.id} className="hover:bg-slate-50/70">
+                                  <td className="py-2.5 px-2.5 font-mono-tabular font-semibold text-slate-500 align-top">
+                                    {idx + 1}.
+                                  </td>
+                                  <td className="py-2.5 px-2.5 font-semibold text-[#0B1F3B] align-top min-w-0">
+                                    <KemaskiniExpandableText
+                                      text={item.programName}
+                                      expanded={Boolean(expandedRows[`pg-${item.id}-name`])}
+                                      onToggle={() =>
+                                        setExpandedRows((prev) =>
+                                          toggleRowExpansion(prev, `pg-${item.id}-name`)
+                                        )
+                                      }
+                                      maxChars={55}
+                                    />
+                                  </td>
+                                  <td className="py-2.5 px-2.5 text-slate-700 align-top break-words">
+                                    {item.centerName || '-'}
+                                  </td>
+                                  <td className="py-2.5 px-2.5 text-slate-700 align-top break-words">
+                                    {item.departmentName || '-'}
+                                  </td>
+                                  <td className="py-2.5 px-2.5 text-slate-700 align-top break-words">
+                                    {item.role}
+                                  </td>
+                                  <td className="py-2.5 px-2.5 font-mono-tabular text-slate-700 align-top">
+                                    {item.year}
+                                  </td>
+                                  <td className="py-2.5 px-2.5 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                    {formatKemaskiniTimestamp(
+                                      item.updatedAt || record?.updatedAt || record?.createdAt
+                                    ) || '-'}
+                                  </td>
+                                  <td className="py-2.5 px-2.5 text-right align-top">
+                                    <KemaskiniIconActions
+                                      onView={() => viewProgram(item)}
+                                      canEdit={canEdit}
+                                      onEdit={() => openEditProgram(item)}
+                                      onDelete={() =>
+                                        setDeleteTarget({
+                                          kind: 'program',
+                                          id: item.id,
+                                          label: item.programName,
+                                        })
+                                      }
+                                    />
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <KemaskiniPaginationFooter
+                          totalCount={programManagements.length}
+                          showAll={showAll}
+                          onToggleShowAll={() =>
+                            setShowAllBySection((prev) => toggleRowExpansion(prev, 'program'))
+                          }
+                          noun="rekod pengurusan program"
+                        />
+                      </>
+                    );
+                  })()
                 )}
               </div>
             </div>
@@ -908,111 +1185,222 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                   Tiada rekod konsultasi organisasi direkodkan lagi.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                        <th className="py-2.5 px-4 w-14">Bil.</th>
-                        <th className="py-2.5 px-4">Tajuk / Program Konsultasi</th>
-                        <th className="py-2.5 px-4">Organisasi / Klien</th>
-                        <th className="py-2.5 px-4">Jenis Khidmat</th>
-                        <th className="py-2.5 px-4">Peringkat</th>
-                        <th className="py-2.5 px-4">Peranan</th>
-                        <th className="py-2.5 px-4 w-24">Tahun</th>
-                        <th className="py-2.5 px-4">Impak / Hasil</th>
-                        <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                        {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                      {consultations.map((item, idx) => (
-                        <tr key={item.id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-500 align-top">
-                            {idx + 1}.
-                          </td>
-                          <td className="py-3 px-4 font-semibold text-[#0B1F3B] align-top">
-                            {item.title}
-                          </td>
-                          <td className="py-3 px-4 text-slate-700 align-top">
-                            {item.organization || '-'}
-                          </td>
-                          <td className="py-3 px-4 text-slate-700 align-top">
-                            {item.consultationType}
-                          </td>
-                          <td className="py-3 px-4 text-slate-700 align-top">
-                            {item.level || '-'}
-                          </td>
-                          <td className="py-3 px-4 text-slate-700 align-top">{item.role || '-'}</td>
-                          <td className="py-3 px-4 font-mono-tabular text-slate-700 align-top">
-                            {item.year}
-                          </td>
-                          <td className="py-3 px-4 text-slate-600 align-top">
-                            {item.impact || '-'}
-                          </td>
-                          <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap align-top">
-                            {formatKemaskiniTimestamp(
+                (() => {
+                  const showAll = Boolean(showAllBySection.consult);
+                  const visible = showAll
+                    ? consultations
+                    : consultations.slice(0, KEMASKINI_INITIAL_ROWS);
+                  const viewConsult = (item: ConsultationRecord) =>
+                    setViewingDetail({
+                      title: item.title,
+                      subtitle: 'Fungsi 2 · Khidmat Pembangunan Organisasi (Konsultasi)',
+                      fields: [
+                        { label: 'Tajuk / Program Konsultasi', value: item.title, fullWidth: true },
+                        { label: 'Organisasi / Klien', value: item.organization || '-' },
+                        { label: 'Jenis Khidmat', value: item.consultationType },
+                        { label: 'Peringkat', value: item.level || '-' },
+                        { label: 'Peranan', value: item.role || '-' },
+                        { label: 'Tahun', value: item.year },
+                        { label: 'Impak / Hasil', value: item.impact || '-', fullWidth: true },
+                        {
+                          label: 'Kemaskini Terakhir',
+                          value:
+                            formatKemaskiniTimestamp(
                               item.updatedAt || record?.updatedAt || record?.createdAt
-                            ) || '-'}
-                          </td>
-                          {canEdit && (
-                            <td className="py-3 px-4 text-right align-top">
-                              <div className="inline-flex items-center justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingConsultId(item.id);
-                                    setCoTitle(item.title);
-                                    setCoOrg(item.organization);
-                                    setCoType(item.consultationType);
-                                    setCoLevel(
-                                      item.level ||
-                                        consultationLevelOptions[0] ||
-                                        FUNCTION_LEVEL_OPTIONS[0]
-                                    );
-                                    const savedRole = (item.role || '').trim();
-                                    if (
-                                      savedRole &&
-                                      savedRole !== 'Lain-lain (Nyatakan)' &&
-                                      consultationRoleOptions.includes(savedRole)
-                                    ) {
-                                      setCoRole(savedRole);
-                                      setCoCustomRole('');
-                                    } else if (savedRole) {
-                                      setCoRole('Lain-lain (Nyatakan)');
-                                      setCoCustomRole(savedRole === 'Lain-lain (Nyatakan)' ? '' : savedRole);
-                                    } else {
-                                      setCoRole(consultationRoleOptions[0] || DEFAULT_CONSULTATION_ROLES[0]);
-                                      setCoCustomRole('');
+                            ) || '-',
+                          fullWidth: true,
+                        },
+                      ],
+                      onEdit: canEdit ? () => openEditConsult(item) : undefined,
+                    });
+                  return (
+                    <>
+                      <div className="lg:hidden divide-y divide-slate-100">
+                        {visible.map((item, idx) => (
+                          <div key={item.id} className="p-3.5 space-y-2 hover:bg-slate-50/70">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] font-semibold text-slate-500">
+                                  #{idx + 1} · {item.consultationType} · {item.year}
+                                </div>
+                                <div className="font-semibold text-sm text-[#0B1F3B] mt-0.5">
+                                  <KemaskiniExpandableText
+                                    text={item.title}
+                                    expanded={Boolean(expandedRows[`co-${item.id}-title`])}
+                                    onToggle={() =>
+                                      setExpandedRows((prev) =>
+                                        toggleRowExpansion(prev, `co-${item.id}-title`)
+                                      )
                                     }
-                                    setCoYear(item.year);
-                                    setCoImpact(item.impact);
-                                    setConsultModalOpen(true);
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
-                                >
-                                  <Edit3 className="w-3 h-3" /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setDeleteTarget({
-                                      kind: 'consultation',
-                                      id: item.id,
-                                      label: item.title,
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
-                                >
-                                  <Trash2 className="w-3 h-3" /> Padam
-                                </button>
+                                    maxChars={65}
+                                  />
+                                </div>
                               </div>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                              <KemaskiniIconActions
+                                onView={() => viewConsult(item)}
+                                canEdit={canEdit}
+                                onEdit={() => openEditConsult(item)}
+                                onDelete={() =>
+                                  setDeleteTarget({
+                                    kind: 'consultation',
+                                    id: item.id,
+                                    label: item.title,
+                                  })
+                                }
+                              />
+                            </div>
+                            <div className="text-xs text-slate-700 space-y-1">
+                              <div>
+                                Organisasi: <span className="font-medium">{item.organization || '-'}</span>
+                              </div>
+                              <div>
+                                Peringkat: {item.level || '-'} · Peranan: {item.role || '-'}
+                              </div>
+                              {item.impact && (
+                                <div>
+                                  <span className="font-semibold text-slate-500">Impak: </span>
+                                  <KemaskiniExpandableText
+                                    text={item.impact}
+                                    expanded={Boolean(expandedRows[`co-${item.id}-imp`])}
+                                    onToggle={() =>
+                                      setExpandedRows((prev) =>
+                                        toggleRowExpansion(prev, `co-${item.id}-imp`)
+                                      )
+                                    }
+                                    maxChars={65}
+                                    className="inline"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono-tabular">
+                              Kemaskini:{' '}
+                              {formatKemaskiniTimestamp(
+                                item.updatedAt || record?.updatedAt || record?.createdAt
+                              ) || '-'}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="hidden lg:block">
+                        <table className="w-full table-fixed text-left border-collapse">
+                          <colgroup>
+                            <col className="w-[4%]" />
+                            <col className="w-[16%]" />
+                            <col className="w-[12%]" />
+                            <col className="w-[11%]" />
+                            <col className="w-[9%]" />
+                            <col className="w-[10%]" />
+                            <col className="w-[6%]" />
+                            <col className="w-[12%]" />
+                            <col className="w-[11%]" />
+                            <col className="w-[9%]" />
+                          </colgroup>
+                          <thead>
+                            <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                              <th className="py-2.5 px-2">Bil.</th>
+                              <th className="py-2.5 px-2">Tajuk / Program</th>
+                              <th className="py-2.5 px-2">Organisasi / Klien</th>
+                              <th className="py-2.5 px-2">Jenis Khidmat</th>
+                              <th className="py-2.5 px-2">Peringkat</th>
+                              <th className="py-2.5 px-2">Peranan</th>
+                              <th className="py-2.5 px-2">Tahun</th>
+                              <th className="py-2.5 px-2">Impak / Hasil</th>
+                              <th className="py-2.5 px-2">Kemaskini</th>
+                              <th className="py-2.5 px-2 text-right">Tindakan</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-xs">
+                            {visible.map((item, idx) => (
+                              <tr key={item.id} className="hover:bg-slate-50/70">
+                                <td className="py-2.5 px-2 font-mono-tabular font-semibold text-slate-500 align-top">
+                                  {idx + 1}.
+                                </td>
+                                <td className="py-2.5 px-2 font-semibold text-[#0B1F3B] align-top min-w-0">
+                                  <KemaskiniExpandableText
+                                    text={item.title}
+                                    expanded={Boolean(expandedRows[`co-${item.id}-title`])}
+                                    onToggle={() =>
+                                      setExpandedRows((prev) =>
+                                        toggleRowExpansion(prev, `co-${item.id}-title`)
+                                      )
+                                    }
+                                    maxChars={45}
+                                  />
+                                </td>
+                                <td className="py-2.5 px-2 text-slate-700 align-top min-w-0">
+                                  <KemaskiniExpandableText
+                                    text={item.organization || '-'}
+                                    expanded={Boolean(expandedRows[`co-${item.id}-org`])}
+                                    onToggle={() =>
+                                      setExpandedRows((prev) =>
+                                        toggleRowExpansion(prev, `co-${item.id}-org`)
+                                      )
+                                    }
+                                    maxChars={40}
+                                  />
+                                </td>
+                                <td className="py-2.5 px-2 text-slate-700 align-top break-words">
+                                  {item.consultationType}
+                                </td>
+                                <td className="py-2.5 px-2 text-slate-700 align-top break-words">
+                                  {item.level || '-'}
+                                </td>
+                                <td className="py-2.5 px-2 text-slate-700 align-top break-words">
+                                  {item.role || '-'}
+                                </td>
+                                <td className="py-2.5 px-2 font-mono-tabular text-slate-700 align-top">
+                                  {item.year}
+                                </td>
+                                <td className="py-2.5 px-2 text-slate-600 align-top min-w-0">
+                                  <KemaskiniExpandableText
+                                    text={item.impact || '-'}
+                                    expanded={Boolean(expandedRows[`co-${item.id}-imp`])}
+                                    onToggle={() =>
+                                      setExpandedRows((prev) =>
+                                        toggleRowExpansion(prev, `co-${item.id}-imp`)
+                                      )
+                                    }
+                                    maxChars={45}
+                                  />
+                                </td>
+                                <td className="py-2.5 px-2 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                  {formatKemaskiniTimestamp(
+                                    item.updatedAt || record?.updatedAt || record?.createdAt
+                                  ) || '-'}
+                                </td>
+                                <td className="py-2.5 px-2 text-right align-top">
+                                  <KemaskiniIconActions
+                                    onView={() => viewConsult(item)}
+                                    canEdit={canEdit}
+                                    onEdit={() => openEditConsult(item)}
+                                    onDelete={() =>
+                                      setDeleteTarget({
+                                        kind: 'consultation',
+                                        id: item.id,
+                                        label: item.title,
+                                      })
+                                    }
+                                  />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <KemaskiniPaginationFooter
+                        totalCount={consultations.length}
+                        showAll={showAll}
+                        onToggleShowAll={() =>
+                          setShowAllBySection((prev) => toggleRowExpansion(prev, 'consult'))
+                        }
+                        noun="rekod konsultasi"
+                      />
+                    </>
+                  );
+                })()
               )}
             </div>
           )}
@@ -1070,75 +1458,156 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     Tiada rekod penyeliaan peserta NPQEL direkodkan lagi.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                          <th className="py-2.5 px-4 w-14">Bil.</th>
-                          <th className="py-2.5 px-4">Nama Peserta</th>
-                          <th className="py-2.5 px-4">Kelas Peserta</th>
-                          <th className="py-2.5 px-4 w-28">Tahun</th>
-                          <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                          {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                        {npqelSupervisions.map((item, idx) => (
-                          <tr key={item.id} className="hover:bg-slate-50/70">
-                            <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-500">
-                              {idx + 1}.
-                            </td>
-                            <td className="py-3 px-4 font-semibold text-[#0B1F3B]">
-                              {item.participantName}
-                            </td>
-                            <td className="py-3 px-4 font-mono-tabular text-slate-700">
-                              {item.participantClass}
-                            </td>
-                            <td className="py-3 px-4 font-mono-tabular text-slate-700">
-                              {item.year}
-                            </td>
-                            <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
-                              {formatKemaskiniTimestamp(
+                  (() => {
+                    const showAll = Boolean(showAllBySection.npqel);
+                    const visible = showAll
+                      ? npqelSupervisions
+                      : npqelSupervisions.slice(0, KEMASKINI_INITIAL_ROWS);
+                    const viewNpqel = (item: NpqelSupervisionRecord) =>
+                      setViewingDetail({
+                        title: item.participantName,
+                        subtitle: 'Fungsi 5 · Penyeliaan Peserta NPQEL',
+                        fields: [
+                          { label: 'Nama Peserta', value: item.participantName, fullWidth: true },
+                          { label: 'Kelas Peserta', value: item.participantClass },
+                          { label: 'Tahun', value: item.year },
+                          {
+                            label: 'Kemaskini Terakhir',
+                            value:
+                              formatKemaskiniTimestamp(
                                 item.updatedAt || record?.updatedAt || record?.createdAt
-                              ) || '-'}
-                            </td>
-                            {canEdit && (
-                              <td className="py-3 px-4 text-right">
-                                <div className="inline-flex items-center justify-end gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingNpqelId(item.id);
-                                      setNqName(item.participantName);
-                                      setNqClass(item.participantClass);
-                                      setNqYear(item.year);
-                                      setNpqelModalOpen(true);
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
-                                  >
-                                    <Edit3 className="w-3 h-3" /> Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDeleteTarget({
-                                        kind: 'npqel',
-                                        id: item.id,
-                                        label: item.participantName,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
-                                  >
-                                    <Trash2 className="w-3 h-3" /> Padam
-                                  </button>
+                              ) || '-',
+                            fullWidth: true,
+                          },
+                        ],
+                        onEdit: canEdit ? () => openEditNpqel(item) : undefined,
+                      });
+                    return (
+                      <>
+                        <div className="lg:hidden divide-y divide-slate-100">
+                          {visible.map((item, idx) => (
+                            <div key={item.id} className="p-3.5 space-y-2 hover:bg-slate-50/70">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[11px] font-semibold text-slate-500">
+                                    #{idx + 1} · Kelas {item.participantClass} · {item.year}
+                                  </div>
+                                  <div className="font-semibold text-sm text-[#0B1F3B] mt-0.5">
+                                    <KemaskiniExpandableText
+                                      text={item.participantName}
+                                      expanded={Boolean(expandedRows[`nq-${item.id}-name`])}
+                                      onToggle={() =>
+                                        setExpandedRows((prev) =>
+                                          toggleRowExpansion(prev, `nq-${item.id}-name`)
+                                        )
+                                      }
+                                      maxChars={65}
+                                    />
+                                  </div>
                                 </div>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                                <KemaskiniIconActions
+                                  onView={() => viewNpqel(item)}
+                                  canEdit={canEdit}
+                                  onEdit={() => openEditNpqel(item)}
+                                  onDelete={() =>
+                                    setDeleteTarget({
+                                      kind: 'npqel',
+                                      id: item.id,
+                                      label: item.participantName,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="text-[11px] text-slate-500 font-mono-tabular">
+                                Kemaskini:{' '}
+                                {formatKemaskiniTimestamp(
+                                  item.updatedAt || record?.updatedAt || record?.createdAt
+                                ) || '-'}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="hidden lg:block">
+                          <table className="w-full table-fixed text-left border-collapse">
+                            <colgroup>
+                              <col className="w-[5%]" />
+                              <col className="w-[34%]" />
+                              <col className="w-[21%]" />
+                              <col className="w-[10%]" />
+                              <col className="w-[18%]" />
+                              <col className="w-[12%]" />
+                            </colgroup>
+                            <thead>
+                              <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                <th className="py-2.5 px-3">Bil.</th>
+                                <th className="py-2.5 px-3">Nama Peserta</th>
+                                <th className="py-2.5 px-3">Kelas Peserta</th>
+                                <th className="py-2.5 px-3">Tahun</th>
+                                <th className="py-2.5 px-3">Kemaskini</th>
+                                <th className="py-2.5 px-3 text-right">Tindakan</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs">
+                              {visible.map((item, idx) => (
+                                <tr key={item.id} className="hover:bg-slate-50/70">
+                                  <td className="py-2.5 px-3 font-mono-tabular font-semibold text-slate-500 align-top">
+                                    {idx + 1}.
+                                  </td>
+                                  <td className="py-2.5 px-3 font-semibold text-[#0B1F3B] align-top min-w-0">
+                                    <KemaskiniExpandableText
+                                      text={item.participantName}
+                                      expanded={Boolean(expandedRows[`nq-${item.id}-name`])}
+                                      onToggle={() =>
+                                        setExpandedRows((prev) =>
+                                          toggleRowExpansion(prev, `nq-${item.id}-name`)
+                                        )
+                                      }
+                                      maxChars={70}
+                                    />
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono-tabular text-slate-700 align-top break-words">
+                                    {item.participantClass}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono-tabular text-slate-700 align-top">
+                                    {item.year}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                    {formatKemaskiniTimestamp(
+                                      item.updatedAt || record?.updatedAt || record?.createdAt
+                                    ) || '-'}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right align-top">
+                                    <KemaskiniIconActions
+                                      onView={() => viewNpqel(item)}
+                                      canEdit={canEdit}
+                                      onEdit={() => openEditNpqel(item)}
+                                      onDelete={() =>
+                                        setDeleteTarget({
+                                          kind: 'npqel',
+                                          id: item.id,
+                                          label: item.participantName,
+                                        })
+                                      }
+                                    />
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <KemaskiniPaginationFooter
+                          totalCount={npqelSupervisions.length}
+                          showAll={showAll}
+                          onToggleShowAll={() =>
+                            setShowAllBySection((prev) => toggleRowExpansion(prev, 'npqel'))
+                          }
+                          noun="rekod penyeliaan"
+                        />
+                      </>
+                    );
+                  })()
                 )}
               </div>
 
@@ -1188,91 +1657,196 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     Tiada rekod penilaian program direkodkan lagi.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                          <th className="py-2.5 px-4 w-14">Bil.</th>
-                          <th className="py-2.5 px-4">Nama Program</th>
-                          <th className="py-2.5 px-4">Pusat</th>
-                          <th className="py-2.5 px-4">Peranan</th>
-                          <th className="py-2.5 px-4 w-24">Tahun</th>
-                          <th className="py-2.5 px-4 w-48">Penilaian Program</th>
-                          <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                          {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                        {programEvaluations.map((item, idx) => {
-                          const rating = getProgramEvaluationRating(item.score);
-                          return (
-                            <tr key={item.id} className="hover:bg-slate-50/70">
-                              <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-500">
-                                {idx + 1}.
-                              </td>
-                              <td className="py-3 px-4 font-semibold text-[#0B1F3B]">
-                                {item.programName}
-                              </td>
-                              <td className="py-3 px-4 text-slate-700">{item.centerName || '-'}</td>
-                              <td className="py-3 px-4 text-slate-700">{item.role}</td>
-                              <td className="py-3 px-4 font-mono-tabular text-slate-700">
-                                {item.year}
-                              </td>
-                              <td className="py-3 px-4 font-mono-tabular font-semibold text-[#0B1F3B]">
-                                {item.score}%{' '}
-                                <span
-                                  className={
-                                    item.score >= 90 ? 'text-emerald-700' : 'text-slate-600'
-                                  }
-                                >
-                                  ({rating})
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap">
-                                {formatKemaskiniTimestamp(
-                                  item.updatedAt || record?.updatedAt || record?.createdAt
-                                ) || '-'}
-                              </td>
-                              {canEdit && (
-                                <td className="py-3 px-4 text-right">
-                                  <div className="inline-flex items-center justify-end gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingEvalId(item.id);
-                                        setEvName(item.programName);
-                                        setEvCenterName(item.centerName || evalCenterOptions[0] || PROGRAM_EVALUATION_CENTERS[0]);
-                                        setEvRole(item.role);
-                                        setEvYear(item.year);
-                                        setEvScore(String(item.score));
-                                        setEvalModalOpen(true);
-                                      }}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
-                                    >
-                                      <Edit3 className="w-3 h-3" /> Edit
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setDeleteTarget({
-                                          kind: 'evaluation',
-                                          id: item.id,
-                                          label: item.programName,
-                                        })
-                                      }
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
-                                    >
-                                      <Trash2 className="w-3 h-3" /> Padam
-                                    </button>
+                  (() => {
+                    const showAll = Boolean(showAllBySection.eval);
+                    const visible = showAll
+                      ? programEvaluations
+                      : programEvaluations.slice(0, KEMASKINI_INITIAL_ROWS);
+                    const viewEval = (item: ProgramEvaluationRecord) => {
+                      const rating = getProgramEvaluationRating(item.score);
+                      setViewingDetail({
+                        title: item.programName,
+                        subtitle: 'Fungsi 5 · Penilaian Program',
+                        fields: [
+                          { label: 'Nama Program', value: item.programName, fullWidth: true },
+                          { label: 'Pusat', value: item.centerName || '-' },
+                          { label: 'Peranan', value: item.role },
+                          { label: 'Tahun', value: item.year },
+                          { label: 'Penilaian Program', value: `${item.score}% (${rating})` },
+                          {
+                            label: 'Kemaskini Terakhir',
+                            value:
+                              formatKemaskiniTimestamp(
+                                item.updatedAt || record?.updatedAt || record?.createdAt
+                              ) || '-',
+                            fullWidth: true,
+                          },
+                        ],
+                        onEdit: canEdit ? () => openEditEval(item) : undefined,
+                      });
+                    };
+                    return (
+                      <>
+                        <div className="lg:hidden divide-y divide-slate-100">
+                          {visible.map((item, idx) => {
+                            const rating = getProgramEvaluationRating(item.score);
+                            return (
+                              <div key={item.id} className="p-3.5 space-y-2 hover:bg-slate-50/70">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[11px] font-semibold text-slate-500">
+                                      #{idx + 1} · {item.role} · {item.year}
+                                    </div>
+                                    <div className="font-semibold text-sm text-[#0B1F3B] mt-0.5">
+                                      <KemaskiniExpandableText
+                                        text={item.programName}
+                                        expanded={Boolean(expandedRows[`ev-${item.id}-name`])}
+                                        onToggle={() =>
+                                          setExpandedRows((prev) =>
+                                            toggleRowExpansion(prev, `ev-${item.id}-name`)
+                                          )
+                                        }
+                                        maxChars={65}
+                                      />
+                                    </div>
                                   </div>
-                                </td>
-                              )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                                  <KemaskiniIconActions
+                                    onView={() => viewEval(item)}
+                                    canEdit={canEdit}
+                                    onEdit={() => openEditEval(item)}
+                                    onDelete={() =>
+                                      setDeleteTarget({
+                                        kind: 'evaluation',
+                                        id: item.id,
+                                        label: item.programName,
+                                      })
+                                    }
+                                  />
+                                </div>
+                                <div className="text-xs text-slate-700 flex flex-wrap gap-x-3 gap-y-1">
+                                  <span>Pusat: {item.centerName || '-'}</span>
+                                  <span className="font-mono-tabular font-semibold text-[#0B1F3B]">
+                                    {item.score}%{' '}
+                                    <span
+                                      className={
+                                        item.score >= 90 ? 'text-emerald-700' : 'text-slate-600'
+                                      }
+                                    >
+                                      ({rating})
+                                    </span>
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 font-mono-tabular">
+                                  Kemaskini:{' '}
+                                  {formatKemaskiniTimestamp(
+                                    item.updatedAt || record?.updatedAt || record?.createdAt
+                                  ) || '-'}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="hidden lg:block">
+                          <table className="w-full table-fixed text-left border-collapse">
+                            <colgroup>
+                              <col className="w-[4%]" />
+                              <col className="w-[23%]" />
+                              <col className="w-[15%]" />
+                              <col className="w-[13%]" />
+                              <col className="w-[7%]" />
+                              <col className="w-[15%]" />
+                              <col className="w-[12%]" />
+                              <col className="w-[11%]" />
+                            </colgroup>
+                            <thead>
+                              <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                <th className="py-2.5 px-2.5">Bil.</th>
+                                <th className="py-2.5 px-2.5">Nama Program</th>
+                                <th className="py-2.5 px-2.5">Pusat</th>
+                                <th className="py-2.5 px-2.5">Peranan</th>
+                                <th className="py-2.5 px-2.5">Tahun</th>
+                                <th className="py-2.5 px-2.5">Penilaian Program</th>
+                                <th className="py-2.5 px-2.5">Kemaskini</th>
+                                <th className="py-2.5 px-2.5 text-right">Tindakan</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs">
+                              {visible.map((item, idx) => {
+                                const rating = getProgramEvaluationRating(item.score);
+                                return (
+                                  <tr key={item.id} className="hover:bg-slate-50/70">
+                                    <td className="py-2.5 px-2.5 font-mono-tabular font-semibold text-slate-500 align-top">
+                                      {idx + 1}.
+                                    </td>
+                                    <td className="py-2.5 px-2.5 font-semibold text-[#0B1F3B] align-top min-w-0">
+                                      <KemaskiniExpandableText
+                                        text={item.programName}
+                                        expanded={Boolean(expandedRows[`ev-${item.id}-name`])}
+                                        onToggle={() =>
+                                          setExpandedRows((prev) =>
+                                            toggleRowExpansion(prev, `ev-${item.id}-name`)
+                                          )
+                                        }
+                                        maxChars={55}
+                                      />
+                                    </td>
+                                    <td className="py-2.5 px-2.5 text-slate-700 align-top break-words">
+                                      {item.centerName || '-'}
+                                    </td>
+                                    <td className="py-2.5 px-2.5 text-slate-700 align-top break-words">
+                                      {item.role}
+                                    </td>
+                                    <td className="py-2.5 px-2.5 font-mono-tabular text-slate-700 align-top">
+                                      {item.year}
+                                    </td>
+                                    <td className="py-2.5 px-2.5 font-mono-tabular font-semibold text-[#0B1F3B] align-top break-words">
+                                      {item.score}%{' '}
+                                      <span
+                                        className={
+                                          item.score >= 90 ? 'text-emerald-700' : 'text-slate-600'
+                                        }
+                                      >
+                                        ({rating})
+                                      </span>
+                                    </td>
+                                    <td className="py-2.5 px-2.5 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                      {formatKemaskiniTimestamp(
+                                        item.updatedAt || record?.updatedAt || record?.createdAt
+                                      ) || '-'}
+                                    </td>
+                                    <td className="py-2.5 px-2.5 text-right align-top">
+                                      <KemaskiniIconActions
+                                        onView={() => viewEval(item)}
+                                        canEdit={canEdit}
+                                        onEdit={() => openEditEval(item)}
+                                        onDelete={() =>
+                                          setDeleteTarget({
+                                            kind: 'evaluation',
+                                            id: item.id,
+                                            label: item.programName,
+                                          })
+                                        }
+                                      />
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <KemaskiniPaginationFooter
+                          totalCount={programEvaluations.length}
+                          showAll={showAll}
+                          onToggleShowAll={() =>
+                            setShowAllBySection((prev) => toggleRowExpansion(prev, 'eval'))
+                          }
+                          noun="rekod penilaian"
+                        />
+                      </>
+                    );
+                  })()
                 )}
               </div>
             </div>
@@ -1326,92 +1900,221 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                   Tiada rekod keanggotaan pasukan pemikir direkodkan lagi.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                        <th className="py-2.5 px-4 w-14">Bil.</th>
-                        <th className="py-2.5 px-4">Nama Jawatankuasa / Pasukan</th>
-                        <th className="py-2.5 px-4">Peringkat</th>
-                        <th className="py-2.5 px-4">Peranan</th>
-                        <th className="py-2.5 px-4">Bidang Fokus</th>
-                        <th className="py-2.5 px-4 w-24">Tahun</th>
-                        <th className="py-2.5 px-4 w-24">Status</th>
-                        <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                        {canEdit && <th className="py-2.5 px-4 text-right w-32">Tindakan</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                      {thinkTankEntries.map((item, idx) => (
-                        <tr key={item.id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-500 align-top">
-                            {idx + 1}.
-                          </td>
-                          <td className="py-3 px-4 font-semibold text-[#0B1F3B] align-top">
-                            {item.committeeName}
-                          </td>
-                          <td className="py-3 px-4 text-slate-700 align-top">{item.level}</td>
-                          <td className="py-3 px-4 text-slate-700 align-top">{item.role}</td>
-                          <td className="py-3 px-4 text-slate-600 align-top">
-                            {item.focusArea || '-'}
-                          </td>
-                          <td className="py-3 px-4 font-mono-tabular text-slate-700 align-top">
-                            {item.year}
-                          </td>
-                          <td className="py-3 px-4 align-top">
-                            <span
-                              className={`font-semibold ${
-                                item.activeStatus === 'Aktif' ? 'text-emerald-700' : 'text-slate-500'
-                              }`}
-                            >
-                              {item.activeStatus}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-xs text-slate-500 font-mono-tabular whitespace-nowrap align-top">
-                            {formatKemaskiniTimestamp(
+                (() => {
+                  const showAll = Boolean(showAllBySection.think);
+                  const visible = showAll
+                    ? thinkTankEntries
+                    : thinkTankEntries.slice(0, KEMASKINI_INITIAL_ROWS);
+                  const viewThink = (item: ThinkTankRecord) =>
+                    setViewingDetail({
+                      title: item.committeeName,
+                      subtitle: 'Fungsi 6 · Pasukan Pemikir',
+                      fields: [
+                        {
+                          label: 'Nama Jawatankuasa / Pasukan',
+                          value: item.committeeName,
+                          fullWidth: true,
+                        },
+                        { label: 'Peringkat', value: item.level },
+                        { label: 'Peranan', value: item.role },
+                        { label: 'Tahun', value: item.year },
+                        { label: 'Status', value: item.activeStatus },
+                        { label: 'Bidang Fokus', value: item.focusArea || '-', fullWidth: true },
+                        {
+                          label: 'Kemaskini Terakhir',
+                          value:
+                            formatKemaskiniTimestamp(
                               item.updatedAt || record?.updatedAt || record?.createdAt
-                            ) || '-'}
-                          </td>
-                          {canEdit && (
-                            <td className="py-3 px-4 text-right align-top">
-                              <div className="inline-flex items-center justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingThinkId(item.id);
-                                    setThCommittee(item.committeeName);
-                                    setThLevel(item.level);
-                                    setThRole(item.role);
-                                    setThFocus(item.focusArea);
-                                    setThYear(item.year);
-                                    setThStatus(item.activeStatus);
-                                    setThinkModalOpen(true);
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 rounded"
-                                >
-                                  <Edit3 className="w-3 h-3" /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setDeleteTarget({
-                                      kind: 'thinktank',
-                                      id: item.id,
-                                      label: item.committeeName,
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded"
-                                >
-                                  <Trash2 className="w-3 h-3" /> Padam
-                                </button>
+                            ) || '-',
+                          fullWidth: true,
+                        },
+                      ],
+                      onEdit: canEdit ? () => openEditThink(item) : undefined,
+                    });
+                  return (
+                    <>
+                      <div className="lg:hidden divide-y divide-slate-100">
+                        {visible.map((item, idx) => (
+                          <div key={item.id} className="p-3.5 space-y-2 hover:bg-slate-50/70">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] font-semibold text-slate-500">
+                                  #{idx + 1} · {item.level} · {item.year} ·{' '}
+                                  <span
+                                    className={
+                                      item.activeStatus === 'Aktif'
+                                        ? 'text-emerald-700'
+                                        : 'text-slate-500'
+                                    }
+                                  >
+                                    {item.activeStatus}
+                                  </span>
+                                </div>
+                                <div className="font-semibold text-sm text-[#0B1F3B] mt-0.5">
+                                  <KemaskiniExpandableText
+                                    text={item.committeeName}
+                                    expanded={Boolean(expandedRows[`th-${item.id}-com`])}
+                                    onToggle={() =>
+                                      setExpandedRows((prev) =>
+                                        toggleRowExpansion(prev, `th-${item.id}-com`)
+                                      )
+                                    }
+                                    maxChars={65}
+                                  />
+                                </div>
                               </div>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                              <KemaskiniIconActions
+                                onView={() => viewThink(item)}
+                                canEdit={canEdit}
+                                onEdit={() => openEditThink(item)}
+                                onDelete={() =>
+                                  setDeleteTarget({
+                                    kind: 'thinktank',
+                                    id: item.id,
+                                    label: item.committeeName,
+                                  })
+                                }
+                              />
+                            </div>
+                            <div className="text-xs text-slate-700 space-y-1">
+                              <div>Peranan: {item.role}</div>
+                              <div>
+                                <span className="font-semibold text-slate-500">Bidang Fokus: </span>
+                                <KemaskiniExpandableText
+                                  text={item.focusArea || '-'}
+                                  expanded={Boolean(expandedRows[`th-${item.id}-foc`])}
+                                  onToggle={() =>
+                                    setExpandedRows((prev) =>
+                                      toggleRowExpansion(prev, `th-${item.id}-foc`)
+                                    )
+                                  }
+                                  maxChars={65}
+                                  className="inline"
+                                />
+                              </div>
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono-tabular">
+                              Kemaskini:{' '}
+                              {formatKemaskiniTimestamp(
+                                item.updatedAt || record?.updatedAt || record?.createdAt
+                              ) || '-'}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="hidden lg:block">
+                        <table className="w-full table-fixed text-left border-collapse">
+                          <colgroup>
+                            <col className="w-[4%]" />
+                            <col className="w-[19%]" />
+                            <col className="w-[10%]" />
+                            <col className="w-[11%]" />
+                            <col className="w-[18%]" />
+                            <col className="w-[7%]" />
+                            <col className="w-[8%]" />
+                            <col className="w-[13%]" />
+                            <col className="w-[10%]" />
+                          </colgroup>
+                          <thead>
+                            <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                              <th className="py-2.5 px-2">Bil.</th>
+                              <th className="py-2.5 px-2">Nama Jawatankuasa</th>
+                              <th className="py-2.5 px-2">Peringkat</th>
+                              <th className="py-2.5 px-2">Peranan</th>
+                              <th className="py-2.5 px-2">Bidang Fokus</th>
+                              <th className="py-2.5 px-2">Tahun</th>
+                              <th className="py-2.5 px-2">Status</th>
+                              <th className="py-2.5 px-2">Kemaskini</th>
+                              <th className="py-2.5 px-2 text-right">Tindakan</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-xs">
+                            {visible.map((item, idx) => (
+                              <tr key={item.id} className="hover:bg-slate-50/70">
+                                <td className="py-2.5 px-2 font-mono-tabular font-semibold text-slate-500 align-top">
+                                  {idx + 1}.
+                                </td>
+                                <td className="py-2.5 px-2 font-semibold text-[#0B1F3B] align-top min-w-0">
+                                  <KemaskiniExpandableText
+                                    text={item.committeeName}
+                                    expanded={Boolean(expandedRows[`th-${item.id}-com`])}
+                                    onToggle={() =>
+                                      setExpandedRows((prev) =>
+                                        toggleRowExpansion(prev, `th-${item.id}-com`)
+                                      )
+                                    }
+                                    maxChars={50}
+                                  />
+                                </td>
+                                <td className="py-2.5 px-2 text-slate-700 align-top break-words">
+                                  {item.level}
+                                </td>
+                                <td className="py-2.5 px-2 text-slate-700 align-top break-words">
+                                  {item.role}
+                                </td>
+                                <td className="py-2.5 px-2 text-slate-600 align-top min-w-0">
+                                  <KemaskiniExpandableText
+                                    text={item.focusArea || '-'}
+                                    expanded={Boolean(expandedRows[`th-${item.id}-foc`])}
+                                    onToggle={() =>
+                                      setExpandedRows((prev) =>
+                                        toggleRowExpansion(prev, `th-${item.id}-foc`)
+                                      )
+                                    }
+                                    maxChars={55}
+                                  />
+                                </td>
+                                <td className="py-2.5 px-2 font-mono-tabular text-slate-700 align-top">
+                                  {item.year}
+                                </td>
+                                <td className="py-2.5 px-2 align-top">
+                                  <span
+                                    className={`font-semibold ${
+                                      item.activeStatus === 'Aktif'
+                                        ? 'text-emerald-700'
+                                        : 'text-slate-500'
+                                    }`}
+                                  >
+                                    {item.activeStatus}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-2 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
+                                  {formatKemaskiniTimestamp(
+                                    item.updatedAt || record?.updatedAt || record?.createdAt
+                                  ) || '-'}
+                                </td>
+                                <td className="py-2.5 px-2 text-right align-top">
+                                  <KemaskiniIconActions
+                                    onView={() => viewThink(item)}
+                                    canEdit={canEdit}
+                                    onEdit={() => openEditThink(item)}
+                                    onDelete={() =>
+                                      setDeleteTarget({
+                                        kind: 'thinktank',
+                                        id: item.id,
+                                        label: item.committeeName,
+                                      })
+                                    }
+                                  />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <KemaskiniPaginationFooter
+                        totalCount={thinkTankEntries.length}
+                        showAll={showAll}
+                        onToggleShowAll={() =>
+                          setShowAllBySection((prev) => toggleRowExpansion(prev, 'think'))
+                        }
+                        noun="rekod pasukan pemikir"
+                      />
+                    </>
+                  );
+                })()
               )}
             </div>
           )}
@@ -1426,6 +2129,15 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
         confirmLabel="Padam"
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <KemaskiniRecordDetailModal
+        open={Boolean(viewingDetail)}
+        title={viewingDetail?.title || 'Butiran Rekod'}
+        subtitle={viewingDetail?.subtitle}
+        fields={viewingDetail?.fields || []}
+        onClose={() => setViewingDetail(null)}
+        onEdit={viewingDetail?.onEdit}
       />
 
       {/* Modal: Bahagian Latihan */}
