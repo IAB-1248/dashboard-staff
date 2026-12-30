@@ -496,7 +496,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
       !thCommittee.trim() ||
       !thLevel.trim() ||
       !thRole.trim() ||
-      !thFocus.trim() ||
       !thYear.trim() ||
       !thStatus.trim()
     ) {
@@ -1201,7 +1200,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         { label: 'Peringkat', value: item.level || '-' },
                         { label: 'Peranan', value: item.role || '-' },
                         { label: 'Tahun', value: item.year },
-                        { label: 'Impak / Hasil', value: item.impact || '-', fullWidth: true },
                         {
                           label: 'Kemaskini Terakhir',
                           value:
@@ -1256,22 +1254,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                               <div>
                                 Peringkat: {item.level || '-'} · Peranan: {item.role || '-'}
                               </div>
-                              {item.impact && (
-                                <div>
-                                  <span className="font-semibold text-slate-500">Impak: </span>
-                                  <KemaskiniExpandableText
-                                    text={item.impact}
-                                    expanded={Boolean(expandedRows[`co-${item.id}-imp`])}
-                                    onToggle={() =>
-                                      setExpandedRows((prev) =>
-                                        toggleRowExpansion(prev, `co-${item.id}-imp`)
-                                      )
-                                    }
-                                    maxChars={65}
-                                    className="inline"
-                                  />
-                                </div>
-                              )}
                             </div>
                             <div className="text-[11px] text-slate-500 font-mono-tabular">
                               Kemaskini:{' '}
@@ -1287,13 +1269,12 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         <table className="w-full table-fixed text-left border-collapse">
                           <colgroup>
                             <col className="w-[4%]" />
+                            <col className="w-[21%]" />
                             <col className="w-[16%]" />
-                            <col className="w-[12%]" />
-                            <col className="w-[11%]" />
+                            <col className="w-[13%]" />
                             <col className="w-[9%]" />
-                            <col className="w-[10%]" />
+                            <col className="w-[11%]" />
                             <col className="w-[6%]" />
-                            <col className="w-[12%]" />
                             <col className="w-[11%]" />
                             <col className="w-[9%]" />
                           </colgroup>
@@ -1306,7 +1287,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                               <th className="py-2.5 px-2">Peringkat</th>
                               <th className="py-2.5 px-2">Peranan</th>
                               <th className="py-2.5 px-2">Tahun</th>
-                              <th className="py-2.5 px-2">Impak / Hasil</th>
                               <th className="py-2.5 px-2">Kemaskini</th>
                               <th className="py-2.5 px-2 text-right">Tindakan</th>
                             </tr>
@@ -1352,18 +1332,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                                 </td>
                                 <td className="py-2.5 px-2 font-mono-tabular text-slate-700 align-top">
                                   {item.year}
-                                </td>
-                                <td className="py-2.5 px-2 text-slate-600 align-top min-w-0">
-                                  <KemaskiniExpandableText
-                                    text={item.impact || '-'}
-                                    expanded={Boolean(expandedRows[`co-${item.id}-imp`])}
-                                    onToggle={() =>
-                                      setExpandedRows((prev) =>
-                                        toggleRowExpansion(prev, `co-${item.id}-imp`)
-                                      )
-                                    }
-                                    maxChars={45}
-                                  />
                                 </td>
                                 <td className="py-2.5 px-2 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
                                   {formatKemaskiniTimestamp(
@@ -1919,7 +1887,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         { label: 'Peranan', value: item.role },
                         { label: 'Tahun', value: item.year },
                         { label: 'Status', value: item.activeStatus },
-                        { label: 'Bidang Fokus', value: item.focusArea || '-', fullWidth: true },
                         {
                           label: 'Kemaskini Terakhir',
                           value:
@@ -1978,20 +1945,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                             </div>
                             <div className="text-xs text-slate-700 space-y-1">
                               <div>Peranan: {item.role}</div>
-                              <div>
-                                <span className="font-semibold text-slate-500">Bidang Fokus: </span>
-                                <KemaskiniExpandableText
-                                  text={item.focusArea || '-'}
-                                  expanded={Boolean(expandedRows[`th-${item.id}-foc`])}
-                                  onToggle={() =>
-                                    setExpandedRows((prev) =>
-                                      toggleRowExpansion(prev, `th-${item.id}-foc`)
-                                    )
-                                  }
-                                  maxChars={65}
-                                  className="inline"
-                                />
-                              </div>
                             </div>
                             <div className="text-[11px] text-slate-500 font-mono-tabular">
                               Kemaskini:{' '}
@@ -2007,10 +1960,9 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                         <table className="w-full table-fixed text-left border-collapse">
                           <colgroup>
                             <col className="w-[4%]" />
-                            <col className="w-[19%]" />
-                            <col className="w-[10%]" />
-                            <col className="w-[11%]" />
-                            <col className="w-[18%]" />
+                            <col className="w-[31%]" />
+                            <col className="w-[13%]" />
+                            <col className="w-[14%]" />
                             <col className="w-[7%]" />
                             <col className="w-[8%]" />
                             <col className="w-[13%]" />
@@ -2022,7 +1974,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                               <th className="py-2.5 px-2">Nama Jawatankuasa</th>
                               <th className="py-2.5 px-2">Peringkat</th>
                               <th className="py-2.5 px-2">Peranan</th>
-                              <th className="py-2.5 px-2">Bidang Fokus</th>
                               <th className="py-2.5 px-2">Tahun</th>
                               <th className="py-2.5 px-2">Status</th>
                               <th className="py-2.5 px-2">Kemaskini</th>
@@ -2052,18 +2003,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                                 </td>
                                 <td className="py-2.5 px-2 text-slate-700 align-top break-words">
                                   {item.role}
-                                </td>
-                                <td className="py-2.5 px-2 text-slate-600 align-top min-w-0">
-                                  <KemaskiniExpandableText
-                                    text={item.focusArea || '-'}
-                                    expanded={Boolean(expandedRows[`th-${item.id}-foc`])}
-                                    onToggle={() =>
-                                      setExpandedRows((prev) =>
-                                        toggleRowExpansion(prev, `th-${item.id}-foc`)
-                                      )
-                                    }
-                                    maxChars={55}
-                                  />
                                 </td>
                                 <td className="py-2.5 px-2 font-mono-tabular text-slate-700 align-top">
                                   {item.year}
@@ -2588,18 +2527,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                     ))}
                   </select>
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Impak / Hasil
-                  </label>
-                  <input
-                    type="text"
-                    value={coImpact}
-                    onChange={(e) => setCoImpact(e.target.value)}
-                    placeholder="cth: Peningkatan skor kepimpinan organisasi"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
               </div>
             </div>
             <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
@@ -2950,19 +2877,6 @@ export const StaffFunctionsPage: React.FC<StaffFunctionsPageProps> = ({
                       </option>
                     ))}
                   </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Bidang Fokus *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={thFocus}
-                    onChange={(e) => setThFocus(e.target.value)}
-                    placeholder="cth: Kepimpinan AI, Analitik Data & Transformasi Pendidikan"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Tahun *</label>

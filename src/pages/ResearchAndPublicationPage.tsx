@@ -7,11 +7,14 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  FileText,
   FlaskConical,
   Loader2,
   Plus,
   Save,
   Settings,
+  Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { AdminCatalogModal } from '../components/AdminCatalogModal';
@@ -25,6 +28,7 @@ import {
   toggleRowExpansion,
 } from '../components/KemaskiniTableControls';
 import { AnalyticsTabBar } from '../components/ModuleAnalyticsPrimitives';
+import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { StaffScopeSelector } from '../components/StaffScopeSelector';
 import { useToast } from '../components/Toast';
 import { ResearchPublicationAnalyticsView } from '../components/analytics/FunctionsAnalytics';
@@ -33,10 +37,19 @@ import {
   FUNCTION_LEVEL_OPTIONS,
   RESEARCH_PUBLICATION_TYPES,
   WRITING_PUBLICATION_TYPES,
+  buildSafeDriveFilePrefix,
+  formatBytes,
   formatKemaskiniTimestamp,
   hasValidAchievement,
   sortPublicationsDefault,
 } from '../lib/constants';
+import {
+  deleteDriveFileApi,
+  fetchDriveFileBlob,
+  getDriveStatus,
+  uploadFileToDriveApi,
+  type DriveStatusResponse,
+} from '../services/apiClient';
 import {
   addOrUpdatePublication,
   deletePublication,
@@ -54,6 +67,52 @@ import type {
   SystemSetting,
   UserAccount,
 } from '../types/iab';
+
+const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+
+function formatSafeExternalUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^(javascript|data|vbscript):/i.test(trimmed)) return '';
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+function getEmbeddablePreviewUrl(rawUrl: string): {
+  mode: 'image' | 'iframe';
+  src: string;
+} {
+  const clean = formatSafeExternalUrl(rawUrl);
+  if (/\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i.test(clean)) {
+    return { mode: 'image', src: clean };
+  }
+  const driveFileMatch = /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i.exec(clean);
+  if (driveFileMatch) {
+    return {
+      mode: 'iframe',
+      src: `https://drive.google.com/file/d/${driveFileMatch[1]}/preview`,
+    };
+  }
+  const driveOpenMatch = /drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/i.exec(clean);
+  if (driveOpenMatch) {
+    return {
+      mode: 'iframe',
+      src: `https://drive.google.com/file/d/${driveOpenMatch[1]}/preview`,
+    };
+  }
+  return { mode: 'iframe', src: clean };
+}
+
+function formatPublicationAchievement(raw?: string): string {
+  if (!raw || !hasValidAchievement(raw)) return 'Penyertaan';
+  return raw.trim();
+}
 
 interface ResearchAndPublicationPageProps {
   mode: 'penyelidikan' | 'penerbitan';
@@ -121,17 +180,44 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
   const [pTitle, setPTitle] = useState('');
   const [pVenue, setPVenue] = useState('');
   const [pYear, setPYear] = useState('');
-  const [pAchievement, setPAchievement] = useState('Tidak Berkenaan');
+  const [pAchievement, setPAchievement] = useState('Penyertaan');
   const [pUrl, setPUrl] = useState('');
   const [pDesc, setPDesc] = useState('');
+  const [pubFile, setPubFile] = useState<File | null>(null);
+  const [existingDriveId, setExistingDriveId] = useState('');
+  const [existingFileName, setExistingFileName] = useState('');
+  const [existingMimeType, setExistingMimeType] = useState('');
+  const [existingFileSize, setExistingFileSize] = useState(0);
+  const [driveStatus, setDriveStatus] = useState<DriveStatusResponse | null>(null);
   const [savingPub, setSavingPub] = useState(false);
   const [deletingPub, setDeletingPub] = useState<Publication | null>(null);
   const [viewingPub, setViewingPub] = useState<Publication | null>(null);
   const [showAllPubs, setShowAllPubs] = useState(false);
   const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
+  const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
+  const [previewModal, setPreviewModal] = useState<{
+    kind: 'blob' | 'url';
+    title: string;
+    blobUrl?: string;
+    mimeType?: string;
+    fileName?: string;
+    externalUrl?: string;
+  } | null>(null);
 
   // Admin Catalog Modal
   const [adminCatalogOpen, setAdminCatalogOpen] = useState(false);
+
+  useEffect(() => {
+    getDriveStatus().then(setDriveStatus).catch(() => setDriveStatus(null));
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewModal?.blobUrl) {
+        URL.revokeObjectURL(previewModal.blobUrl);
+      }
+    };
+  }, [previewModal]);
 
   useEffect(() => {
     setSysSettings(initialSettings);
@@ -223,6 +309,89 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
     }
   }, [selectedStaffId]);
 
+  const handlePubFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    e.target.value = '';
+    if (!file) return;
+    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+      showToast('error', 'Format fail tidak disokong. Sila muat naik fail PDF, JPG, atau PNG.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      showToast('error', 'Saiz fail melebihi had maksimum 15 MB.');
+      return;
+    }
+    setPubFile(file);
+  };
+
+  const handlePreviewDriveFile = async (
+    driveFileId: string,
+    title: string,
+    mimeType?: string,
+    fileName?: string,
+    loadingKey = 'drive'
+  ) => {
+    if (!driveFileId) return;
+    setLoadingPreviewId(loadingKey);
+    try {
+      const res = await fetchDriveFileBlob(driveFileId);
+      setPreviewModal({
+        kind: 'blob',
+        title: fileName || title,
+        blobUrl: res.blobUrl,
+        mimeType: res.mimeType || mimeType || 'application/pdf',
+        fileName: fileName || res.fileName,
+      });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal memaparkan fail bukti daripada Google Drive.';
+      showToast('error', msg);
+    } finally {
+      setLoadingPreviewId(null);
+    }
+  };
+
+  const handlePreviewLocalFile = (file: File) => {
+    const blobUrl = URL.createObjectURL(file);
+    setPreviewModal({
+      kind: 'blob',
+      title: file.name,
+      blobUrl,
+      mimeType: file.type || 'application/pdf',
+      fileName: file.name,
+    });
+  };
+
+  const handlePreviewExternalUrl = (rawUrl: string, title: string) => {
+    const safeUrl = formatSafeExternalUrl(rawUrl);
+    if (!safeUrl) {
+      showToast('error', 'Pautan URL tidak sah untuk pratonton.');
+      return;
+    }
+    setPreviewModal({
+      kind: 'url',
+      title: title || 'Bukti',
+      externalUrl: safeUrl,
+    });
+  };
+
+  const resetPubFormFields = () => {
+    setEditingPubId(null);
+    setPType('');
+    setPLevel('');
+    setPTitle('');
+    setPVenue('');
+    setPYear('');
+    setPAchievement('Penyertaan');
+    setPUrl('');
+    setPDesc('');
+    setPubFile(null);
+    setExistingDriveId('');
+    setExistingFileName('');
+    setExistingMimeType('');
+    setExistingFileSize(0);
+  };
+
   const handleSavePublication = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit || !selectedStaffId) return;
@@ -230,11 +399,51 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
       showToast('error', 'Sila lengkapkan Kategori, Peringkat, Tajuk dan Tahun.');
       return;
     }
+    const rawUrlTrimmed = pUrl.trim();
+    const safeUrl = rawUrlTrimmed ? formatSafeExternalUrl(rawUrlTrimmed) : '';
+    if (rawUrlTrimmed && !safeUrl) {
+      showToast('error', 'Format pautan URL bukti tidak sah (gunakan http:// atau https://).');
+      return;
+    }
+    if (!safeUrl && !pubFile && !existingDriveId) {
+      showToast(
+        'error',
+        'Sila muat naik dokumen bukti (PDF/JPG/PNG) atau masukkan pautan URL (salah satu wajib, kedua-duanya lebih baik).'
+      );
+      return;
+    }
 
     setSavingPub(true);
+    let newlyUploadedDriveId = '';
     try {
       const targetUid = activeProfile?.uid || (isOwnRecord ? userAccount.uid : '') || '';
       const existingPub = editingPubId ? publications.find((p) => p.id === editingPubId) : null;
+
+      let nextDriveId = existingDriveId;
+      let nextFileName = existingFileName;
+      let nextMimeType = existingMimeType;
+      let nextFileSize = existingFileSize;
+
+      if (pubFile) {
+        const staffNameForPrefix = activeProfile?.fullName || selectedStaffId;
+        const prefix = buildSafeDriveFilePrefix(staffNameForPrefix, selectedStaffId);
+        const tag = mode === 'penyelidikan' ? 'Penyelidikan' : 'Penerbitan';
+        const uploaded = await uploadFileToDriveApi({
+          file: pubFile,
+          fileName: `${prefix}_${tag}_${pubFile.name}`,
+          staffId: selectedStaffId,
+          staffName: staffNameForPrefix,
+          staffEmail: activeProfile?.officialEmail || userAccount.email,
+          category: 'PUBLICATION',
+        });
+        newlyUploadedDriveId = uploaded.fileId;
+        nextDriveId = uploaded.fileId;
+        nextFileName = uploaded.fileName || pubFile.name;
+        nextMimeType = uploaded.mimeType || pubFile.type;
+        nextFileSize = uploaded.size || pubFile.size;
+      }
+
+      const oldDriveId = existingPub?.evidenceDriveFileId || '';
       await addOrUpdatePublication(
         {
           id: editingPubId || makeRecordId('PUB'),
@@ -247,14 +456,23 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
           title: pTitle.trim(),
           publisherOrVenue: pVenue.trim(),
           year: pYear.trim(),
-          achievement: pAchievement.trim() || 'Tidak Berkenaan',
-          url: pUrl.trim(),
+          achievement: pAchievement.trim() || 'Penyertaan',
+          url: safeUrl,
+          evidenceDriveFileId: nextDriveId,
+          evidenceFileName: nextFileName,
+          evidenceMimeType: nextMimeType,
+          evidenceFileSize: nextFileSize,
           description: pDesc.trim(),
           status: 'active',
         },
         !editingPubId,
         Boolean(existingPub && existingPub.uid === '' && targetUid)
       );
+
+      if (oldDriveId && oldDriveId !== nextDriveId) {
+        await deleteDriveFileApi(oldDriveId).catch(() => {});
+      }
+
       showToast(
         'success',
         mode === 'penyelidikan'
@@ -262,17 +480,12 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
           : 'Rekod penerbitan berjaya disimpan.'
       );
       setShowPubForm(false);
-      setEditingPubId(null);
-      setPType('');
-      setPLevel('');
-      setPTitle('');
-      setPVenue('');
-      setPYear('');
-      setPAchievement('Tidak Berkenaan');
-      setPUrl('');
-      setPDesc('');
+      resetPubFormFields();
       await loadData(selectedStaffId);
     } catch (err: any) {
+      if (newlyUploadedDriveId) {
+        await deleteDriveFileApi(newlyUploadedDriveId, true).catch(() => {});
+      }
       showToast('error', err?.message || 'Gagal menyimpan rekod.');
     } finally {
       setSavingPub(false);
@@ -398,15 +611,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
               <button
                 type="button"
                 onClick={() => {
-                  setEditingPubId(null);
-                  setPType('');
-                  setPLevel('');
-                  setPTitle('');
-                  setPVenue('');
-                  setPYear('');
-                  setPAchievement('Tidak Berkenaan');
-                  setPUrl('');
-                  setPDesc('');
+                  resetPubFormFields();
                   setShowPubForm(true);
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B1F3B] hover:bg-[#14325C] rounded-lg"
@@ -442,10 +647,60 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
             setPTitle(p.title);
             setPVenue(p.publisherOrVenue || '');
             setPYear(p.year);
-            setPAchievement(p.achievement || 'Tidak Berkenaan');
+            setPAchievement(formatPublicationAchievement(p.achievement));
             setPUrl(p.url || '');
             setPDesc(p.description || '');
+            setPubFile(null);
+            setExistingDriveId(p.evidenceDriveFileId || '');
+            setExistingFileName(p.evidenceFileName || '');
+            setExistingMimeType(p.evidenceMimeType || '');
+            setExistingFileSize(p.evidenceFileSize || 0);
             setShowPubForm(true);
+          };
+
+          const renderEvidencePreview = (p: Publication) => {
+            const safeUrl = p.url ? formatSafeExternalUrl(p.url) : '';
+            const hasAny = Boolean(p.evidenceDriveFileId || safeUrl);
+            if (!hasAny) {
+              return <span className="text-slate-400">-</span>;
+            }
+            return (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {p.evidenceDriveFileId && (
+                  <button
+                    type="button"
+                    disabled={loadingPreviewId === p.id}
+                    onClick={() =>
+                      handlePreviewDriveFile(
+                        p.evidenceDriveFileId || '',
+                        p.title,
+                        p.evidenceMimeType,
+                        p.evidenceFileName,
+                        p.id
+                      )
+                    }
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline hover:text-[#9D741E] disabled:opacity-50"
+                  >
+                    {loadingPreviewId === p.id ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Eye className="w-3 h-3 shrink-0" />
+                    )}
+                    <span>Preview</span>
+                  </button>
+                )}
+                {safeUrl && (
+                  <button
+                    type="button"
+                    onClick={() => handlePreviewExternalUrl(safeUrl, `Bukti — ${p.title}`)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 underline hover:text-emerald-950"
+                  >
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                    <span>Preview</span>
+                  </button>
+                )}
+              </div>
+            );
           };
 
           return (
@@ -493,19 +748,10 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                           {hasValidAchievement(p.achievement) ? (
                             <span className="font-semibold text-emerald-800">{p.achievement}</span>
                           ) : (
-                            <span className="text-slate-500">Tidak Berkenaan</span>
+                            <span className="text-slate-500">Penyertaan</span>
                           )}
                         </div>
-                        {p.url && (
-                          <a
-                            href={p.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline hover:text-[#9D741E]"
-                          >
-                            Pautan <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
+                        {renderEvidencePreview(p)}
                       </div>
 
                       <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
@@ -575,7 +821,7 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                           </th>
                         );
                       })}
-                      <th className="py-2.5 px-2">Pautan</th>
+                      <th className="py-2.5 px-2">Bukti</th>
                       <th className="py-2.5 px-2">Kemaskini</th>
                       <th className="py-2.5 px-2 text-right">Tindakan</th>
                     </tr>
@@ -620,22 +866,11 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                                 className="font-semibold text-emerald-800"
                               />
                             ) : (
-                              <span className="text-slate-500">Tidak Berkenaan</span>
+                              <span className="text-slate-500">Penyertaan</span>
                             )}
                           </td>
                           <td className="py-2.5 px-2 align-top">
-                            {p.url ? (
-                              <a
-                                href={p.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline hover:text-[#9D741E]"
-                              >
-                                Pautan <ExternalLink className="w-3 h-3 shrink-0" />
-                              </a>
-                            ) : (
-                              <span className="text-slate-400">-</span>
-                            )}
+                            {renderEvidencePreview(p)}
                           </td>
                           <td className="py-2.5 px-2 text-[11px] text-slate-500 font-mono-tabular align-top break-words">
                             {formatKemaskiniTimestamp(p.updatedAt || p.createdAt) || '-'}
@@ -683,9 +918,14 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                 setPTitle(viewingPub.title);
                 setPVenue(viewingPub.publisherOrVenue || '');
                 setPYear(viewingPub.year);
-                setPAchievement(viewingPub.achievement || 'Tidak Berkenaan');
+                setPAchievement(formatPublicationAchievement(viewingPub.achievement));
                 setPUrl(viewingPub.url || '');
                 setPDesc(viewingPub.description || '');
+                setPubFile(null);
+                setExistingDriveId(viewingPub.evidenceDriveFileId || '');
+                setExistingFileName(viewingPub.evidenceFileName || '');
+                setExistingMimeType(viewingPub.evidenceMimeType || '');
+                setExistingFileSize(viewingPub.evidenceFileSize || 0);
                 setShowPubForm(true);
               }
             : undefined
@@ -702,21 +942,53 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                   fullWidth: true,
                 },
                 { label: 'Tahun', value: viewingPub.year },
-                { label: 'Pencapaian', value: viewingPub.achievement || 'Tidak Berkenaan' },
                 {
-                  label: mode === 'penyelidikan' ? 'Pautan (URL)' : 'Pautan Penerbitan (URL)',
-                  value: viewingPub.url ? (
-                    <a
-                      href={viewingPub.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#0B1F3B] underline break-all"
-                    >
-                      {viewingPub.url}
-                    </a>
-                  ) : (
-                    'Tidak Berkenaan'
-                  ),
+                  label: 'Pencapaian',
+                  value: formatPublicationAchievement(viewingPub.achievement),
+                },
+                {
+                  label: 'Bukti',
+                  value: (() => {
+                    const safeUrl = viewingPub.url ? formatSafeExternalUrl(viewingPub.url) : '';
+                    if (!viewingPub.evidenceDriveFileId && !safeUrl) {
+                      return 'Tiada';
+                    }
+                    return (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {viewingPub.evidenceDriveFileId && (
+                          <button
+                            type="button"
+                            disabled={loadingPreviewId === viewingPub.id}
+                            onClick={() =>
+                              handlePreviewDriveFile(
+                                viewingPub.evidenceDriveFileId || '',
+                                viewingPub.title,
+                                viewingPub.evidenceMimeType,
+                                viewingPub.evidenceFileName,
+                                viewingPub.id
+                              )
+                            }
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline disabled:opacity-50"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            Preview
+                          </button>
+                        )}
+                        {safeUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handlePreviewExternalUrl(safeUrl, `Bukti — ${viewingPub.title}`)
+                            }
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 underline"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Preview
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })(),
                   fullWidth: true,
                 },
                 {
@@ -736,6 +1008,9 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
         confirmLabel="Padam"
         onConfirm={async () => {
           if (!deletingPub) return;
+          if (deletingPub.evidenceDriveFileId) {
+            await deleteDriveFileApi(deletingPub.evidenceDriveFileId, true).catch(() => {});
+          }
           await deletePublication(deletingPub.id, selectedStaffId);
           showToast('success', 'Rekod dipadam.');
           setDeletingPub(null);
@@ -856,11 +1131,11 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                     type="text"
                     value={pAchievement}
                     onChange={(e) => setPAchievement(e.target.value)}
-                    placeholder="cth: Pingat Emas / Tidak Berkenaan"
+                    placeholder="cth: Pingat Emas / Penyertaan"
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   />
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     {mode === 'penyelidikan' ? 'Penganjur / Geran' : 'Penerbit / Persidangan'}
                   </label>
@@ -876,17 +1151,131 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {mode === 'penyelidikan' ? 'Pautan (URL)' : 'Pautan Penerbitan (URL)'}
-                  </label>
-                  <input
-                    type="url"
-                    value={pUrl}
-                    onChange={(e) => setPUrl(e.target.value)}
-                    placeholder="https://... (biarkan kosong jika Tidak Berkenaan)"
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
-                  />
+
+                <div className="sm:col-span-2 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div>
+                    <p className="text-xs font-bold text-[#0B1F3B]">Bukti Sokongan *</p>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      Sila muat naik dokumen bukti (PDF/JPG/PNG) atau masukkan pautan URL (salah satu wajib, kedua-duanya lebih baik).
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Muat Naik Dokumen Bukti (PDF / JPG / PNG, maks. 15 MB)
+                    </label>
+                    {driveStatus && driveStatus.status !== 'connected' && (
+                      <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2">
+                        Google Drive sistem belum disambungkan. Anda masih boleh menyimpan rekod menggunakan pautan URL bukti.
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B1F3B] bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors whitespace-nowrap">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{pubFile || existingDriveId ? 'Ganti Fail' : 'Pilih Fail'}</span>
+                        <input
+                          type="file"
+                          accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                          onChange={handlePubFileChange}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {pubFile && (
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                          <FileText className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate max-w-[200px]">
+                            {pubFile.name} ({formatBytes(pubFile.size)})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handlePreviewLocalFile(pubFile)}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] underline"
+                          >
+                            <Eye className="w-3 h-3" />
+                            Preview
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPubFile(null)}
+                            className="text-red-600 hover:text-red-800"
+                            aria-label="Buang fail dipilih"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      {!pubFile && existingDriveId && (
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                          <FileText className="w-3.5 h-3.5 text-[#C69738] shrink-0" />
+                          <span className="truncate max-w-[200px]">
+                            {existingFileName || 'Fail sedia ada'}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={loadingPreviewId === 'modal-existing'}
+                            onClick={() =>
+                              handlePreviewDriveFile(
+                                existingDriveId,
+                                pTitle || 'Bukti',
+                                existingMimeType,
+                                existingFileName,
+                                'modal-existing'
+                              )
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] underline disabled:opacity-50"
+                          >
+                            <Eye className="w-3 h-3" />
+                            Preview
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExistingDriveId('');
+                              setExistingFileName('');
+                              setExistingMimeType('');
+                              setExistingFileSize(0);
+                            }}
+                            className="text-red-600 hover:text-red-800"
+                            title="Buang fail sedia ada"
+                            aria-label="Buang fail sedia ada"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Pautan URL
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="url"
+                        value={pUrl}
+                        onChange={(e) => setPUrl(e.target.value)}
+                        maxLength={2000}
+                        placeholder="https://..."
+                        className="flex-1 px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg"
+                      />
+                      {pUrl.trim() && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handlePreviewExternalUrl(pUrl, `Bukti — ${pTitle || 'Pautan'}`)
+                          }
+                          className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 shrink-0"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Preview</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -909,6 +1298,99 @@ export const ResearchAndPublicationPage: React.FC<ResearchAndPublicationPageProp
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {previewModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white border border-slate-200 rounded-xl max-w-4xl w-full h-[92dvh] sm:h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-4 sm:px-5 py-3 bg-[#0B1F3B] text-white flex items-center justify-between gap-4">
+              <p className="text-sm font-bold truncate">{previewModal.title}</p>
+              <div className="flex items-center gap-2 shrink-0">
+                {previewModal.kind === 'url' && previewModal.externalUrl && (
+                  <a
+                    href={previewModal.externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#C69738] hover:bg-[#b5862c] text-[#0B1F3B] rounded-lg transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Buka di Tab Baharu</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPreviewModal(null)}
+                  className="text-slate-300 hover:text-white p-1.5 rounded-md touch-manipulation"
+                  aria-label="Tutup preview"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {previewModal.kind === 'blob' && previewModal.blobUrl ? (
+              (previewModal.mimeType || '').toLowerCase().startsWith('image/') ? (
+                <div className="flex-1 bg-slate-100 flex items-center justify-center overflow-auto p-3 sm:p-4">
+                  <img
+                    src={previewModal.blobUrl}
+                    alt={previewModal.title}
+                    className="max-w-full max-h-full object-contain rounded"
+                  />
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 overflow-hidden">
+                  <PdfPreviewViewer
+                    blobUrl={previewModal.blobUrl}
+                    title={previewModal.title}
+                    fileName={previewModal.fileName}
+                  />
+                </div>
+              )
+            ) : previewModal.externalUrl ? (
+              (() => {
+                const embed = getEmbeddablePreviewUrl(previewModal.externalUrl);
+                if (embed.mode === 'image') {
+                  return (
+                    <div className="flex-1 bg-slate-100 flex items-center justify-center overflow-auto p-3 sm:p-4">
+                      <img
+                        src={embed.src}
+                        alt={previewModal.title}
+                        className="max-w-full max-h-full object-contain rounded"
+                      />
+                    </div>
+                  );
+                }
+                return (
+                  <div className="flex-1 flex flex-col min-h-0 bg-slate-100">
+                    <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Jika paparan preview tidak muncul kerana sekatan laman luar, sila klik &quot;Buka di Tab Baharu&quot;.
+                      </span>
+                      <a
+                        href={previewModal.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold underline text-[#0B1F3B]"
+                      >
+                        {previewModal.externalUrl}
+                      </a>
+                    </div>
+                    <iframe
+                      src={embed.src}
+                      title={previewModal.title}
+                      className="flex-1 w-full border-0 bg-white"
+                      sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
+                    />
+                  </div>
+                );
+              })()
+            ) : null}
+          </div>
         </div>
       )}
 

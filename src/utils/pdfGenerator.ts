@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
   buildSafeDriveFilePrefix,
+  formatOrganizationWithState,
   getIabCertDisplayLabel,
   getProgramEvaluationRating,
   sortPublicationsDefault,
@@ -1002,7 +1003,7 @@ export function generateProfessionalProfilePdf(
             ? activeServiceHistory.map((sh, idx) => [
                 `${idx + 1}.`,
                 sh.positionTitle,
-                sh.organizationName,
+                formatOrganizationWithState(sh.organizationName, sh.state),
                 `${sh.startYear} – ${sh.endYear}`,
                 sh.durationDisplay ||
                   (sh.durationYears > 0 ? `${sh.durationYears} tahun` : '< 1 tahun'),

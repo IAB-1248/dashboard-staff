@@ -1078,7 +1078,8 @@ export function sortQualificationsHighestFirst(list: Qualification[]): Qualifica
 
 export function hasValidAchievement(val?: string): boolean {
   const cleaned = String(val || '').trim();
-  return cleaned !== '' && cleaned.toLowerCase() !== 'tidak berkenaan';
+  const lower = cleaned.toLowerCase();
+  return cleaned !== '' && lower !== 'tidak berkenaan' && lower !== 'penyertaan';
 }
 
 export function sortPublicationsDefault(list: Publication[]): Publication[] {
@@ -1291,3 +1292,30 @@ export const FUNCTION_LEVEL_OPTIONS: string[] = [
   'Sekolah',
   'Komuniti',
 ];
+
+export const MALAYSIA_STATES: string[] = [
+  'Johor',
+  'Kedah',
+  'Kelantan',
+  'Melaka',
+  'Negeri Sembilan',
+  'Pahang',
+  'Perak',
+  'Perlis',
+  'Pulau Pinang',
+  'Sabah',
+  'Sarawak',
+  'Selangor',
+  'Terengganu',
+  'Wilayah Persekutuan Kuala Lumpur',
+  'Wilayah Persekutuan Labuan',
+  'Wilayah Persekutuan Putrajaya',
+];
+
+export function formatOrganizationWithState(organizationName?: string, state?: string): string {
+  const org = String(organizationName || '').trim();
+  const st = String(state || '').trim();
+  if (!org) return st || '-';
+  if (!st) return org;
+  return `${org}, ${st}`;
+}

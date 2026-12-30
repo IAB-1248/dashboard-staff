@@ -847,10 +847,10 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                   href={ev.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-neutral-900 underline hover:text-black break-all"
+                                  className="inline-flex items-center gap-1 text-neutral-900 underline hover:text-black"
                                 >
                                   <ExternalLink className="w-3 h-3 shrink-0" />
-                                  <span className="truncate max-w-[220px]">{ev.url}</span>
+                                  <span>Preview</span>
                                 </a>
                               )}
                               {ev.driveFileId && (
@@ -861,10 +861,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                   className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-semibold text-left disabled:opacity-60"
                                 >
                                   <FileText className="w-3 h-3 shrink-0" />
-                                  <span className="truncate max-w-[160px]">
-                                    {ev.fileName || 'Dokumen Bukti'}
-                                  </span>
-                                  <span className="underline text-neutral-900">[Pratonton]</span>
+                                  <span className="underline text-neutral-900">Preview</span>
                                 </button>
                               )}
                             </div>
@@ -898,7 +895,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                       <th className="py-2 px-2">Domain Kepakaran</th>
                       <th className="py-2 px-2">Subkepakaran</th>
                       <th className="py-2 px-2">Perincian Kepakaran</th>
-                      <th className="py-2 px-2">Bukti atau Portfolio</th>
+                      <th className="py-2 px-2">Bukti</th>
                       <th className="py-2 px-2">Kemaskini</th>
                       <th className="py-2 px-2 text-right">Tindakan</th>
                     </tr>
@@ -1036,10 +1033,10 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                         href={ev.url}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 text-neutral-900 underline hover:text-black max-w-full"
+                                        className="inline-flex items-center gap-1 text-neutral-900 underline hover:text-black"
                                       >
                                         <ExternalLink className="w-3 h-3 shrink-0" />
-                                        <span className="truncate">{ev.url}</span>
+                                        <span>Preview</span>
                                       </a>
                                     )}
                                     {ev.driveFileId && (
@@ -1047,13 +1044,10 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                         type="button"
                                         disabled={loadingPreviewId === ev.id}
                                         onClick={() => handlePreviewEvidence(ev)}
-                                        className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-semibold text-left disabled:opacity-60 max-w-full"
+                                        className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-semibold text-left disabled:opacity-60"
                                       >
                                         <FileText className="w-3 h-3 shrink-0" />
-                                        <span className="truncate">
-                                          {ev.fileName || 'Dokumen Bukti'}
-                                        </span>
-                                        <span className="underline text-neutral-900 shrink-0">[Pratonton]</span>
+                                        <span className="underline text-neutral-900 shrink-0">Preview</span>
                                       </button>
                                     )}
                                   </div>
@@ -1642,7 +1636,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                   fullWidth: true,
                 },
                 {
-                  label: 'Bukti atau Portfolio',
+                  label: 'Bukti',
                   value:
                     viewingEntry.entry.evidences.length === 0 ? (
                       'Tiada bukti dilampirkan'
@@ -1657,9 +1651,9 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                   href={ev.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-sky-700 underline break-all"
+                                  className="text-sky-700 underline"
                                 >
-                                  {ev.url}
+                                  Preview
                                 </a>
                               </div>
                             )}
@@ -1670,7 +1664,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                                   onClick={() => handlePreviewEvidence(ev)}
                                   className="text-emerald-700 underline font-semibold"
                                 >
-                                  {ev.fileName || 'Dokumen Bukti'} [Pratonton]
+                                  Preview
                                 </button>
                               </div>
                             )}

@@ -872,7 +872,9 @@ service cloud.firestore {
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ]) && data.keys().hasOnly([
           'id', 'staffId', 'uid', 'centerId', 'departmentId', 'type', 'title',
-          'publisherOrVenue', 'year', 'achievement', 'level', 'url', 'description', 'status',
+          'publisherOrVenue', 'year', 'achievement', 'level', 'url',
+          'evidenceDriveFileId', 'evidenceFileName', 'evidenceMimeType', 'evidenceFileSize',
+          'description', 'status',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
       ) && (
@@ -886,7 +888,11 @@ service cloud.firestore {
       ) && (
         (
           (isValidString(data.year, 1, 10) && (!('achievement' in data) || isValidString(data.achievement, 0, 200)))
-          && (isValidString(data.url, 0, 500) && isValidString(data.description, 0, 1000))
+          && (isValidString(data.url, 0, 2000) && isValidString(data.description, 0, 1000))
+          && (!('evidenceDriveFileId' in data) || isValidString(data.evidenceDriveFileId, 0, 200))
+          && (!('evidenceFileName' in data) || isValidString(data.evidenceFileName, 0, 500))
+          && (!('evidenceMimeType' in data) || isValidString(data.evidenceMimeType, 0, 160))
+          && (!('evidenceFileSize' in data) || isValidNumberRange(data.evidenceFileSize, 0, 52428800, 0.0, 52428800.0))
         ) && (
           data.status in ['active', 'archived']
           && (!('level' in data) || isValidString(data.level, 0, 100))
@@ -1053,6 +1059,7 @@ service cloud.firestore {
         'attendedCourseLevels',
         'otherAchievementTypeCategories', 'otherAchievementRoleCategories',
         'otherAchievementLevelCategories', 'otherAchievementYearCategories',
+        'showLogoutButton',
         'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
       ])
       && data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_-]+$')
@@ -1060,6 +1067,7 @@ service cloud.firestore {
       && data.institutionName is string && data.institutionName.size() >= 1 && data.institutionName.size() <= 160
       && data.expertiseCategories is list && data.expertiseCategories.size() <= 60 && (data.expertiseCategories.size() == 0 || (data.expertiseCategories[0] is string && data.expertiseCategories[0].size() <= 160))
       && data.competencyCategories is list && data.competencyCategories.size() <= 120 && (data.competencyCategories.size() == 0 || (data.competencyCategories[0] is string && data.competencyCategories[0].size() <= 160))
+      && (!('showLogoutButton' in data) || data.showLogoutButton is bool)
       && data.status == 'active'
       && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
       && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
@@ -1879,6 +1887,7 @@ service cloud.firestore {
           && (data.positionTitle is string && data.positionTitle.size() >= 1 && data.positionTitle.size() <= 240)
         ) && (
           (data.organizationName is string && data.organizationName.size() >= 1 && data.organizationName.size() <= 240)
+          && (!('state' in data) || (data.state is string && data.state.size() <= 80))
           && (data.startYear is string && data.startYear.size() == 4 && data.startYear.matches('^[0-9]{4}$'))
         )
       ) && (
@@ -1918,6 +1927,7 @@ service cloud.firestore {
         ]) && data.keys().hasOnly([
           'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
           'departmentId', 'departmentName', 'positionTitle', 'organizationName',
+          'state',
           'startYear', 'endYear', 'durationYears', 'durationDisplay',
           'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
           'evidenceMimeType', 'evidenceFileSize', 'status',
@@ -1947,6 +1957,7 @@ service cloud.firestore {
         ]) && data.keys().hasOnly([
           'id', 'staffId', 'uid', 'staffName', 'centerId', 'centerName',
           'departmentId', 'departmentName', 'positionTitle', 'organizationName',
+          'state',
           'startYear', 'endYear', 'durationYears', 'durationDisplay',
           'evidenceUrl', 'evidenceDriveFileId', 'evidenceFileName',
           'evidenceMimeType', 'evidenceFileSize', 'status',

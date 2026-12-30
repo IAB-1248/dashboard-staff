@@ -217,6 +217,7 @@ export async function saveSystemSettings(data: {
   otherAchievementRoleCategories?: string[];
   otherAchievementLevelCategories?: string[];
   otherAchievementYearCategories?: string[];
+  showLogoutButton?: boolean;
 }): Promise<void> {
   const uid = auth.currentUser?.uid || 'system';
   const path = 'system_settings/main';
@@ -417,6 +418,7 @@ export async function saveSystemSettings(data: {
 
   if (safeAppLevels) optionalPayload.applicationCompetencyLevels = safeAppLevels;
   if (safeKnowLevels) optionalPayload.knowledgeCompetencyLevels = safeKnowLevels;
+  if (typeof data.showLogoutButton === 'boolean') optionalPayload.showLogoutButton = data.showLogoutButton;
 
   const SYSTEM_SETTING_OPTIONAL_LIST_MAX: Record<string, number> = {
     applicationSkillCategories: 60,
@@ -470,6 +472,7 @@ export async function saveSystemSettings(data: {
     'expertiseCategories',
     'competencyCategories',
     'digitalExpertiseTaxonomy',
+    'showLogoutButton',
     'status',
     'createdAt',
     'updatedAt',
@@ -602,6 +605,10 @@ export async function saveSystemSettings(data: {
             updatePayload.digitalExpertiseTaxonomy = cleanedTax;
           }
         }
+      }
+
+      if (!('showLogoutButton' in updatePayload) && 'showLogoutButton' in ex && typeof ex.showLogoutButton !== 'boolean') {
+        updatePayload.showLogoutButton = deleteField();
       }
 
       const mergedPreview: Record<string, unknown> = {};
@@ -4424,9 +4431,15 @@ export async function addOrUpdatePublication(
     title: String(pub.title || '').trim().slice(0, 240),
     publisherOrVenue: String(pub.publisherOrVenue || '').trim().slice(0, 200),
     year: String(pub.year || '').trim().slice(0, 10),
-    achievement: String(pub.achievement || 'Tidak Berkenaan').trim().slice(0, 200) || 'Tidak Berkenaan',
+    achievement: String(pub.achievement || 'Penyertaan').trim().slice(0, 200) || 'Penyertaan',
     level: String(pub.level || '').trim().slice(0, 100),
-    url: String(pub.url || '').trim().slice(0, 500),
+    url: String(pub.url || '').trim().slice(0, 2000),
+    evidenceDriveFileId: clipUtf8(pub.evidenceDriveFileId || '', 200),
+    evidenceFileName: clipUtf8(pub.evidenceFileName || '', 500),
+    evidenceMimeType: clipUtf8(pub.evidenceMimeType || '', 160),
+    evidenceFileSize: Number.isFinite(Number(pub.evidenceFileSize || 0))
+      ? Math.max(0, Math.min(52428800, Number(pub.evidenceFileSize || 0)))
+      : 0,
     description: String(pub.description || '').trim().slice(0, 1000),
     status: pub.status === 'archived' ? ('archived' as const) : ('active' as const),
   };
@@ -4448,6 +4461,10 @@ export async function addOrUpdatePublication(
         achievement: safePub.achievement,
         level: safePub.level,
         url: safePub.url,
+        evidenceDriveFileId: safePub.evidenceDriveFileId,
+        evidenceFileName: safePub.evidenceFileName,
+        evidenceMimeType: safePub.evidenceMimeType,
+        evidenceFileSize: safePub.evidenceFileSize,
         description: safePub.description,
         status: safePub.status,
         centerId: safePub.centerId,
@@ -7762,6 +7779,7 @@ function sanitizeServiceHistoryPayload(params: {
   departmentName: string;
   positionTitle: string;
   organizationName: string;
+  state?: string;
   startYear: string;
   endYear: string;
   evidenceUrl: string;
@@ -7779,6 +7797,7 @@ function sanitizeServiceHistoryPayload(params: {
   if (!cleanOrganizationName) {
     throw new Error('Nama Organisasi wajib diisi.');
   }
+  const cleanState = clipUtf8(params.state || '', 80);
   const cleanStartYear = clipUtf8(params.startYear, 8);
   const cleanEndYear = clipUtf8(params.endYear, 8);
   const durationCalc = computeServiceHistoryDuration(cleanStartYear, cleanEndYear);
@@ -7802,6 +7821,7 @@ function sanitizeServiceHistoryPayload(params: {
     departmentName: clipUtf8(params.departmentName, 160),
     positionTitle: cleanPositionTitle,
     organizationName: cleanOrganizationName,
+    state: cleanState,
     startYear: cleanStartYear,
     endYear: cleanEndYear,
     durationYears: durationCalc.years,
@@ -7927,6 +7947,7 @@ const ALLOWED_SERVICE_HISTORY_KEYS = new Set([
   'departmentName',
   'positionTitle',
   'organizationName',
+  'state',
   'startYear',
   'endYear',
   'durationYears',
@@ -7953,6 +7974,7 @@ export async function updateServiceHistory(
     departmentName?: string;
     positionTitle: string;
     organizationName: string;
+    state?: string;
     startYear: string;
     endYear: string;
     evidenceUrl: string;
@@ -8007,6 +8029,7 @@ export async function updateServiceHistory(
     departmentName: updates.departmentName ?? existing.departmentName,
     positionTitle: updates.positionTitle,
     organizationName: updates.organizationName,
+    state: updates.state ?? existing.state ?? '',
     startYear: updates.startYear,
     endYear: updates.endYear,
     evidenceUrl: updates.evidenceUrl,

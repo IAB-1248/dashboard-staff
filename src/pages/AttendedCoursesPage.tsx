@@ -734,7 +734,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
             ) : (
               <FileText className="w-3 h-3 shrink-0" />
             )}
-            <span className="truncate">{rec.evidenceFileName || 'Sijil Kursus'}</span>
+            <span>Preview</span>
           </button>
         )}
         {safeUrl && (
@@ -745,7 +745,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
             className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100 transition-colors whitespace-nowrap"
           >
             <ExternalLink className="w-3 h-3 shrink-0" />
-            <span>Pautan</span>
+            <span>Preview</span>
           </a>
         )}
       </div>
@@ -988,23 +988,25 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
               <div className="hidden lg:block">
                 <table className="w-full table-fixed text-left border-collapse">
                   <colgroup>
-                    <col className={isSupervisor ? 'w-[28%]' : 'w-[35%]'} />
-                    {isSupervisor && <col className="w-[14%]" />}
-                    <col className={isSupervisor ? 'w-[10%]' : 'w-[11%]'} />
-                    <col className={isSupervisor ? 'w-[14%]' : 'w-[15%]'} />
-                    <col className={isSupervisor ? 'w-[13%]' : 'w-[15%]'} />
-                    <col className={isSupervisor ? 'w-[11%]' : 'w-[13%]'} />
-                    <col className={isSupervisor ? 'w-[10%]' : 'w-[11%]'} />
+                    <col className={isSupervisor ? 'w-[25%]' : 'w-[32%]'} />
+                    {isSupervisor && <col className="w-[13%]" />}
+                    <col className={isSupervisor ? 'w-[9%]' : 'w-[10%]'} />
+                    <col className={isSupervisor ? 'w-[13%]' : 'w-[14%]'} />
+                    <col className={isSupervisor ? 'w-[12%]' : 'w-[14%]'} />
+                    <col className={isSupervisor ? 'w-[8%]' : 'w-[9%]'} />
+                    <col className={isSupervisor ? 'w-[11%]' : 'w-[12%]'} />
+                    <col className="w-[9%]" />
                   </colgroup>
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                      <th className="py-3 px-3">Program / Latihan / Kursus / Seminar</th>
-                      {isSupervisor && <th className="py-3 px-2.5">Pegawai</th>}
-                      <th className="py-3 px-2.5">Peringkat</th>
-                      <th className="py-3 px-2.5">Tarikh &amp; Tempoh</th>
-                      <th className="py-3 px-2.5">Penganjur</th>
-                      <th className="py-3 px-2.5">Bukti / Sijil</th>
-                      <th className="py-3 px-3 text-right">Tindakan</th>
+                      <th className="py-3 px-2.5">Program / Latihan / Kursus / Seminar</th>
+                      {isSupervisor && <th className="py-3 px-2">Pegawai</th>}
+                      <th className="py-3 px-2">Peringkat</th>
+                      <th className="py-3 px-2">Tarikh &amp; Tempoh</th>
+                      <th className="py-3 px-2">Penganjur</th>
+                      <th className="py-3 px-2">Bukti</th>
+                      <th className="py-3 px-2">Kemaskini</th>
+                      <th className="py-3 px-2.5 text-right">Tindakan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
@@ -1012,9 +1014,10 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
                       const isRowExpanded = Boolean(expandedRowIds[rec.id]);
                       const hasLongContent =
                         (rec.courseName || '').length > 75 || (rec.organizer || '').length > 45;
+                      const kemaskiniLabel = formatFirestoreTimestamp(rec.updatedAt || rec.createdAt);
                       return (
                         <tr key={rec.id} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="py-3 px-3 align-top">
+                          <td className="py-3 px-2.5 align-top">
                             <p
                               className={`font-bold text-[#0B1F3B] text-sm leading-snug break-words ${
                                 isRowExpanded ? '' : 'line-clamp-2'
@@ -1049,7 +1052,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
                             </p>
                           </td>
                           {isSupervisor && (
-                            <td className="py-3 px-2.5 align-top break-words">
+                            <td className="py-3 px-2 align-top break-words">
                               <p className="font-semibold text-slate-800 leading-snug">
                                 {rec.staffName}
                               </p>
@@ -1058,21 +1061,24 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
                               </p>
                             </td>
                           )}
-                          <td className="py-3 px-2.5 align-top">
+                          <td className="py-3 px-2 align-top">
                             <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-[#0B1F3B] border border-slate-200 break-words">
                               {rec.level}
                             </span>
                           </td>
-                          <td className="py-3 px-2.5 align-top font-mono-tabular text-slate-700 leading-snug break-words">
+                          <td className="py-3 px-2 align-top font-mono-tabular text-slate-700 leading-snug break-words">
                             {rec.dateOrDuration}
                           </td>
-                          <td className="py-3 px-2.5 align-top text-slate-700 leading-snug break-words">
+                          <td className="py-3 px-2 align-top text-slate-700 leading-snug break-words">
                             <p className={isRowExpanded ? '' : 'line-clamp-2'}>{rec.organizer}</p>
                           </td>
-                          <td className="py-3 px-2.5 align-top">
+                          <td className="py-3 px-2 align-top">
                             {renderEvidenceLinks(rec, true)}
                           </td>
-                          <td className="py-3 px-3 align-top text-right">
+                          <td className="py-3 px-2 align-top text-[11px] font-mono-tabular text-slate-500 break-words">
+                            {kemaskiniLabel}
+                          </td>
+                          <td className="py-3 px-2.5 align-top text-right">
                             {renderRecordActions(rec)}
                           </td>
                         </tr>
@@ -1088,6 +1094,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
                   const isRowExpanded = Boolean(expandedRowIds[rec.id]);
                   const hasLongContent =
                     (rec.courseName || '').length > 75 || (rec.organizer || '').length > 45;
+                  const kemaskiniLabel = formatFirestoreTimestamp(rec.updatedAt || rec.createdAt);
                   return (
                     <div key={rec.id} className="p-4 space-y-2.5">
                       <div className="flex items-start justify-between gap-3">
@@ -1140,7 +1147,10 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
                         Penganjur: <span className="font-medium text-slate-800">{rec.organizer}</span>
                       </p>
                       <div>{renderEvidenceLinks(rec)}</div>
-                      <div className="pt-2 border-t border-slate-100 flex justify-end">
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono-tabular text-slate-500">
+                          Kemaskini: {kemaskiniLabel}
+                        </span>
                         {renderRecordActions(rec)}
                       </div>
                     </div>
@@ -1242,7 +1252,12 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
                               </span>
                               {isSupervisor && <span>Pegawai: {rec.staffName}</span>}
                             </div>
-                            <div className="pt-1">{renderEvidenceLinks(rec)}</div>
+                            <div className="pt-1 flex flex-wrap items-center gap-3">
+                              {renderEvidenceLinks(rec)}
+                              <span className="text-[11px] font-mono-tabular text-slate-500">
+                                Kemaskini: {formatFirestoreTimestamp(rec.updatedAt || rec.createdAt)}
+                              </span>
+                            </div>
                           </div>
                           {renderRecordActions(rec)}
                         </div>
@@ -1806,7 +1821,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
               </div>
 
               <div className="pt-2 border-t border-slate-100">
-                <p className="text-slate-500 font-medium mb-1">Bukti / Sijil</p>
+                <p className="text-slate-500 font-medium mb-1">Bukti</p>
                 {renderEvidenceLinks(detailRecord)}
               </div>
 

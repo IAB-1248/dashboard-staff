@@ -762,7 +762,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-md disabled:opacity-50 shrink-0"
                               >
                                 <Eye className="w-3 h-3" />
-                                {loadingPreviewKey === def.key ? 'Membuka...' : 'Pratonton'}
+                                {loadingPreviewKey === def.key ? 'Membuka...' : 'Preview'}
                               </button>
                             )}
                           </div>
@@ -1476,7 +1476,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
                                         className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#0B1F3B] bg-white border border-slate-300 hover:bg-slate-100 rounded-md disabled:opacity-50"
                                       >
                                         <Eye className="w-3 h-3" />
-                                        {loadingPreviewKey === def.key ? 'Membuka...' : 'Pratonton'}
+                                        {loadingPreviewKey === def.key ? 'Membuka...' : 'Preview'}
                                       </button>
                                     )}
 

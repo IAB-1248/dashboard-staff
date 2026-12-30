@@ -318,6 +318,10 @@ export interface Publication {
   level?: string;
   achievement?: string;
   url: string;
+  evidenceDriveFileId?: string;
+  evidenceFileName?: string;
+  evidenceMimeType?: string;
+  evidenceFileSize?: number;
   description: string;
   status: 'active' | 'archived';
   createdAt?: unknown;
@@ -482,6 +486,7 @@ export interface SystemSetting {
   otherAchievementRoleCategories?: string[];
   otherAchievementLevelCategories?: string[];
   otherAchievementYearCategories?: string[];
+  showLogoutButton?: boolean;
   status: 'active';
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -807,6 +812,7 @@ export interface ServiceHistoryRecord {
   departmentName: string;
   positionTitle: string;
   organizationName: string;
+  state?: string;
   startYear: string;
   endYear: string;
   durationYears: number;

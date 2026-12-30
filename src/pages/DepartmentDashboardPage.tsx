@@ -32,6 +32,7 @@ import {
   IAB_CERT_SHORT_CODES,
   QUALIFICATION_LEVEL_RANK,
   computePercentage,
+  formatOrganizationWithState,
   isCountableStaff,
 } from '../lib/constants';
 import { getGenderMapForProfiles } from '../services/firestoreService';
@@ -606,7 +607,10 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
         .join(' ')
         .toLowerCase();
       const historyText = historyList
-        .map((s) => `${s.positionTitle} ${s.organizationName} ${s.startYear} ${s.endYear}`)
+        .map(
+          (s) =>
+            `${s.positionTitle} ${formatOrganizationWithState(s.organizationName, s.state)} ${s.startYear} ${s.endYear}`
+        )
         .join(' ')
         .toLowerCase();
       return (
@@ -1830,7 +1834,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                           );
                           detailText =
                             historyList.length > 0
-                              ? `${historyList.length} jawatan (${yrs} tahun) · ${historyList[0].positionTitle} (${historyList[0].organizationName})`
+                              ? `${historyList.length} jawatan (${yrs} tahun) · ${historyList[0].positionTitle} (${formatOrganizationWithState(historyList[0].organizationName, historyList[0].state)})`
                               : 'Tiada rekod sejarah perkhidmatan';
                         } else if (certKey) {
                           const hasCert = hasIabCert(iabRec, certKey);

@@ -1121,8 +1121,24 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                     { label: 'Nama Anugerah', value: item.awardName, fullWidth: true },
                                     { label: 'Tahun Anugerah', value: item.year },
                                     {
-                                      label: 'Sijil APC',
-                                      value: item.certificateDriveFileId ? 'Ada fail sijil dimuat naik' : 'Tiada',
+                                      label: 'Bukti',
+                                      value: item.certificateDriveFileId ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleOpenPreview(
+                                              item.certificateDriveFileId || '',
+                                              `${item.awardName} (${item.year})`
+                                            )
+                                          }
+                                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
+                                        >
+                                          <Eye className="w-3.5 h-3.5" />
+                                          Preview
+                                        </button>
+                                      ) : (
+                                        'Tiada'
+                                      ),
                                     },
                                     { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
                                   ],
@@ -1147,7 +1163,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                               <Eye className="w-3.5 h-3.5" />
                               {loadingPreviewId === item.certificateDriveFileId
                                 ? 'Membuka...'
-                                : 'Pratonton Sijil'}
+                                : 'Preview'}
                             </button>
                           )}
                           <div className="text-[11px] text-slate-500 font-mono-tabular pt-1 border-t border-slate-100">
@@ -1173,7 +1189,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                           <th className="py-2.5 px-3">Bil.</th>
                           <th className="py-2.5 px-3">Nama Anugerah</th>
                           <th className="py-2.5 px-3">Tahun</th>
-                          <th className="py-2.5 px-3">Bukti: Sijil</th>
+                          <th className="py-2.5 px-3">Bukti</th>
                           <th className="py-2.5 px-3">Kemaskini</th>
                           <th className="py-2.5 px-3 text-right">Tindakan</th>
                         </tr>
@@ -1211,7 +1227,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                     <Eye className="w-3.5 h-3.5 shrink-0" />
                                     {loadingPreviewId === item.certificateDriveFileId
                                       ? 'Membuka...'
-                                      : '[Preview]'}
+                                      : 'Preview'}
                                   </button>
                                 ) : (
                                   <span className="text-slate-400">Tiada</span>
@@ -1231,8 +1247,25 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                         { label: 'Nama Anugerah', value: item.awardName, fullWidth: true },
                                         { label: 'Tahun Anugerah', value: item.year },
                                         {
-                                          label: 'Sijil APC',
-                                          value: item.certificateDriveFileId ? 'Ada fail sijil dimuat naik' : 'Tiada',
+                                          label: 'Bukti',
+                                          value: item.certificateDriveFileId ? (
+                                            <button
+                                              type="button"
+                                              disabled={loadingPreviewId === item.certificateDriveFileId}
+                                              onClick={() =>
+                                                handleOpenPreview(
+                                                  item.certificateDriveFileId || '',
+                                                  `${item.awardName} (${item.year})`
+                                                )
+                                              }
+                                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline disabled:opacity-50"
+                                            >
+                                              <Eye className="w-3.5 h-3.5" />
+                                              Preview
+                                            </button>
+                                          ) : (
+                                            'Tiada'
+                                          ),
                                         },
                                         { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
                                       ],
@@ -1321,9 +1354,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                               <span className="font-mono-tabular text-slate-400 mr-1.5">
                                 {idx + 1}.
                               </span>
-                              <span className="font-semibold text-[#9D741E]">{item.innovationType}</span>
-                              <span className="mx-1 text-slate-300">·</span>
-                              <span className="text-slate-600">{item.level}</span>
+                              <span className="font-semibold text-[#9D741E]">{item.level}</span>
                               <span className="ml-1.5 font-mono-tabular text-slate-600">
                                 ({item.year})
                               </span>
@@ -1336,25 +1367,43 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                   onEdit: canEdit ? () => openEditInnovation(item) : undefined,
                                   fields: [
                                     { label: 'Nama Inovasi / Projek', value: item.projectName, fullWidth: true },
-                                    { label: 'Jenis Inovasi', value: item.innovationType },
                                     { label: 'Peranan Pegawai', value: item.role },
                                     { label: 'Peringkat', value: item.level },
                                     { label: 'Tahun', value: item.year },
                                     { label: 'Pengiktirafan', value: item.recognition || 'Tidak Berkenaan', fullWidth: true },
                                     {
-                                      label: 'Pautan Bukti',
-                                      value: item.evidenceUrl ? (
-                                        <a
-                                          href={formatSafeExternalUrl(item.evidenceUrl)}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="text-[#0B1F3B] underline break-all"
-                                        >
-                                          {item.evidenceUrl}
-                                        </a>
-                                      ) : (
-                                        'Tiada'
-                                      ),
+                                      label: 'Bukti',
+                                      value:
+                                        item.evidenceDriveFileId || item.evidenceUrl ? (
+                                          <div className="flex flex-wrap items-center gap-3">
+                                            {item.evidenceDriveFileId && (
+                                              <button
+                                                type="button"
+                                                disabled={loadingPreviewId === item.evidenceDriveFileId}
+                                                onClick={() =>
+                                                  handleOpenPreview(item.evidenceDriveFileId!, item.projectName)
+                                                }
+                                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
+                                              >
+                                                <Eye className="w-3.5 h-3.5" />
+                                                Preview
+                                              </button>
+                                            )}
+                                            {item.evidenceUrl && (
+                                              <a
+                                                href={formatSafeExternalUrl(item.evidenceUrl)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
+                                              >
+                                                <ExternalLink className="w-3.5 h-3.5" />
+                                                Preview
+                                              </a>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          'Tiada'
+                                        ),
                                       fullWidth: true,
                                     },
                                     { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
@@ -1404,7 +1453,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
-                                Pautan
+                                Preview
                               </a>
                             )}
                           </div>
@@ -1421,13 +1470,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     <table className="w-full table-fixed text-left border-collapse text-xs">
                       <colgroup>
                         <col className="w-[4%]" />
-                        <col className="w-[17%]" />
+                        <col className="w-[22%]" />
+                        <col className="w-[11%]" />
                         <col className="w-[10%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[7%]" />
                         <col className="w-[9%]" />
-                        <col className="w-[9%]" />
-                        <col className="w-[13%]" />
-                        <col className="w-[6%]" />
-                        <col className="w-[10%]" />
                         <col className="w-[12%]" />
                         <col className="w-[10%]" />
                       </colgroup>
@@ -1435,7 +1483,6 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                         <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase tracking-wider text-[11px]">
                           <th className="py-2.5 px-2">Bil.</th>
                           <th className="py-2.5 px-2">Nama Inovasi / Projek</th>
-                          <th className="py-2.5 px-2">Jenis</th>
                           <th className="py-2.5 px-2">Peranan</th>
                           <th className="py-2.5 px-2">Peringkat</th>
                           <th className="py-2.5 px-2">Pengiktirafan</th>
@@ -1467,9 +1514,6 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                   maxChars={55}
                                   className="font-semibold text-[#0B1F3B]"
                                 />
-                              </td>
-                              <td className="py-2.5 px-2 text-slate-700 align-top break-words">
-                                {item.innovationType}
                               </td>
                               <td className="py-2.5 px-2 text-slate-700 align-top break-words">
                                 {item.role}
@@ -1513,7 +1557,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
                                     >
                                       <ExternalLink className="w-3 h-3 shrink-0" />
-                                      Pautan
+                                      Preview
                                     </a>
                                   )}
                                   {!item.evidenceDriveFileId && !item.evidenceUrl && (
@@ -1533,25 +1577,43 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                       onEdit: canEdit ? () => openEditInnovation(item) : undefined,
                                       fields: [
                                         { label: 'Nama Inovasi / Projek', value: item.projectName, fullWidth: true },
-                                        { label: 'Jenis Inovasi', value: item.innovationType },
                                         { label: 'Peranan Pegawai', value: item.role },
                                         { label: 'Peringkat', value: item.level },
                                         { label: 'Tahun', value: item.year },
                                         { label: 'Pengiktirafan', value: item.recognition || 'Tidak Berkenaan', fullWidth: true },
                                         {
-                                          label: 'Pautan Bukti',
-                                          value: item.evidenceUrl ? (
-                                            <a
-                                              href={formatSafeExternalUrl(item.evidenceUrl)}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="text-[#0B1F3B] underline break-all"
-                                            >
-                                              {item.evidenceUrl}
-                                            </a>
-                                          ) : (
-                                            'Tiada'
-                                          ),
+                                          label: 'Bukti',
+                                          value:
+                                            item.evidenceDriveFileId || item.evidenceUrl ? (
+                                              <div className="flex flex-wrap items-center gap-3">
+                                                {item.evidenceDriveFileId && (
+                                                  <button
+                                                    type="button"
+                                                    disabled={loadingPreviewId === item.evidenceDriveFileId}
+                                                    onClick={() =>
+                                                      handleOpenPreview(item.evidenceDriveFileId!, item.projectName)
+                                                    }
+                                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
+                                                  >
+                                                    <Eye className="w-3.5 h-3.5" />
+                                                    Preview
+                                                  </button>
+                                                )}
+                                                {item.evidenceUrl && (
+                                                  <a
+                                                    href={formatSafeExternalUrl(item.evidenceUrl)}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
+                                                  >
+                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                    Preview
+                                                  </a>
+                                                )}
+                                              </div>
+                                            ) : (
+                                              'Tiada'
+                                            ),
                                           fullWidth: true,
                                         },
                                         { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
@@ -1665,8 +1727,41 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                     { label: 'Organisasi / Institusi', value: item.organization || '-' },
                                     { label: 'Peringkat', value: item.level },
                                     { label: 'Tarikh / Tahun', value: item.dateOrYear },
-                                    { label: 'Impak', value: item.impact || '-' },
-                                    { label: 'Catatan', value: item.notes || '-', fullWidth: true },
+                                    {
+                                      label: 'Bukti',
+                                      value:
+                                        item.evidenceDriveFileId || item.evidenceUrl ? (
+                                          <div className="flex flex-wrap items-center gap-3">
+                                            {item.evidenceDriveFileId && (
+                                              <button
+                                                type="button"
+                                                disabled={loadingPreviewId === item.evidenceDriveFileId}
+                                                onClick={() =>
+                                                  handleOpenPreview(item.evidenceDriveFileId!, item.title)
+                                                }
+                                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
+                                              >
+                                                <Eye className="w-3.5 h-3.5" />
+                                                Preview
+                                              </button>
+                                            )}
+                                            {item.evidenceUrl && (
+                                              <a
+                                                href={formatSafeExternalUrl(item.evidenceUrl)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
+                                              >
+                                                <ExternalLink className="w-3.5 h-3.5" />
+                                                Preview
+                                              </a>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          'Tiada'
+                                        ),
+                                      fullWidth: true,
+                                    },
                                     { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
                                   ],
                                 })
@@ -1692,20 +1787,6 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                             {item.organization || '-'}
                           </div>
 
-                          {(item.impact || item.notes) && (
-                            <KemaskiniExpandableText
-                              text={[item.impact, item.notes ? `Catatan: ${item.notes}` : '']
-                                .filter(Boolean)
-                                .join('\n')}
-                              expanded={isExpanded}
-                              onToggle={() =>
-                                setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
-                              }
-                              maxChars={70}
-                              className="text-slate-600"
-                            />
-                          )}
-
                           <div className="flex flex-wrap items-center gap-3">
                             {item.evidenceDriveFileId && (
                               <button
@@ -1728,7 +1809,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
-                                Pautan
+                                Preview
                               </a>
                             )}
                           </div>
@@ -1745,13 +1826,12 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     <table className="w-full table-fixed text-left border-collapse text-xs">
                       <colgroup>
                         <col className="w-[4%]" />
-                        <col className="w-[14%]" />
-                        <col className="w-[9%]" />
-                        <col className="w-[8%]" />
+                        <col className="w-[18%]" />
+                        <col className="w-[11%]" />
                         <col className="w-[10%]" />
-                        <col className="w-[8%]" />
-                        <col className="w-[8%]" />
                         <col className="w-[12%]" />
+                        <col className="w-[9%]" />
+                        <col className="w-[9%]" />
                         <col className="w-[8%]" />
                         <col className="w-[10%]" />
                         <col className="w-[9%]" />
@@ -1765,7 +1845,6 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                           <th className="py-2.5 px-1.5">Organisasi</th>
                           <th className="py-2.5 px-1.5">Peringkat</th>
                           <th className="py-2.5 px-1.5">Tarikh/Tahun</th>
-                          <th className="py-2.5 px-1.5">Impak & Catatan</th>
                           <th className="py-2.5 px-1.5">Bukti</th>
                           <th className="py-2.5 px-1.5">Kemaskini</th>
                           <th className="py-2.5 px-1.5 text-right">Tindakan</th>
@@ -1816,18 +1895,6 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                               <td className="py-2.5 px-1.5 font-mono-tabular text-slate-700 align-top break-words">
                                 {item.dateOrYear}
                               </td>
-                              <td className="py-2.5 px-1.5 text-slate-700 align-top">
-                                <KemaskiniExpandableText
-                                  text={[item.impact || '-', item.notes ? `Catatan: ${item.notes}` : '']
-                                    .filter(Boolean)
-                                    .join('\n')}
-                                  expanded={isExpanded}
-                                  onToggle={() =>
-                                    setExpandedRowIds((prev) => toggleRowExpansion(prev, item.id))
-                                  }
-                                  maxChars={45}
-                                />
-                              </td>
                               <td className="py-2.5 px-1.5 align-top">
                                 <div className="flex flex-col items-start gap-1">
                                   {item.evidenceDriveFileId && (
@@ -1851,7 +1918,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                       className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
                                     >
                                       <ExternalLink className="w-3 h-3 shrink-0" />
-                                      Pautan
+                                      Preview
                                     </a>
                                   )}
                                   {!item.evidenceDriveFileId && !item.evidenceUrl && (
@@ -1877,8 +1944,41 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                         { label: 'Organisasi / Institusi', value: item.organization || '-' },
                                         { label: 'Peringkat', value: item.level },
                                         { label: 'Tarikh / Tahun', value: item.dateOrYear },
-                                        { label: 'Impak', value: item.impact || '-' },
-                                        { label: 'Catatan', value: item.notes || '-', fullWidth: true },
+                                        {
+                                          label: 'Bukti',
+                                          value:
+                                            item.evidenceDriveFileId || item.evidenceUrl ? (
+                                              <div className="flex flex-wrap items-center gap-3">
+                                                {item.evidenceDriveFileId && (
+                                                  <button
+                                                    type="button"
+                                                    disabled={loadingPreviewId === item.evidenceDriveFileId}
+                                                    onClick={() =>
+                                                      handleOpenPreview(item.evidenceDriveFileId!, item.title)
+                                                    }
+                                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
+                                                  >
+                                                    <Eye className="w-3.5 h-3.5" />
+                                                    Preview
+                                                  </button>
+                                                )}
+                                                {item.evidenceUrl && (
+                                                  <a
+                                                    href={formatSafeExternalUrl(item.evidenceUrl)}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3B] underline"
+                                                  >
+                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                    Preview
+                                                  </a>
+                                                )}
+                                              </div>
+                                            ) : (
+                                              'Tiada'
+                                            ),
+                                          fullWidth: true,
+                                        },
                                         { label: 'Kemaskini Terakhir', value: kemaskiniLabel, fullWidth: true },
                                       ],
                                     })
@@ -2397,19 +2497,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-semibold text-slate-700 mb-1">
-                    8. Impak / Nilai Pencapaian
-                  </label>
-                  <input
-                    type="text"
-                    value={othImpact}
-                    onChange={(e) => setOthImpact(e.target.value)}
-                    placeholder="Sumbangan, manfaat atau nilai pencapaian"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    9. Bukti Pencapaian (Pautan URL &amp; Muat Naik Dokumen) *
+                    8. Bukti Pencapaian (Pautan URL &amp; Muat Naik Dokumen) *
                   </label>
                   <p className="text-[11px] text-slate-500 mb-2">
                     Wajib isi salah satu: Pautan URL atau Muat Naik Dokumen (disyorkan isi kedua-duanya sekali jika ada).
@@ -2449,16 +2537,6 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                       className="hidden"
                     />
                   </label>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">10. Catatan</label>
-                  <textarea
-                    rows={2}
-                    value={othNotes}
-                    onChange={(e) => setOthNotes(e.target.value)}
-                    placeholder="Maklumat tambahan jika perlu"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
                 </div>
               </div>
 

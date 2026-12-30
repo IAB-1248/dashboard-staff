@@ -30,13 +30,14 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { ROLE_SHORT_LABELS } from '../lib/constants';
-import type { AppRoute } from '../types/iab';
+import type { AppRoute, SystemSetting } from '../types/iab';
 import { DriveImage } from './DriveImage';
 import { IabCrest } from './IabCrest';
 
 interface LayoutShellProps {
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
+  sysSettings?: SystemSetting | null;
   children: React.ReactNode;
 }
 
@@ -76,12 +77,33 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
 export const LayoutShell: React.FC<LayoutShellProps> = ({
   activeRoute,
   onNavigate,
+  sysSettings,
   children,
 }) => {
   const { userAccount, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [staffPosition, setStaffPosition] = useState<string>('');
   const [staffPhotoId, setStaffPhotoId] = useState<string>('');
+  const [liveShowLogoutButton, setLiveShowLogoutButton] = useState<boolean | undefined>(undefined);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, 'system_settings', 'main'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Partial<SystemSetting>;
+          setLiveShowLogoutButton(
+            typeof data.showLogoutButton === 'boolean' ? data.showLogoutButton : true
+          );
+        }
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, []);
+
+  const showLogoutButton =
+    (liveShowLogoutButton !== undefined ? liveShowLogoutButton : sysSettings?.showLogoutButton) !== false;
 
   useEffect(() => {
     if (!userAccount?.staffId) {
@@ -339,21 +361,23 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
         </nav>
 
         <div className="p-4 border-t border-white/10 bg-[#08172D]">
-          <div className="mb-3">
+          <div className={showLogoutButton ? 'mb-3' : ''}>
             <p className="text-xs font-semibold text-white truncate">{userAccount.displayName}</p>
             <p className="text-xs text-slate-400 truncate">
               {ROLE_SHORT_LABELS[userAccount.role]}
               {userAccount.isAdmin ? ' · Admin' : ''}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 bg-white/5 hover:bg-red-900/50 hover:text-white rounded-lg border border-white/10 transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Log Keluar
-          </button>
+          {showLogoutButton && (
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 bg-white/5 hover:bg-red-900/50 hover:text-white rounded-lg border border-white/10 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Log Keluar
+            </button>
+          )}
         </div>
       </aside>
 
@@ -382,16 +406,18 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             <nav className="flex-1 px-3 py-4 overflow-y-auto">
               {renderNavGroups()}
             </nav>
-            <div className="p-4 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => logout()}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-medium text-white bg-white/10 hover:bg-red-900/50 rounded-lg transition-colors"
-              >
-                <LogOut className="w-4 h-4" />
-                Log Keluar
-              </button>
-            </div>
+            {showLogoutButton && (
+              <div className="p-4 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => logout()}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-medium text-white bg-white/10 hover:bg-red-900/50 rounded-lg transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Log Keluar
+                </button>
+              </div>
+            )}
           </aside>
         </div>
       )}

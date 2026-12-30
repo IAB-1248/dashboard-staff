@@ -242,6 +242,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   );
   const [maxPhotoSizeMb, setMaxPhotoSizeMb] = useState(5);
   const [maxCertSizeMb, setMaxCertSizeMb] = useState(15);
+  const [showLogoutButton, setShowLogoutButton] = useState(true);
 
   // (10) Audit log filter, sorting & display limit
   const [auditSearch, setAuditSearch] = useState('');
@@ -268,6 +269,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           setSysSettings(s);
           setSystemName(s.systemName);
           setInstitutionName(s.institutionName);
+          setShowLogoutButton(s.showLogoutButton !== false);
         }
       })
       .catch(() => {});
@@ -569,6 +571,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       await saveSystemSettings({
         systemName: systemName.trim(),
         institutionName: institutionName.trim(),
+        showLogoutButton,
       });
       if (driveStatus) {
         await syncDriveSettingsMetadata({
@@ -1951,6 +1954,42 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     onChange={(e) => setMaxCertSizeMb(Number(e.target.value))}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono-tabular"
                   />
+                </div>
+                <div className="sm:col-span-2 pt-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50">
+                    <div>
+                      <p className="text-xs font-bold text-[#0B1F3B]">
+                        Paparan Butang Log Keluar (Semua Pengguna)
+                      </p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        Tetapkan sama ada butang <span className="font-semibold">Log Keluar</span> dipaparkan atau disembunyikan pada menu navigasi untuk semua pengguna.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowLogoutButton(true)}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                          showLogoutButton
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                            : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        Papar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowLogoutButton(false)}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                          !showLogoutButton
+                            ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                            : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        Tidak Papar
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div className="flex justify-end">

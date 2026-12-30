@@ -24,6 +24,7 @@ import {
   IAB_CERT_SHORT_CODES,
   RESEARCH_PUBLICATION_TYPES,
   WRITING_PUBLICATION_TYPES,
+  formatOrganizationWithState,
   isCountableStaff,
 } from '../lib/constants';
 import {
@@ -331,7 +332,10 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
           .map((c) => `${c.courseName} ${c.level} ${c.organizer} ${c.year}`)
           .join(' ');
         const historyHay = (serviceHistoryMap.get(p.staffId) || [])
-          .map((sh) => `${sh.positionTitle} ${sh.organizationName} ${sh.startYear} ${sh.endYear}`)
+          .map(
+            (sh) =>
+              `${sh.positionTitle} ${formatOrganizationWithState(sh.organizationName, sh.state)} ${sh.startYear} ${sh.endYear}`
+          )
           .join(' ');
         const staffSearchHay = getStaffFilterSearchText(p, organizations, departments);
         const hay = `${staffSearchHay} ${digitalHay} ${courseHay} ${historyHay}`.toLowerCase();

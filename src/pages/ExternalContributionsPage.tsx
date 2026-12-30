@@ -855,9 +855,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
             ) : (
               <FileText className="w-3.5 h-3.5 text-[#C69738]" />
             )}
-            <span className="truncate max-w-[160px]">
-              {rec.evidenceFileName || 'Dokumen Bukti'}
-            </span>
+            <span>Preview</span>
           </button>
         )}
         {safeUrl && (
@@ -868,7 +866,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
             className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:text-sky-900 underline underline-offset-2 whitespace-nowrap"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>Pautan Bukti</span>
+            <span>Preview</span>
           </a>
         )}
       </div>
@@ -1282,7 +1280,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                       <th className="px-2.5 py-3 font-semibold">Jenis &amp; Peranan</th>
                       <th className="px-2.5 py-3 font-semibold">Peringkat &amp; Tempoh</th>
                       <th className="px-2.5 py-3 font-semibold">Bentuk Sumbangan</th>
-                      <th className="px-2.5 py-3 font-semibold">Bukti Sokongan</th>
+                      <th className="px-2.5 py-3 font-semibold">Bukti</th>
                       <th className="px-2.5 py-3 font-semibold">Kemaskini</th>
                       <th className="px-3 py-3 font-semibold text-right">Tindakan</th>
                     </tr>
@@ -2316,7 +2314,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
               )}
 
               <div className="pt-2 border-t border-slate-100">
-                <p className="text-slate-500 font-medium mb-1">Bukti Sokongan</p>
+                <p className="text-slate-500 font-medium mb-1">Bukti</p>
                 {renderEvidenceLinks(detailRecord)}
               </div>
 

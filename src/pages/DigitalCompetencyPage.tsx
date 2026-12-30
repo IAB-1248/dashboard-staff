@@ -876,7 +876,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                                   >
                                     {loadingCertPreviewId === item.categoryId + item.categoryName
                                       ? 'Memuatkan...'
-                                      : 'Ada [preview]'}
+                                      : 'Preview'}
                                   </button>
                                 ) : item.hasCertificate ? (
                                   <span className="text-amber-700 font-medium">
@@ -1000,11 +1000,10 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                                       className="inline-flex flex-wrap items-center gap-1 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60 touch-manipulation"
                                       title={item.certificateTitle || 'Lihat Sijil Kursus'}
                                     >
-                                      <span>Ada</span>
                                       <span className="underline text-neutral-900 font-semibold">
                                         {loadingCertPreviewId === item.categoryId + item.categoryName
-                                          ? '[memuatkan...]'
-                                          : '[preview]'}
+                                          ? 'Memuatkan...'
+                                          : 'Preview'}
                                       </span>
                                     </button>
                                   ) : item.hasCertificate ? (
@@ -1178,7 +1177,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                                 >
                                   {loadingCertPreviewId === item.categoryId + item.categoryName
                                     ? 'Memuatkan...'
-                                    : 'Ada [preview]'}
+                                    : 'Preview'}
                                 </button>
                               ) : item.hasCertificate ? (
                                 <span className="text-amber-700 font-medium">
@@ -1274,11 +1273,10 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                                       className="inline-flex flex-wrap items-center gap-1 text-emerald-700 font-semibold hover:text-emerald-900 text-left disabled:opacity-60 touch-manipulation"
                                       title={item.certificateTitle || 'Lihat Sijil Kursus'}
                                     >
-                                      <span>Ada</span>
                                       <span className="underline text-neutral-900 font-semibold">
                                         {loadingCertPreviewId === item.categoryId + item.categoryName
-                                          ? '[memuatkan...]'
-                                          : '[preview]'}
+                                          ? 'Memuatkan...'
+                                          : 'Preview'}
                                       </span>
                                     </button>
                                   ) : item.hasCertificate ? (
@@ -1876,7 +1874,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
                       className="inline-flex items-center gap-1.5 text-emerald-700 underline font-semibold"
                     >
                       <Eye className="w-3.5 h-3.5" />
-                      {viewingCompItem.item.certificateTitle || 'Lihat Sijil Kursus'}
+                      Preview
                     </button>
                   ) : viewingCompItem.item.hasCertificate ? (
                     'Ada (belum muat naik)'

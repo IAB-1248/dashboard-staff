@@ -15,6 +15,7 @@ import {
   IAB_MODULE_CONTRIBUTIONS,
   RESEARCH_PUBLICATION_TYPES,
   WRITING_PUBLICATION_TYPES,
+  formatOrganizationWithState,
   isCountableStaff,
 } from '../lib/constants';
 import {
@@ -603,7 +604,8 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
         ...pubs.map((pub) => `${pub.type} ${pub.title}`),
         ...courses.map((c) => `${c.courseName} ${c.level} ${c.organizer} ${c.year}`),
         ...historyList.map(
-          (sh) => `${sh.positionTitle} ${sh.organizationName} ${sh.startYear} ${sh.endYear}`
+          (sh) =>
+            `${sh.positionTitle} ${formatOrganizationWithState(sh.organizationName, sh.state)} ${sh.startYear} ${sh.endYear}`
         ),
         ...(exp?.researchAreas || []),
         ...(exp?.specializations || []),

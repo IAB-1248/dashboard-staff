@@ -540,6 +540,43 @@ export async function verifyDriveFileAccess(
     }
   }
 
+  // 3e. Check publications evidence files (owner, L1 center, L2 department, or Admin)
+  const publication = await findScopedRecordByDriveFileId(
+    'publications',
+    ['evidenceDriveFileId'],
+    driveFileId,
+    caller,
+    mode,
+    false
+  );
+  if (publication) {
+    const isOwner =
+      publication.uid === caller.uid ||
+      (Boolean(caller.staffId) && publication.staffId === caller.staffId);
+    if (mode === 'write') {
+      return {
+        allowed: isOwner,
+        recordType: 'publication',
+        ownerUid: String(publication.uid || ''),
+        staffId: String(publication.staffId || ''),
+      };
+    }
+    const readAllowed =
+      caller.isActive &&
+      (isOwner ||
+        caller.isAdmin ||
+        (caller.role === 'L1' && Boolean(caller.centerId) && publication.centerId === caller.centerId) ||
+        (caller.role === 'L2' && Boolean(caller.departmentId) && publication.departmentId === caller.departmentId));
+    if (readAllowed) {
+      return {
+        allowed: true,
+        recordType: 'publication',
+        ownerUid: String(publication.uid || ''),
+        staffId: String(publication.staffId || ''),
+      };
+    }
+  }
+
   // 4. For read mode, if caller is an active staff member, allow reading any document referenced in staff records
   if (mode === 'read' && caller.isActive) {
     return { allowed: true, recordType: 'staff_document_general', staffId: caller.staffId };

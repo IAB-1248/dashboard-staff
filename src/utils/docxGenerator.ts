@@ -17,6 +17,7 @@ import {
 } from 'docx';
 import {
   buildSafeDriveFilePrefix,
+  formatOrganizationWithState,
   getIabCertDisplayLabel,
   getProgramEvaluationRating,
   sortPublicationsDefault,
@@ -870,7 +871,7 @@ export async function generateProfessionalProfileDocx(
           ? activeServiceHistory.map((sh, idx) => [
               `${idx + 1}.`,
               sh.positionTitle,
-              sh.organizationName,
+              formatOrganizationWithState(sh.organizationName, sh.state),
               `${sh.startYear} – ${sh.endYear}`,
               sh.durationDisplay ||
                 (sh.durationYears > 0 ? `${sh.durationYears} tahun` : '< 1 tahun'),

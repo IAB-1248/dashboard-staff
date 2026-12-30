@@ -43,6 +43,8 @@ import {
   buildSafeDriveFilePrefix,
   formatBytes,
   formatKemaskiniTimestamp,
+  formatOrganizationWithState,
+  MALAYSIA_STATES,
 } from '../lib/constants';
 import { formatStaffFilterLabel } from '../lib/staffDisplay';
 import {
@@ -169,6 +171,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
   const [formTargetStaffId, setFormTargetStaffId] = useState('');
   const [formPositionTitle, setFormPositionTitle] = useState('');
   const [formOrganizationName, setFormOrganizationName] = useState('');
+  const [formState, setFormState] = useState('');
   const [formStartYear, setFormStartYear] = useState('');
   const [formEndYear, setFormEndYear] = useState('');
   const [formEvidenceUrl, setFormEvidenceUrl] = useState('');
@@ -309,7 +312,8 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
       if (q) {
         const haystack = [
           r.positionTitle,
-          r.organizationName,
+          formatOrganizationWithState(r.organizationName, r.state),
+          r.state || '',
           r.staffName,
           r.departmentName,
           r.centerName,
@@ -400,7 +404,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
         total: 0,
         totalYears: 0,
         latestPosition: r.positionTitle,
-        latestOrg: r.organizationName,
+        latestOrg: formatOrganizationWithState(r.organizationName, r.state),
         latestEndYear: r.endYear || '-',
       };
       cur.total += 1;
@@ -408,7 +412,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
       if ((parseInt(r.endYear || '0', 10) || 0) > (parseInt(cur.latestEndYear || '0', 10) || 0)) {
         cur.latestEndYear = r.endYear;
         cur.latestPosition = r.positionTitle;
-        cur.latestOrg = r.organizationName;
+        cur.latestOrg = formatOrganizationWithState(r.organizationName, r.state);
       }
       staffSummaryMap.set(r.staffId, cur);
     }
@@ -442,6 +446,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
     setFormTargetStaffId(ownStaffId || scopedStaffOptions[0]?.staffId || '');
     setFormPositionTitle('');
     setFormOrganizationName('');
+    setFormState('');
     setFormStartYear('');
     setFormEndYear('');
     setFormEvidenceUrl('');
@@ -463,6 +468,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
     setFormTargetStaffId(rec.staffId);
     setFormPositionTitle(rec.positionTitle);
     setFormOrganizationName(rec.organizationName);
+    setFormState(rec.state || '');
     setFormStartYear(rec.startYear || '');
     setFormEndYear(rec.endYear || '');
     setFormEvidenceUrl(rec.evidenceUrl || '');
@@ -511,6 +517,11 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
     const cleanOrg = formOrganizationName.trim();
     if (!cleanOrg) {
       setFormError('Nama Organisasi wajib diisi.');
+      return;
+    }
+    const cleanState = formState.trim();
+    if (!cleanState) {
+      setFormError('Sila pilih Negeri.');
       return;
     }
     if (!formStartYear) {
@@ -605,6 +616,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
           departmentName: resolvedDeptName,
           positionTitle: cleanPos,
           organizationName: cleanOrg,
+          state: cleanState,
           startYear: formStartYear,
           endYear: formEndYear,
           evidenceUrl: safeUrl,
@@ -629,6 +641,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
           departmentName: resolvedDeptName,
           positionTitle: cleanPos,
           organizationName: cleanOrg,
+          state: cleanState,
           startYear: formStartYear,
           endYear: formEndYear,
           evidenceUrl: safeUrl,
@@ -719,7 +732,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
     }
     setPreviewModal({
       kind: 'url',
-      title: title || 'Pratonton Pautan Bukti',
+      title: title || 'Preview',
       externalUrl: safeUrl,
     });
   };
@@ -779,35 +792,23 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
             ) : (
               <FileText className="w-3 h-3" />
             )}
-            <span className="max-w-[140px] truncate">{rec.evidenceFileName || 'Fail Bukti'}</span>
+            <span className="truncate">Preview</span>
           </button>
         )}
         {safeUrl && (
-          <>
-            <button
-              type="button"
-              onClick={() =>
-                handlePreviewExternalUrl(
-                  safeUrl,
-                  `Bukti Pautan — ${rec.positionTitle} (${rec.organizationName})`
-                )
-              }
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100 transition-colors whitespace-nowrap"
-            >
-              <Eye className="w-3 h-3" />
-              <span>Preview Pautan</span>
-            </button>
-            <a
-              href={safeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded hover:bg-slate-200 transition-colors whitespace-nowrap"
-              title="Buka pautan di tab baharu"
-            >
-              <ExternalLink className="w-3 h-3" />
-              <span>Buka</span>
-            </a>
-          </>
+          <button
+            type="button"
+            onClick={() =>
+              handlePreviewExternalUrl(
+                safeUrl,
+                `Bukti — ${rec.positionTitle} (${formatOrganizationWithState(rec.organizationName, rec.state)})`
+              )
+            }
+            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100 transition-colors whitespace-nowrap"
+          >
+            <Eye className="w-3 h-3" />
+            <span>Preview</span>
+          </button>
         )}
       </div>
     );
@@ -1020,131 +1021,145 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
               <div className="hidden lg:block">
                 <table className="w-full table-fixed text-left border-collapse">
                   <colgroup>
-                    <col className="w-[5%]" />
-                    {isSupervisor && <col className="w-[15%]" />}
-                    <col className={isSupervisor ? 'w-[21%]' : 'w-[26%]'} />
-                    <col className={isSupervisor ? 'w-[19%]' : 'w-[24%]'} />
-                    <col className={isSupervisor ? 'w-[10%]' : 'w-[12%]'} />
-                    <col className={isSupervisor ? 'w-[9%]' : 'w-[10%]'} />
-                    <col className={isSupervisor ? 'w-[12%]' : 'w-[14%]'} />
+                    <col className={isSupervisor ? 'w-[4%]' : 'w-[5%]'} />
+                    {isSupervisor && <col className="w-[13%]" />}
+                    <col className={isSupervisor ? 'w-[18%]' : 'w-[23%]'} />
+                    <col className={isSupervisor ? 'w-[18%]' : 'w-[22%]'} />
+                    <col className={isSupervisor ? 'w-[10%]' : 'w-[11%]'} />
+                    <col className={isSupervisor ? 'w-[8%]' : 'w-[9%]'} />
+                    <col className="w-[9%]" />
+                    <col className={isSupervisor ? 'w-[11%]' : 'w-[12%]'} />
                     <col className="w-[9%]" />
                   </colgroup>
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                      <th className="py-3 px-2.5">Bil.</th>
-                      {isSupervisor && <th className="py-3 px-2.5">Pegawai / Jabatan</th>}
-                      <th className="py-3 px-2.5">Nama Jawatan</th>
-                      <th className="py-3 px-2.5">Nama Organisasi</th>
-                      <th className="py-3 px-2.5 text-center">Tahun Mula – Akhir</th>
-                      <th className="py-3 px-2.5 text-center">Tempoh</th>
-                      <th className="py-3 px-2.5">Bukti</th>
-                      <th className="py-3 px-3 text-right">Tindakan</th>
+                      <th className="py-3 px-2">Bil.</th>
+                      {isSupervisor && <th className="py-3 px-2">Pegawai / Jabatan</th>}
+                      <th className="py-3 px-2">Nama Jawatan</th>
+                      <th className="py-3 px-2">Nama Organisasi</th>
+                      <th className="py-3 px-2 text-center">Tahun Mula – Akhir</th>
+                      <th className="py-3 px-2 text-center">Tempoh</th>
+                      <th className="py-3 px-2">Bukti</th>
+                      <th className="py-3 px-2">Kemaskini</th>
+                      <th className="py-3 px-2.5 text-right">Tindakan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-xs">
-                    {visibleRecords.map((rec, idx) => (
-                      <tr key={rec.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-3 px-2.5 font-mono-tabular text-slate-500 align-top">
-                          {idx + 1}.
-                        </td>
-                        {isSupervisor && (
-                          <td className="py-3 px-2.5 align-top min-w-0 break-words">
-                            <p className="font-semibold text-[#0B1F3B]">{rec.staffName}</p>
-                            <p className="text-[11px] text-slate-500">
-                              {rec.departmentName || '-'}
-                            </p>
+                    {visibleRecords.map((rec, idx) => {
+                      const kemaskiniLabel = formatFirestoreTimestamp(rec.updatedAt || rec.createdAt);
+                      return (
+                        <tr key={rec.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-3 px-2 font-mono-tabular text-slate-500 align-top">
+                            {idx + 1}.
                           </td>
-                        )}
-                        <td className="py-3 px-2.5 font-semibold text-[#0B1F3B] align-top min-w-0">
-                          <KemaskiniExpandableText
-                            text={rec.positionTitle}
-                            expanded={Boolean(expandedRowIds[`${rec.id}-pos`])}
-                            onToggle={() =>
-                              setExpandedRowIds((prev) =>
-                                toggleRowExpansion(prev, `${rec.id}-pos`)
-                              )
-                            }
-                            maxChars={60}
-                          />
-                        </td>
-                        <td className="py-3 px-2.5 text-slate-700 align-top min-w-0">
-                          <KemaskiniExpandableText
-                            text={rec.organizationName}
-                            expanded={Boolean(expandedRowIds[`${rec.id}-org`])}
-                            onToggle={() =>
-                              setExpandedRowIds((prev) =>
-                                toggleRowExpansion(prev, `${rec.id}-org`)
-                              )
-                            }
-                            maxChars={60}
-                          />
-                        </td>
-                        <td className="py-3 px-2.5 font-mono-tabular text-center text-slate-700 align-top">
-                          {rec.startYear} – {rec.endYear}
-                        </td>
-                        <td className="py-3 px-2.5 text-center align-top">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                            {rec.durationDisplay}
-                          </span>
-                        </td>
-                        <td className="py-3 px-2.5 align-top min-w-0">{renderEvidenceLinks(rec)}</td>
-                        <td className="py-3 px-3 text-right align-top">{renderRecordActions(rec)}</td>
-                      </tr>
-                    ))}
+                          {isSupervisor && (
+                            <td className="py-3 px-2 align-top min-w-0 break-words">
+                              <p className="font-semibold text-[#0B1F3B]">{rec.staffName}</p>
+                              <p className="text-[11px] text-slate-500">
+                                {rec.departmentName || '-'}
+                              </p>
+                            </td>
+                          )}
+                          <td className="py-3 px-2 font-semibold text-[#0B1F3B] align-top min-w-0">
+                            <KemaskiniExpandableText
+                              text={rec.positionTitle}
+                              expanded={Boolean(expandedRowIds[`${rec.id}-pos`])}
+                              onToggle={() =>
+                                setExpandedRowIds((prev) =>
+                                  toggleRowExpansion(prev, `${rec.id}-pos`)
+                                )
+                              }
+                              maxChars={60}
+                            />
+                          </td>
+                          <td className="py-3 px-2 text-slate-700 align-top min-w-0">
+                            <KemaskiniExpandableText
+                              text={formatOrganizationWithState(rec.organizationName, rec.state)}
+                              expanded={Boolean(expandedRowIds[`${rec.id}-org`])}
+                              onToggle={() =>
+                                setExpandedRowIds((prev) =>
+                                  toggleRowExpansion(prev, `${rec.id}-org`)
+                                )
+                              }
+                              maxChars={60}
+                            />
+                          </td>
+                          <td className="py-3 px-2 font-mono-tabular text-center text-slate-700 align-top">
+                            {rec.startYear} – {rec.endYear}
+                          </td>
+                          <td className="py-3 px-2 text-center align-top">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                              {rec.durationDisplay}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2 align-top min-w-0">{renderEvidenceLinks(rec)}</td>
+                          <td className="py-3 px-2 text-[11px] font-mono-tabular text-slate-500 align-top break-words">
+                            {kemaskiniLabel}
+                          </td>
+                          <td className="py-3 px-2.5 text-right align-top">{renderRecordActions(rec)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
 
               {/* Mobile / Tablet Card View */}
               <div className="lg:hidden divide-y divide-slate-200">
-                {visibleRecords.map((rec, idx) => (
-                  <div key={rec.id} className="p-4 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-mono-tabular text-slate-500">
-                          #{idx + 1} · {rec.startYear} – {rec.endYear}
-                        </p>
-                        <div className="text-sm font-bold text-[#0B1F3B] mt-0.5">
-                          <KemaskiniExpandableText
-                            text={rec.positionTitle}
-                            expanded={Boolean(expandedRowIds[`${rec.id}-pos`])}
-                            onToggle={() =>
-                              setExpandedRowIds((prev) =>
-                                toggleRowExpansion(prev, `${rec.id}-pos`)
-                              )
-                            }
-                            maxChars={60}
-                          />
-                        </div>
-                        <div className="text-xs text-slate-600 mt-0.5">
-                          <KemaskiniExpandableText
-                            text={rec.organizationName}
-                            expanded={Boolean(expandedRowIds[`${rec.id}-org`])}
-                            onToggle={() =>
-                              setExpandedRowIds((prev) =>
-                                toggleRowExpansion(prev, `${rec.id}-org`)
-                              )
-                            }
-                            maxChars={60}
-                          />
-                        </div>
-                        {isSupervisor && (
-                          <p className="text-[11px] text-slate-500 mt-1">
-                            Pegawai: <span className="font-semibold text-slate-700">{rec.staffName}</span>{' '}
-                            ({rec.departmentName || '-'})
+                {visibleRecords.map((rec, idx) => {
+                  const kemaskiniLabel = formatFirestoreTimestamp(rec.updatedAt || rec.createdAt);
+                  return (
+                    <div key={rec.id} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-mono-tabular text-slate-500">
+                            #{idx + 1} · {rec.startYear} – {rec.endYear}
                           </p>
-                        )}
+                          <div className="text-sm font-bold text-[#0B1F3B] mt-0.5">
+                            <KemaskiniExpandableText
+                              text={rec.positionTitle}
+                              expanded={Boolean(expandedRowIds[`${rec.id}-pos`])}
+                              onToggle={() =>
+                                setExpandedRowIds((prev) =>
+                                  toggleRowExpansion(prev, `${rec.id}-pos`)
+                                )
+                              }
+                              maxChars={60}
+                            />
+                          </div>
+                          <div className="text-xs text-slate-600 mt-0.5">
+                            <KemaskiniExpandableText
+                              text={formatOrganizationWithState(rec.organizationName, rec.state)}
+                              expanded={Boolean(expandedRowIds[`${rec.id}-org`])}
+                              onToggle={() =>
+                                setExpandedRowIds((prev) =>
+                                  toggleRowExpansion(prev, `${rec.id}-org`)
+                                )
+                              }
+                              maxChars={60}
+                            />
+                          </div>
+                          {isSupervisor && (
+                            <p className="text-[11px] text-slate-500 mt-1">
+                              Pegawai: <span className="font-semibold text-slate-700">{rec.staffName}</span>{' '}
+                              ({rec.departmentName || '-'})
+                            </p>
+                          )}
+                        </div>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                          {rec.durationDisplay}
+                        </span>
                       </div>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
-                        {rec.durationDisplay}
-                      </span>
+                      <div className="pt-1">{renderEvidenceLinks(rec)}</div>
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono-tabular text-slate-500">
+                          Kemaskini: {kemaskiniLabel}
+                        </span>
+                        {renderRecordActions(rec)}
+                      </div>
                     </div>
-                    <div className="pt-1">{renderEvidenceLinks(rec)}</div>
-                    <div className="pt-2 border-t border-slate-100 flex justify-end">
-                      {renderRecordActions(rec)}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <KemaskiniPaginationFooter
@@ -1190,7 +1205,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                           </div>
                           <p className="text-xs text-slate-600">
                             <Building2 className="w-3.5 h-3.5 inline mr-1 text-slate-400" />
-                            {rec.organizationName}
+                            {formatOrganizationWithState(rec.organizationName, rec.state)}
                           </p>
                           {isSupervisor && (
                             <p className="text-[11px] text-slate-500">
@@ -1198,7 +1213,12 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                               {rec.departmentName || '-'}
                             </p>
                           )}
-                          <div className="pt-1">{renderEvidenceLinks(rec)}</div>
+                          <div className="pt-1 flex flex-wrap items-center gap-3">
+                            {renderEvidenceLinks(rec)}
+                            <span className="text-[11px] font-mono-tabular text-slate-500">
+                              Kemaskini: {formatFirestoreTimestamp(rec.updatedAt || rec.createdAt)}
+                            </span>
+                          </div>
                         </div>
                         {renderRecordActions(rec)}
                       </div>
@@ -1465,6 +1485,28 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                 />
               </div>
 
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Negeri <span className="text-red-600">*</span>
+                </label>
+                <select
+                  required
+                  value={formState}
+                  onChange={(e) => setFormState(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0B1F3B]/20 focus:border-[#0B1F3B]"
+                >
+                  <option value="">--Pilih Negeri--</option>
+                  {formState && !MALAYSIA_STATES.includes(formState) && (
+                    <option value={formState}>{formState}</option>
+                  )}
+                  {MALAYSIA_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
@@ -1635,7 +1677,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                         onClick={() =>
                           handlePreviewExternalUrl(
                             formEvidenceUrl,
-                            formPositionTitle || 'Pratonton Pautan Bukti'
+                            formPositionTitle || 'Preview'
                           )
                         }
                         className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 shrink-0"
@@ -1706,7 +1748,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                 <div className="sm:col-span-2">
                   <p className="text-slate-500 font-medium">Nama Organisasi</p>
                   <p className="font-semibold text-slate-800 mt-0.5">
-                    {detailRecord.organizationName}
+                    {formatOrganizationWithState(detailRecord.organizationName, detailRecord.state)}
                   </p>
                 </div>
                 <div>
@@ -1734,7 +1776,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
               </div>
 
               <div className="pt-2 border-t border-slate-100">
-                <p className="text-slate-500 font-medium mb-1">Bukti / Sijil / Pautan</p>
+                <p className="text-slate-500 font-medium mb-1">Bukti</p>
                 {renderEvidenceLinks(detailRecord)}
               </div>
 

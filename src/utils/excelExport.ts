@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { formatOrganizationWithState } from '../lib/constants';
 import type {
   AttendedCourseRecord,
   AuditLog,
@@ -58,7 +59,7 @@ export function exportStaffProfilesToExcel(
         ? serviceHistory
             .map(
               (s) =>
-                `${s.positionTitle} di ${s.organizationName} (${s.startYear}–${s.endYear}, ${s.durationDisplay})`
+                `${s.positionTitle} di ${formatOrganizationWithState(s.organizationName, s.state)} (${s.startYear}–${s.endYear}, ${s.durationDisplay})`
             )
             .join('; ')
         : '-';

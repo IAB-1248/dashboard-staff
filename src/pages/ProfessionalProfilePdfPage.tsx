@@ -6,6 +6,7 @@ import { StaffScopeSelector, filterScopedProfilesForViewer } from '../components
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  formatOrganizationWithState,
   getIabCertDisplayLabel,
   getProgramEvaluationRating,
   sortPublicationsDefault,
@@ -1495,7 +1496,9 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                             <td className="py-2 px-3 font-semibold text-[#0B1F3B]">
                               {sh.positionTitle}
                             </td>
-                            <td className="py-2 px-3 text-slate-700">{sh.organizationName}</td>
+                            <td className="py-2 px-3 text-slate-700">
+                              {formatOrganizationWithState(sh.organizationName, sh.state)}
+                            </td>
                             <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
                               {sh.startYear} – {sh.endYear}
                             </td>

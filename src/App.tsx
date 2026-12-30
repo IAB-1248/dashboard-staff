@@ -536,7 +536,7 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <LayoutShell activeRoute={resolvedRoute} onNavigate={handleNavigate}>
+    <LayoutShell activeRoute={resolvedRoute} onNavigate={handleNavigate} sysSettings={sysSettings}>
       {resolvedRoute === 'profile' && (
         <StaffProfilePage
           targetStaffId={inspectStaffId}
