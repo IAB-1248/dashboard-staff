@@ -527,8 +527,11 @@ export const DigitalCompetencyAnalyticsView: React.FC<{
       ...filteredKnowItems.map((x) => x.staffId),
     ]);
 
+    const activeTaxonomy = sysSettings?.digitalExpertiseTaxonomy?.length
+      ? sysSettings.digitalExpertiseTaxonomy
+      : DIGITAL_EXPERTISE_TAXONOMY;
     const kelompokTotal = filteredExpEntries.length;
-    const byKelompok = DIGITAL_EXPERTISE_TAXONOMY.map((cat, idx) => {
+    const byKelompok = activeTaxonomy.map((cat, idx) => {
       const list = filteredExpEntries.filter(
         (x) => x.entry.categoryCode === cat.code || x.entry.categoryName === cat.name
       );
@@ -644,6 +647,7 @@ export const DigitalCompetencyAnalyticsView: React.FC<{
     appSkillOptions,
     sysSettings?.applicationCompetencyLevels,
     sysSettings?.knowledgeCompetencyLevels,
+    sysSettings?.digitalExpertiseTaxonomy,
   ]);
 
   if (!compLoaded || !expLoaded) {

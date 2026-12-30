@@ -104,6 +104,13 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   const [courseYearFilter, setCourseYearFilter] = useState('ALL');
 
   const sysSettings = propSysSettings || localSettings;
+  const activeDigitalTaxonomy = useMemo(
+    () =>
+      sysSettings?.digitalExpertiseTaxonomy?.length
+        ? sysSettings.digitalExpertiseTaxonomy
+        : DIGITAL_EXPERTISE_TAXONOMY,
+    [sysSettings?.digitalExpertiseTaxonomy]
+  );
 
   useEffect(() => {
     if (!userAccount) return;
@@ -488,7 +495,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
       if (evCount > 0) staffWithEvidence += 1;
     }
 
-    const categoryRows = DIGITAL_EXPERTISE_TAXONOMY.map((cat) => {
+    const categoryRows = activeDigitalTaxonomy.map((cat) => {
       let staffCount = 0;
       let entryCount = 0;
       const coveredDomainCodes = new Set<string>();
@@ -538,7 +545,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
       staffWithEvidence,
       categoryRows,
     };
-  }, [scopedProfiles, digitalExpMap, totalDenominator]);
+  }, [scopedProfiles, digitalExpMap, totalDenominator, activeDigitalTaxonomy]);
 
   const competencyBarData = useMemo(() => {
     return competencyCategories.map((cat) => {
@@ -1071,7 +1078,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
             >
               <option value="ALL">Semua Kepakaran Utama &amp; Bidang</option>
               <optgroup label="Kepakaran Utama Digital & AI (K01–K08)">
-                {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => (
+                {activeDigitalTaxonomy.map((cat) => (
                   <option key={cat.code} value={`DIGCAT:${cat.code}`}>
                     {cat.code} – {cat.name}
                   </option>
@@ -1710,7 +1717,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
                       <thead className="bg-blue-700 text-white">
                         <tr>
                           <th className="py-2 px-3 font-semibold">Jabatan</th>
-                          {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => (
+                          {activeDigitalTaxonomy.map((cat) => (
                             <th
                               key={cat.code}
                               title={cat.name}
@@ -1729,7 +1736,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
                               <td className="py-2 px-3 font-semibold text-[#0B1F3B] whitespace-nowrap">
                                 {dept.name}
                               </td>
-                              {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => {
+                              {activeDigitalTaxonomy.map((cat) => {
                                 const count = deptStaff.filter((p) =>
                                   (digitalExpMap.get(p.staffId) || []).some(
                                     (de) => de.categoryCode === cat.code

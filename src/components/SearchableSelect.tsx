@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { BilingualText } from './BilingualText';
 
 export interface SearchableSelectOption {
   value: string;
@@ -17,6 +18,7 @@ interface SearchableSelectProps {
   searchPlaceholder?: string;
   disabled?: boolean;
   emptyText?: string;
+  renderBilingual?: boolean;
 }
 
 export const SearchableSelect: React.FC<SearchableSelectProps> = ({
@@ -28,6 +30,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   searchPlaceholder = 'Cari pilihan...',
   disabled = false,
   emptyText = 'Tiada padanan ditemui.',
+  renderBilingual = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [queryText, setQueryText] = useState('');
@@ -109,7 +112,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         }`}
       >
         <span className={`truncate ${selectedOption ? 'text-slate-900' : 'text-slate-400'}`}>
-          {selectedOption ? selectedOption.label : placeholder}
+          {selectedOption ? (
+            renderBilingual ? (
+              <BilingualText text={selectedOption.label} />
+            ) : (
+              selectedOption.label
+            )
+          ) : (
+            placeholder
+          )}
         </span>
         <ChevronDown
           className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${
@@ -166,7 +177,9 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     }`}
                   >
                     <div className="min-w-0">
-                      <span className="block truncate">{opt.label}</span>
+                      <span className="block break-words leading-snug">
+                        {renderBilingual ? <BilingualText text={opt.label} /> : opt.label}
+                      </span>
                       {opt.hint && (
                         <span className="block text-[11px] font-mono-tabular text-slate-500">
                           {opt.hint}
@@ -210,3 +223,4 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     </div>
   );
 };
+

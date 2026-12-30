@@ -144,300 +144,382 @@ export interface DigitalExpertiseCategorySeed {
   domains: DigitalExpertiseDomainSeed[];
 }
 
+export const DIGITAL_EXPERTISE_CATEGORY_DESCRIPTIONS: Record<
+  string,
+  { bm: string; bi: string }
+> = {
+  K01: {
+    bm: 'Pengetahuan, kefahaman dan aplikasi teknologi kecerdasan buatan dalam konteks profesional dan pendidikan.',
+    bi: 'Knowledge, understanding and application of artificial intelligence technologies in professional and educational contexts.',
+  },
+  K02: {
+    bm: 'Keupayaan mengurus, menganalisis, mentafsir dan menggunakan data untuk menyokong pembuatan keputusan serta penambahbaikan organisasi pendidikan.',
+    bi: 'The ability to manage, analyse, interpret and utilise data to support decision-making and improvement in educational organisations.',
+  },
+  K03: {
+    bm: 'Keupayaan memimpin transformasi digital, membangunkan strategi serta memastikan penggunaan teknologi dan AI secara beretika, selamat dan bertanggungjawab.',
+    bi: 'The ability to lead digital transformation, develop strategies and ensure ethical, secure and responsible use of technology and AI.',
+  },
+  K04: {
+    bm: 'Keupayaan mengintegrasikan teknologi digital dan AI dalam strategi pengajaran, pembelajaran, fasilitasi dan pentaksiran latihan.',
+    bi: 'The ability to integrate digital technologies and AI into teaching strategies, learning, facilitation and training assessment.',
+  },
+  K05: {
+    bm: 'Keupayaan mereka bentuk pengalaman pembelajaran, membangunkan bahan latihan digital serta menghasilkan kandungan pembelajaran yang interaktif dan berkesan.',
+    bi: 'The ability to design learning experiences, develop digital training materials and produce interactive and effective learning content.',
+  },
+  K06: {
+    bm: 'Keupayaan mengurus infrastruktur teknologi, rangkaian, keselamatan maklumat dan platform digital yang menyokong operasi serta penyampaian latihan.',
+    bi: 'The ability to manage technology infrastructure, networks, information security and digital platforms that support operations and training delivery.',
+  },
+  K07: {
+    bm: 'Keupayaan membangunkan aplikasi, sistem, penyelesaian teknologi dan automasi untuk meningkatkan kecekapan proses kerja serta perkhidmatan pendidikan.',
+    bi: 'The ability to develop applications, systems, technological solutions and automation to improve work processes and educational services.',
+  },
+  K08: {
+    bm: 'Keupayaan menggunakan teknologi digital dan AI dalam penyelidikan, analisis ilmiah, penerbitan serta pengurusan pengetahuan.',
+    bi: 'The ability to utilise digital technologies and AI in research, scholarly analysis, publication and knowledge management.',
+  },
+};
+
 export const DIGITAL_EXPERTISE_TAXONOMY: DigitalExpertiseCategorySeed[] = [
   {
     code: 'K01',
-    name: 'Literasi Digital dan Teknologi',
+    name: 'Literasi AI dan Aplikasi Generative AI (AI Literacy and Generative AI Applications)',
     domains: [
       {
         code: 'K01.01',
-        name: 'Literasi Digital',
+        name: 'Asas dan Literasi AI (AI Fundamentals and Literacy)',
         subExpertise: [
-          'Penggunaan peranti dan sistem operasi',
-          'Aplikasi produktiviti digital',
-          'Platform dan perkhidmatan awan',
-          'Pengurusan persekitaran digital',
-          'Penyelesaian masalah teknikal asas',
+          'Asas Kecerdasan Buatan (AI Fundamentals)',
+          'Pembelajaran Mesin dan Pembelajaran Mendalam (Machine Learning and Deep Learning)',
+          'Model Bahasa Besar (Large Language Models – LLM)',
+          'Keupayaan, Batasan dan Penilaian AI (AI Capabilities, Limitations and Evaluation)',
         ],
       },
       {
         code: 'K01.02',
-        name: 'Pengurusan Maklumat dan Kandungan Digital',
+        name: 'Generative AI dan Kejuruteraan Prompt (Generative AI and Prompt Engineering)',
         subExpertise: [
-          'Carian maklumat digital',
-          'Penilaian kredibiliti sumber digital',
-          'Pengurusan dokumen digital',
-          'Pengurusan kandungan digital',
-          'Pengurusan pengetahuan digital',
+          'Aplikasi Generative AI (Generative AI Applications)',
+          'Kejuruteraan Prompt dan Reka Bentuk Arahan AI (Prompt Engineering and Instruction Design)',
+          'Kejuruteraan Konteks dan Prompt Berperingkat (Context Engineering and Multi-step Prompting)',
+          'Penilaian dan Pengoptimuman Output AI (AI Output Evaluation and Optimisation)',
         ],
       },
       {
         code: 'K01.03',
-        name: 'Komunikasi dan Kolaborasi Digital',
+        name: 'Aplikasi dan Integrasi AI (AI Applications and Integration)',
         subExpertise: [
-          'Komunikasi digital',
-          'Kolaborasi dalam talian',
-          'Pengurusan mesyuarat maya',
-          'Perkongsian sumber digital',
-          'Kolaborasi rentas platform',
+          'Ejen AI dan AI Agentik (AI Agents and Agentic AI)',
+          'Pembangunan Chatbot Pintar (Intelligent Chatbot Development)',
+          'Integrasi AI melalui API dan Aplikasi (AI Integration through APIs and Applications)',
+          'Pelaksanaan dan Aplikasi AI Tempatan (Local AI Deployment and Applications)',
         ],
       },
     ],
   },
   {
     code: 'K02',
-    name: 'Literasi dan Aplikasi Kecerdasan Buatan',
+    name: 'Analitik Data dan Pembuatan Keputusan Berasaskan Data (Data Analytics and Data-Driven Decision Making)',
     domains: [
       {
         code: 'K02.01',
-        name: 'Asas dan Kefahaman AI',
+        name: 'Pengurusan dan Kualiti Data (Data Management and Quality)',
         subExpertise: [
-          'Asas kecerdasan buatan',
-          'Machine Learning',
-          'Deep Learning',
-          'Large Language Models (LLM)',
-          'Generative AI',
-          'AI Agents',
-          'Keupayaan dan batasan AI',
+          'Pengumpulan dan Penyediaan Data (Data Collection and Preparation)',
+          'Pembersihan dan Pemprosesan Data (Data Cleaning and Processing)',
+          'Pengurusan Pangkalan Data (Database Management)',
+          'Penilaian Kualiti dan Integriti Data (Data Quality and Integrity Assessment)',
         ],
       },
       {
         code: 'K02.02',
-        name: 'AI Fluency dan Prompt Engineering',
+        name: 'Analitik Data dan Statistik (Data Analytics and Statistics)',
         subExpertise: [
-          'Prompt Engineering',
-          'Context Engineering',
-          'Multi-step Prompting',
-          'Reka bentuk arahan AI',
-          'Pengoptimuman prompt',
-          'Penilaian dan pengesahan output AI',
+          'Analisis Statistik Deskriptif (Descriptive Statistical Analysis)',
+          'Analisis Statistik Inferensi (Inferential Statistical Analysis)',
+          'Analisis Trend dan Ramalan (Trend and Predictive Analytics)',
+          'Analitik Data Berbantukan AI (AI-assisted Data Analytics)',
         ],
       },
       {
         code: 'K02.03',
-        name: 'Aplikasi dan Integrasi AI',
+        name: 'Visualisasi Data dan Pembangunan Dashboard (Data Visualisation and Dashboard Development)',
         subExpertise: [
-          'Penggunaan aplikasi Generative AI',
-          'Pembangunan chatbot',
-          'Pembangunan AI Agents',
-          'Integrasi AI dalam aplikasi',
-          'Automasi menggunakan AI',
-          'Penggunaan model AI tempatan (Local AI)',
+          'Reka Bentuk Visualisasi Data (Data Visualisation Design)',
+          'Pembangunan Dashboard Interaktif (Interactive Dashboard Development)',
+          'Penceritaan Data dan Pelaporan Analitik (Data Storytelling and Analytical Reporting)',
+          'Aplikasi Business Intelligence (Business Intelligence Applications)',
+        ],
+      },
+      {
+        code: 'K02.04',
+        name: 'Pembuatan Keputusan Berasaskan Data (Data-Driven Decision Making – DDDM)',
+        subExpertise: [
+          'Pembuatan Keputusan Berasaskan Bukti (Evidence-based Decision Making)',
+          'Analisis Jurang dan Prestasi (Gap and Performance Analysis)',
+          'Pembangunan dan Pemantauan KPI (KPI Development and Monitoring)',
+          'Pengukuran Impak dan Keberhasilan Program (Programme Impact and Outcome Measurement)',
         ],
       },
     ],
   },
   {
     code: 'K03',
-    name: 'Pedagogi dan Pembelajaran Digital',
+    name: 'Kepimpinan Digital, Etika dan Tadbir Urus (Digital Leadership, Ethics and Governance)',
     domains: [
       {
         code: 'K03.01',
-        name: 'Reka Bentuk Pembelajaran Digital',
+        name: 'Kepimpinan dan Strategi Digital (Digital Leadership and Strategy)',
         subExpertise: [
-          'Instructional Design',
-          'Reka bentuk modul digital',
-          'Reka bentuk pembelajaran hibrid',
-          'Pembangunan bahan pembelajaran interaktif',
-          'Reka bentuk pengalaman pembelajaran digital',
+          'Kepimpinan Digital Strategik (Strategic Digital Leadership)',
+          'Pembangunan Strategi dan Hala Tuju Digital (Digital Strategy and Roadmap Development)',
+          'Pengurusan Transformasi Digital (Digital Transformation Management)',
+          'Pengurusan Perubahan Organisasi (Organisational Change Management)',
         ],
       },
       {
         code: 'K03.02',
-        name: 'Fasilitasi Pembelajaran Berbantukan AI',
+        name: 'Etika dan Tadbir Urus AI (AI Ethics and Governance)',
         subExpertise: [
-          'AI-assisted Teaching',
-          'AI-assisted Facilitation',
-          'Pembelajaran diperibadikan',
-          'AI sebagai tutor pembelajaran',
-          'Simulasi dan pembelajaran berasaskan senario',
+          'AI Bertanggungjawab dan Prinsip Etika (Responsible AI and Ethical Principles)',
+          'Bias, Keadilan dan Ketelusan AI (AI Bias, Fairness and Transparency)',
+          'Tadbir Urus AI dan Polisi Penggunaan (AI Governance and Usage Policies)',
+          'Penilaian Risiko dan Akauntabiliti AI (AI Risk Assessment and Accountability)',
         ],
       },
       {
         code: 'K03.03',
-        name: 'Pentaksiran Digital dan AI',
+        name: 'Pengurusan Digital dan Pembangunan Kapasiti (Digital Management and Capacity Development)',
         subExpertise: [
-          'Pembangunan instrumen pentaksiran digital',
-          'Penjanaan soalan menggunakan AI',
-          'Pentaksiran autentik',
-          'Analisis keputusan pentaksiran',
-          'Penjanaan maklum balas berbantukan AI',
+          'Pengurusan Inisiatif dan Projek Digital (Digital Initiative and Project Management)',
+          'Pengurusan Perubahan Teknologi (Technology Change Management)',
+          'Bimbingan dan Pementoran Digital (Digital Coaching and Mentoring)',
+          'Pembangunan Kapasiti dan Budaya Digital (Digital Capacity and Culture Development)',
         ],
       },
     ],
   },
   {
     code: 'K04',
-    name: 'Data, Analitik dan Pembuatan Keputusan',
+    name: 'Pedagogi Digital dan Pembelajaran Berbantukan AI (Digital Pedagogy and AI-assisted Learning)',
     domains: [
       {
         code: 'K04.01',
-        name: 'Literasi dan Pengurusan Data',
+        name: 'Pedagogi Digital (Digital Pedagogy)',
         subExpertise: [
-          'Pengumpulan data',
-          'Pembersihan dan penyediaan data',
-          'Pengurusan pangkalan data',
-          'Penilaian kualiti data',
-          'Interpretasi data',
+          'Strategi Pengajaran dan Pembelajaran Digital (Digital Teaching and Learning Strategies)',
+          'Pembelajaran Teradun (Blended Learning)',
+          'Pembelajaran Kolaboratif dan Interaktif (Collaborative and Interactive Learning)',
+          'Pembelajaran Diperibadikan (Personalised Learning)',
         ],
       },
       {
         code: 'K04.02',
-        name: 'Analitik dan Visualisasi Data',
+        name: 'Fasilitasi Pembelajaran Berbantukan AI (AI-assisted Learning Facilitation)',
         subExpertise: [
-          'Analisis deskriptif',
-          'Analisis statistik',
-          'Visualisasi data',
-          'Pembangunan dashboard',
-          'Analisis ramalan',
-          'AI-assisted Analytics',
+          'Pengajaran dan Fasilitasi Berbantukan AI (AI-assisted Teaching and Facilitation)',
+          'AI sebagai Tutor dan Pembantu Pembelajaran (AI as a Learning Tutor and Assistant)',
+          'Simulasi dan Pembelajaran Berasaskan Senario (Simulation and Scenario-based Learning)',
+          'Aktiviti Pembelajaran Aktif Berbantukan AI (AI-supported Active Learning Activities)',
         ],
       },
       {
         code: 'K04.03',
-        name: 'Data-Driven Decision Making (DDDM)',
+        name: 'Pentaksiran dan Penilaian Digital (Digital Assessment and Evaluation)',
         subExpertise: [
-          'Pembuatan keputusan berasaskan data',
-          'Analisis jurang',
-          'Analisis trend',
-          'Pembangunan dan pemantauan KPI',
-          'Pengukuran impak program',
-          'Evidence-based Decision Making',
+          'Reka Bentuk Pentaksiran Digital (Digital Assessment Design)',
+          'Pembangunan Instrumen dan Soalan Berbantukan AI (AI-assisted Assessment Instrument and Question Development)',
+          'Pentaksiran Autentik dan Berasaskan Prestasi (Authentic and Performance-based Assessment)',
+          'Analisis dan Maklum Balas Pentaksiran Berbantukan AI (AI-assisted Assessment Analysis and Feedback)',
         ],
       },
     ],
   },
   {
     code: 'K05',
-    name: 'Penyelidikan dan Penghasilan Pengetahuan',
+    name: 'Reka Bentuk Instruksional dan Pembangunan Kandungan Digital (Instructional Design and Digital Content Development)',
     domains: [
       {
         code: 'K05.01',
-        name: 'Penyelidikan Berbantukan AI',
+        name: 'Reka Bentuk Instruksional (Instructional Design)',
         subExpertise: [
-          'AI-assisted Literature Review',
-          'Carian pangkalan data akademik',
-          'Sintesis literatur',
-          'Systematic Literature Review',
-          'Analisis bibliometrik',
-          'Pengurusan rujukan akademik',
+          'Analisis Keperluan Latihan (Training Needs Analysis – TNA)',
+          'Reka Bentuk Kurikulum dan Modul Latihan (Curriculum and Training Module Design)',
+          'Model Reka Bentuk Instruksional – ADDIE dan Model Lain (Instructional Design Models – ADDIE and Others)',
+          'Reka Bentuk Pengalaman Pembelajaran (Learning Experience Design – LXD)',
         ],
       },
       {
         code: 'K05.02',
-        name: 'Analisis dan Penulisan Akademik Digital',
+        name: 'Pembangunan E-Kandungan dan Multimedia (E-content and Multimedia Development)',
         subExpertise: [
-          'Analisis data kualitatif',
-          'Analisis data kuantitatif',
-          'Penulisan akademik berbantukan AI',
-          'Penulisan artikel jurnal',
-          'Penyediaan laporan penyelidikan',
-          'Penerbitan ilmiah digital',
+          'Pembangunan Bahan Pembelajaran Digital (Digital Learning Material Development)',
+          'Penghasilan Video dan Animasi Pendidikan (Educational Video and Animation Production)',
+          'Reka Bentuk Grafik dan Infografik Pendidikan (Educational Graphic and Infographic Design)',
+          'Pembangunan Persembahan dan Multimedia Interaktif (Interactive Presentation and Multimedia Development)',
+        ],
+      },
+      {
+        code: 'K05.03',
+        name: 'Gamifikasi dan Pembelajaran Interaktif (Gamification and Interactive Learning)',
+        subExpertise: [
+          'Reka Bentuk Gamifikasi dalam Latihan (Gamification Design for Training)',
+          'Pembangunan Aktiviti Pembelajaran Interaktif (Interactive Learning Activity Development)',
+          'Simulasi dan Pembelajaran Berasaskan Permainan (Simulation and Game-based Learning)',
+          'Pembangunan Bahan Pembelajaran Digital Berbantukan AI (AI-assisted Digital Learning Material Development)',
         ],
       },
     ],
   },
   {
     code: 'K06',
-    name: 'Inovasi dan Pembangunan Solusi Digital',
+    name: 'Infrastruktur Digital, Keselamatan Siber dan Platform Pembelajaran (Digital Infrastructure, Cybersecurity and Learning Platforms)',
     domains: [
       {
         code: 'K06.01',
-        name: 'Pembangunan Aplikasi dan Sistem Digital',
+        name: 'Infrastruktur Digital dan Rangkaian (Digital Infrastructure and Networking)',
         subExpertise: [
-          'Pembangunan aplikasi No-Code',
-          'Pembangunan aplikasi Low-Code',
-          'Pembangunan aplikasi web',
-          'Pembangunan chatbot',
-          'Reka bentuk pangkalan data',
-          'Integrasi API',
-          'Pembangunan sistem digital',
+          'Pengurusan Infrastruktur ICT (ICT Infrastructure Management)',
+          'Pengurusan Rangkaian dan Sambungan Internet (Network and Internet Connectivity Management)',
+          'Pengkomputeran Awan (Cloud Computing)',
+          'Pengurusan Pelayan dan Persekitaran Pengkomputeran (Server and Computing Environment Management)',
         ],
       },
       {
         code: 'K06.02',
-        name: 'Automasi dan Inovasi Proses Kerja',
+        name: 'Keselamatan Siber dan Perlindungan Data (Cybersecurity and Data Protection)',
         subExpertise: [
-          'Workflow Automation',
-          'Robotic Process Automation (RPA)',
-          'Automasi menggunakan AI Agents',
-          'Integrasi sistem',
-          'Automasi tugasan berulang',
-          'Inovasi penyelesaian masalah digital',
+          'Keselamatan Siber dan Ancaman Digital (Cybersecurity and Digital Threats)',
+          'Perlindungan Data dan Privasi (Data Protection and Privacy)',
+          'Pengurusan Identiti dan Kawalan Akses (Identity and Access Management)',
+          'Pengurusan Insiden Keselamatan dan Kesinambungan Operasi (Security Incident and Business Continuity Management)',
+        ],
+      },
+      {
+        code: 'K06.03',
+        name: 'Platform dan Sistem Pembelajaran (Learning Platforms and Systems)',
+        subExpertise: [
+          'Sistem Pengurusan Pembelajaran (Learning Management Systems – LMS)',
+          'Pengurusan Platform Pembelajaran Digital (Digital Learning Platform Management)',
+          'Integrasi Sistem Pembelajaran (Learning Systems Integration)',
+          'Pengurusan Persekitaran Pembelajaran Maya (Virtual Learning Environment Management)',
         ],
       },
     ],
   },
   {
     code: 'K07',
-    name: 'Etika, Keselamatan dan Tadbir Urus AI',
+    name: 'Pembangunan Perisian, Sistem dan Inovasi Digital (Software, Systems Development and Digital Innovation)',
     domains: [
       {
         code: 'K07.01',
-        name: 'Etika dan Penggunaan AI Bertanggungjawab',
+        name: 'Pembangunan Perisian dan Aplikasi (Software and Application Development)',
         subExpertise: [
-          'Responsible AI',
-          'Bias dan keadilan AI',
-          'Ketelusan penggunaan AI',
-          'Akauntabiliti penggunaan AI',
-          'Integriti akademik dalam penggunaan AI',
-          'Hak cipta dan harta intelek',
+          'Pembangunan Aplikasi Web (Web Application Development)',
+          'Pembangunan Aplikasi Mudah Alih (Mobile Application Development)',
+          'Pembangunan Aplikasi No-code dan Low-code (No-code and Low-code Application Development)',
+          'Pembangunan Aplikasi Berbantukan AI (AI-assisted Application Development)',
         ],
       },
       {
         code: 'K07.02',
-        name: 'Keselamatan Digital dan Perlindungan Data',
+        name: 'Pembangunan Sistem dan Integrasi Teknologi (Systems Development and Technology Integration)',
         subExpertise: [
-          'Keselamatan siber',
-          'Perlindungan data peribadi',
-          'Keselamatan maklumat',
-          'Pengurusan akses dan identiti',
-          'Pengurusan insiden keselamatan digital',
+          'Reka Bentuk dan Pembangunan Sistem Maklumat (Information Systems Design and Development)',
+          'Reka Bentuk dan Pengurusan Pangkalan Data (Database Design and Management)',
+          'Integrasi API dan Perkhidmatan Digital (API and Digital Services Integration)',
+          'Pengujian, Penyelenggaraan dan Penambahbaikan Sistem (Systems Testing, Maintenance and Enhancement)',
         ],
       },
       {
         code: 'K07.03',
-        name: 'Tadbir Urus AI dan Teknologi',
+        name: 'Automasi dan Inovasi Digital (Automation and Digital Innovation)',
         subExpertise: [
-          'Polisi dan garis panduan penggunaan AI',
-          'Penilaian risiko AI',
-          'AI Governance',
-          'Human-in-the-Loop',
-          'Pematuhan penggunaan AI',
-          'Pemantauan sistem AI',
+          'Automasi Aliran Kerja (Workflow Automation)',
+          'Automasi Proses Robotik (Robotic Process Automation – RPA)',
+          'Integrasi Ejen AI dan Automasi (AI Agents and Automation Integration)',
+          'Pembangunan Inovasi dan Penyelesaian Digital (Digital Innovation and Solution Development)',
         ],
       },
     ],
   },
   {
     code: 'K08',
-    name: 'Kepimpinan dan Transformasi Digital',
+    name: 'Penyelidikan Digital dan Pembangunan Pengetahuan (Digital Research and Knowledge Development)',
     domains: [
       {
         code: 'K08.01',
-        name: 'Kepimpinan Digital dan Strategik',
+        name: 'Penyelidikan dan Analisis Berbantukan AI (AI-assisted Research and Analysis)',
         subExpertise: [
-          'Perancangan strategi digital',
-          'Perancangan transformasi digital',
-          'Kepimpinan perubahan digital',
-          'Pembangunan visi digital',
-          'Pengurusan inisiatif AI',
+          'Sorotan Literatur Berbantukan AI (AI-assisted Literature Review)',
+          'Carian Pangkalan Data Akademik dan Pengurusan Rujukan (Academic Database Search and Reference Management)',
+          'Analisis Data Kualitatif dan Kuantitatif (Qualitative and Quantitative Data Analysis)',
+          'Analisis Bibliometrik dan Sintesis Literatur (Bibliometric Analysis and Literature Synthesis)',
         ],
       },
       {
         code: 'K08.02',
-        name: 'Coaching, Mentoring dan Pembangunan Kapasiti Digital',
+        name: 'Penulisan Akademik dan Pengurusan Pengetahuan (Academic Writing and Knowledge Management)',
         subExpertise: [
-          'Digital Coaching',
-          'Digital Mentoring',
-          'Pembangunan kapasiti digital',
-          'Bimbingan penggunaan AI dan teknologi digital',
-          'Pembangunan komuniti pembelajaran digital',
+          'Penulisan Akademik Berbantukan AI (AI-assisted Academic Writing)',
+          'Penulisan Artikel Jurnal dan Penerbitan Ilmiah (Journal Article Writing and Scholarly Publishing)',
+          'Penyediaan Laporan Penyelidikan dan Dokumentasi (Research Report and Documentation Development)',
+          'Pengurusan dan Perkongsian Pengetahuan Digital (Digital Knowledge Management and Sharing)',
         ],
       },
     ],
   },
 ];
+
+const BI_TO_BM_BI_MAP: Map<string, string> = (() => {
+  const map = new Map<string, string>();
+  const register = (bmBi: string) => {
+    const m = /^(.*?)\s*\(([^()]+)\)$/.exec(bmBi.trim());
+    if (!m) return;
+    const bm = m[1].trim();
+    const bi = m[2].trim();
+    if (!bm || !bi) return;
+    map.set(`${bi} (${bm})`.toLowerCase(), bmBi);
+  };
+  for (const cat of DIGITAL_EXPERTISE_TAXONOMY) {
+    register(cat.name);
+    for (const dom of cat.domains) {
+      register(dom.name);
+      for (const sub of dom.subExpertise) {
+        register(sub);
+      }
+    }
+  }
+  return map;
+})();
+
+export function swapParentheticalOrder(label: string): string {
+  const trimmed = (label || '').trim();
+  const match = /^(.*?)\s*\(([^()]+)\)$/.exec(trimmed);
+  if (!match || !match[1].trim() || !match[2].trim()) return trimmed;
+  return `${match[2].trim()} (${match[1].trim()})`;
+}
+
+export function normalizeKnownBiBmToBmBi(label: string): string {
+  const trimmed = (label || '').trim();
+  return BI_TO_BM_BI_MAP.get(trimmed.toLowerCase()) || trimmed;
+}
+
+export function normalizeTaxonomyToBmBi(
+  list: DigitalExpertiseCategorySeed[]
+): DigitalExpertiseCategorySeed[] {
+  return list.map((cat) => ({
+    code: cat.code,
+    name: normalizeKnownBiBmToBmBi(cat.name),
+    domains: (cat.domains || []).map((dom) => ({
+      code: dom.code,
+      name: normalizeKnownBiBmToBmBi(dom.name),
+      subExpertise: (dom.subExpertise || []).map((sub) => normalizeKnownBiBmToBmBi(sub)),
+    })),
+  }));
+}
 
 export const QUALIFICATION_LEVELS: QualificationLevel[] = [
   'PhD',

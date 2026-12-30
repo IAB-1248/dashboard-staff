@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   ExternalLink,
   Eye,
   FileText,
+  Info,
   Link2,
   Plus,
   Save,
@@ -14,18 +17,22 @@ import {
   X,
 } from 'lucide-react';
 import { AdminDigitalTaxonomyModal } from './AdminDigitalTaxonomyModal';
+import { BilingualText } from './BilingualText';
 import { ConfirmDialog } from './ConfirmDialog';
 import { SearchableSelect, type SearchableSelectOption } from './SearchableSelect';
 import { useToast } from './Toast';
 import {
   CUSTOM_SUBEXPERTISE_OPTION,
   DIGITAL_EVIDENCE_TYPES,
+  DIGITAL_EXPERTISE_CATEGORY_DESCRIPTIONS,
   DIGITAL_EXPERTISE_DETAILS_HELPER,
   DIGITAL_EXPERTISE_DETAILS_PLACEHOLDER,
   DIGITAL_EXPERTISE_TAXONOMY,
   buildSafeDriveFilePrefix,
   formatBytes,
   formatKemaskiniTimestamp,
+  normalizeKnownBiBmToBmBi,
+  normalizeTaxonomyToBmBi,
 } from '../lib/constants';
 import {
   deleteDriveFileApi,
@@ -132,6 +139,9 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
   const [deletingIndex, setDeletingIndex] = useState<number | null>(null);
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
   const [adminTaxonomyModalOpen, setAdminTaxonomyModalOpen] = useState(false);
+  const [savingTaxonomy, setSavingTaxonomy] = useState(false);
+  const [showAllRows, setShowAllRows] = useState(false);
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
 
   // Field 2 (Field 1 Kod Kategori derived automatically)
   const [categoryCode, setCategoryCode] = useState('');
@@ -149,18 +159,38 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
   const [draftEvFile, setDraftEvFile] = useState<File | null>(null);
   const [draftEvError, setDraftEvError] = useState('');
 
-  const activeTaxonomy = useMemo<DigitalExpertiseCategoryConfig[]>(
-    () =>
-      sysSettings?.digitalExpertiseTaxonomy?.length
-        ? sysSettings.digitalExpertiseTaxonomy
-        : DIGITAL_EXPERTISE_TAXONOMY,
-    [sysSettings?.digitalExpertiseTaxonomy]
-  );
+  const activeTaxonomy = useMemo<DigitalExpertiseCategoryConfig[]>(() => {
+    const raw = sysSettings?.digitalExpertiseTaxonomy?.length
+      ? sysSettings.digitalExpertiseTaxonomy
+      : DIGITAL_EXPERTISE_TAXONOMY;
+    return normalizeTaxonomyToBmBi(raw);
+  }, [sysSettings?.digitalExpertiseTaxonomy]);
+
+  const categoryOptions = useMemo<SearchableSelectOption[]>(() => {
+    const base = activeTaxonomy.map((c) => ({
+      value: c.code,
+      label: `${c.code} – ${c.name}`,
+      hint: `Kod Kategori: ${c.code}`,
+    }));
+    if (categoryCode && !activeTaxonomy.some((c) => c.code === categoryCode)) {
+      base.unshift({
+        value: categoryCode,
+        label: categoryCode,
+        hint: 'Kod Kategori Tersimpan',
+      });
+    }
+    return base;
+  }, [activeTaxonomy, categoryCode]);
 
   const selectedCategory = useMemo(
     () => activeTaxonomy.find((c) => c.code === categoryCode) || null,
     [activeTaxonomy, categoryCode]
   );
+
+  const selectedCategoryDescription = useMemo(() => {
+    if (!selectedCategory) return null;
+    return DIGITAL_EXPERTISE_CATEGORY_DESCRIPTIONS[selectedCategory.code] || null;
+  }, [selectedCategory]);
 
   const domainOptions = useMemo<SearchableSelectOption[]>(() => {
     if (!selectedCategory) return [];
@@ -227,13 +257,18 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
 
     const cat = activeTaxonomy.find((c) => c.code === entry.categoryCode);
     const dom = cat?.domains.find((d) => d.code === entry.domainCode);
-    const inCatalog = Boolean(dom?.subExpertise.includes(entry.subExpertise));
+    const normalizedSub = normalizeKnownBiBmToBmBi(entry.subExpertise);
+    const matchedSub = dom?.subExpertise.includes(entry.subExpertise)
+      ? entry.subExpertise
+      : dom?.subExpertise.includes(normalizedSub)
+      ? normalizedSub
+      : null;
 
-    if (entry.isCustomSubExpertise || !inCatalog) {
+    if (entry.isCustomSubExpertise || !matchedSub) {
       setSubExpertiseChoice(CUSTOM_SUBEXPERTISE_OPTION);
       setCustomSubExpertiseText(entry.subExpertise);
     } else {
-      setSubExpertiseChoice(entry.subExpertise);
+      setSubExpertiseChoice(matchedSub);
       setCustomSubExpertiseText('');
     }
 
@@ -676,147 +711,255 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
           <div className="p-6 text-center text-xs text-neutral-800 bg-black/10">
             Tiada rekod Kepakaran Utama Digital dan AI didaftarkan lagi.
           </div>
-        ) : (
-          <div className="overflow-x-auto bg-black/10">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-neutral-700 border-b border-neutral-800 text-[11px] font-semibold uppercase tracking-wider text-white">
-                  <th className="py-2.5 px-4 w-12">Bil.</th>
-                  <th className="py-2.5 px-4 w-56">Kategori Kepakaran</th>
-                  <th className="py-2.5 px-4 w-56">Domain Kepakaran</th>
-                  <th className="py-2.5 px-4 w-56">Subkepakaran</th>
-                  <th className="py-2.5 px-4 min-w-[260px]">Perincian Kepakaran</th>
-                  <th className="py-2.5 px-4 min-w-[240px]">Bukti atau Portfolio</th>
-                  <th className="py-2.5 px-4 w-40">Kemaskini</th>
-                  {canEdit && <th className="py-2.5 px-4 text-right w-40">Tindakan</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-black/15 text-xs sm:text-sm">
-                {entries.map((entry, idx) => {
-                  const linkedProposal = entry.customProposalId
-                    ? proposalById.get(entry.customProposalId)
-                    : undefined;
-                  return (
-                    <tr key={entry.id} className="hover:bg-black/15 transition-colors">
-                      <td className="py-3 px-4 font-mono-tabular font-semibold text-neutral-900 align-top">
-                        {idx + 1}.
-                      </td>
-                      <td className="py-3 px-4 align-top">
-                        <div className="text-[11px] font-mono-tabular font-bold text-neutral-800">
-                          {entry.categoryCode}
-                        </div>
-                        <div className="font-semibold text-neutral-900 text-xs">
-                          {entry.categoryName}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 align-top">
-                        <div className="text-[11px] font-mono-tabular font-bold text-neutral-800">
-                          {entry.domainCode}
-                        </div>
-                        <div className="font-medium text-neutral-900 text-xs">{entry.domainName}</div>
-                      </td>
-                      <td className="py-3 px-4 align-top">
-                        <div className="font-semibold text-neutral-950 text-xs">
-                          {entry.subExpertise}
-                        </div>
-                        {entry.isCustomSubExpertise && (
-                          <div
-                            className={`text-[11px] font-semibold mt-1 ${
-                              linkedProposal?.status === 'approved'
-                                ? 'text-emerald-700'
-                                : linkedProposal?.status === 'rejected'
-                                ? 'text-red-700'
-                                : 'text-amber-700'
-                            }`}
-                          >
-                            {linkedProposal?.status === 'approved'
-                              ? 'Cadangan baharu · Diluluskan Admin'
-                              : linkedProposal?.status === 'rejected'
-                              ? 'Cadangan baharu · Ditolak Admin'
-                              : 'Cadangan baharu · Menunggu semakan Admin'}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 align-top">
-                        <p className="text-xs text-neutral-900 whitespace-pre-line leading-relaxed">
-                          {entry.details}
-                        </p>
-                      </td>
-                      <td className="py-3 px-4 align-top">
-                        {entry.evidences.length === 0 ? (
-                          <span className="text-xs text-neutral-700">Tiada bukti dilampirkan</span>
-                        ) : (
-                          <div className="space-y-2">
-                            {entry.evidences.map((ev) => (
+        ) : (() => {
+          const INITIAL_VISIBLE_ROWS = 3;
+          const visibleEntries = showAllRows ? entries : entries.slice(0, INITIAL_VISIBLE_ROWS);
+          const hiddenCount = Math.max(0, entries.length - visibleEntries.length);
+
+          return (
+            <>
+              <div className="overflow-x-auto bg-black/10">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-neutral-700 border-b border-neutral-800 text-[11px] font-semibold uppercase tracking-wider text-white">
+                      <th className="py-2 px-3 w-10">Bil.</th>
+                      <th className="py-2 px-3 w-48">Kategori Kepakaran</th>
+                      <th className="py-2 px-3 w-48">Domain Kepakaran</th>
+                      <th className="py-2 px-3 w-48">Subkepakaran</th>
+                      <th className="py-2 px-3 min-w-[210px]">Perincian Kepakaran</th>
+                      <th className="py-2 px-3 min-w-[200px]">Bukti atau Portfolio</th>
+                      <th className="py-2 px-3 w-28">Kemaskini</th>
+                      {canEdit && <th className="py-2 px-3 text-right w-32">Tindakan</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-black/15 text-xs">
+                    {visibleEntries.map((entry, idx) => {
+                      const linkedProposal = entry.customProposalId
+                        ? proposalById.get(entry.customProposalId)
+                        : undefined;
+                      const catLabel = normalizeKnownBiBmToBmBi(entry.categoryName);
+                      const domLabel = normalizeKnownBiBmToBmBi(entry.domainName);
+                      const subLabel = normalizeKnownBiBmToBmBi(entry.subExpertise);
+                      const isRowExpanded = Boolean(expandedRowIds[entry.id]);
+                      const hasLongContent =
+                        (entry.details || '').length > 90 ||
+                        (entry.details || '').includes('\n') ||
+                        catLabel.length > 52 ||
+                        domLabel.length > 52 ||
+                        subLabel.length > 52 ||
+                        entry.evidences.length > 1;
+                      const displayedEvidences = isRowExpanded
+                        ? entry.evidences
+                        : entry.evidences.slice(0, 1);
+
+                      return (
+                        <tr key={entry.id} className="hover:bg-black/15 transition-colors">
+                          <td className="py-2 px-3 font-mono-tabular font-semibold text-neutral-900 align-top">
+                            {idx + 1}.
+                          </td>
+                          <td className="py-2 px-3 align-top">
+                            <div className="text-[11px] font-mono-tabular font-bold text-neutral-800">
+                              {entry.categoryCode}
+                            </div>
+                            <div
+                              className={`font-semibold text-neutral-900 text-xs leading-snug ${
+                                isRowExpanded ? '' : 'line-clamp-2'
+                              }`}
+                            >
+                              <BilingualText
+                                text={catLabel}
+                                italicClassName="italic font-normal text-neutral-700"
+                              />
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 align-top">
+                            <div className="text-[11px] font-mono-tabular font-bold text-neutral-800">
+                              {entry.domainCode}
+                            </div>
+                            <div
+                              className={`font-medium text-neutral-900 text-xs leading-snug ${
+                                isRowExpanded ? '' : 'line-clamp-2'
+                              }`}
+                            >
+                              <BilingualText
+                                text={domLabel}
+                                italicClassName="italic font-normal text-neutral-700"
+                              />
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 align-top">
+                            <div
+                              className={`font-semibold text-neutral-950 text-xs leading-snug ${
+                                isRowExpanded ? '' : 'line-clamp-2'
+                              }`}
+                            >
+                              <BilingualText
+                                text={subLabel}
+                                italicClassName="italic font-normal text-neutral-700"
+                              />
+                            </div>
+                            {entry.isCustomSubExpertise && (
                               <div
-                                key={ev.id}
-                                className="p-2 rounded-lg bg-white/90 border border-black/15 space-y-1 text-[11px]"
+                                className={`text-[11px] font-semibold mt-1 ${
+                                  linkedProposal?.status === 'approved'
+                                    ? 'text-emerald-700'
+                                    : linkedProposal?.status === 'rejected'
+                                    ? 'text-red-700'
+                                    : 'text-amber-700'
+                                }`}
                               >
-                                <div className="font-semibold text-neutral-900">
-                                  {ev.evidenceTypeLabel}
-                                </div>
-                                {ev.url && (
-                                  <a
-                                    href={ev.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-neutral-900 underline hover:text-black break-all"
-                                  >
-                                    <ExternalLink className="w-3 h-3 shrink-0" />
-                                    <span className="truncate max-w-[200px]">{ev.url}</span>
-                                  </a>
+                                {linkedProposal?.status === 'approved'
+                                  ? 'Cadangan baharu · Diluluskan Admin'
+                                  : linkedProposal?.status === 'rejected'
+                                  ? 'Cadangan baharu · Ditolak Admin'
+                                  : 'Cadangan baharu · Menunggu semakan Admin'}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 align-top">
+                            <p
+                              className={`text-xs text-neutral-900 leading-snug ${
+                                isRowExpanded ? 'whitespace-pre-line' : 'line-clamp-2'
+                              }`}
+                            >
+                              {entry.details}
+                            </p>
+                            {hasLongContent && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedRowIds((prev) => ({
+                                    ...prev,
+                                    [entry.id]: !prev[entry.id],
+                                  }))
+                                }
+                                className="mt-1 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                              >
+                                {isRowExpanded ? (
+                                  <>
+                                    See less <ChevronUp className="w-3 h-3" />
+                                  </>
+                                ) : (
+                                  <>
+                                    See more <ChevronDown className="w-3 h-3" />
+                                  </>
                                 )}
-                                {ev.driveFileId && (
-                                  <div className="flex items-center justify-between gap-2">
-                                    <button
-                                      type="button"
-                                      disabled={loadingPreviewId === ev.id}
-                                      onClick={() => handlePreviewEvidence(ev)}
-                                      className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-semibold text-left disabled:opacity-60"
-                                    >
-                                      <FileText className="w-3 h-3 shrink-0" />
-                                      <span className="truncate max-w-[140px]">
-                                        {ev.fileName || 'Dokumen Bukti'}
-                                      </span>
-                                      <span className="underline text-neutral-900">[Pratonton]</span>
-                                    </button>
+                              </button>
+                            )}
+                          </td>
+                          <td className="py-2 px-3 align-top">
+                            {entry.evidences.length === 0 ? (
+                              <span className="text-xs text-neutral-700">Tiada bukti dilampirkan</span>
+                            ) : (
+                              <div className="space-y-1.5">
+                                {displayedEvidences.map((ev) => (
+                                  <div
+                                    key={ev.id}
+                                    className="p-1.5 rounded-lg bg-white/90 border border-black/15 space-y-0.5 text-[11px]"
+                                  >
+                                    <div className="font-semibold text-neutral-900 truncate max-w-[190px]">
+                                      {ev.evidenceTypeLabel}
+                                    </div>
+                                    {ev.url && (
+                                      <a
+                                        href={ev.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-neutral-900 underline hover:text-black break-all"
+                                      >
+                                        <ExternalLink className="w-3 h-3 shrink-0" />
+                                        <span className="truncate max-w-[170px]">{ev.url}</span>
+                                      </a>
+                                    )}
+                                    {ev.driveFileId && (
+                                      <div className="flex items-center justify-between gap-2">
+                                        <button
+                                          type="button"
+                                          disabled={loadingPreviewId === ev.id}
+                                          onClick={() => handlePreviewEvidence(ev)}
+                                          className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-semibold text-left disabled:opacity-60"
+                                        >
+                                          <FileText className="w-3 h-3 shrink-0" />
+                                          <span className="truncate max-w-[115px]">
+                                            {ev.fileName || 'Dokumen Bukti'}
+                                          </span>
+                                          <span className="underline text-neutral-900">[Pratonton]</span>
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
+                                ))}
+                                {!isRowExpanded && entry.evidences.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedRowIds((prev) => ({
+                                        ...prev,
+                                        [entry.id]: true,
+                                      }))
+                                    }
+                                    className="text-[11px] font-semibold text-[#0B1F3B] hover:underline"
+                                  >
+                                    +{entry.evidences.length - 1} bukti lagi (See more)
+                                  </button>
                                 )}
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 align-top text-xs text-neutral-700 font-mono-tabular whitespace-nowrap">
-                        {formatKemaskiniTimestamp(entry.updatedAt || recordUpdatedAt) || '-'}
-                      </td>
-                      {canEdit && (
-                        <td className="py-3 px-4 text-right align-top">
-                          <div className="inline-flex items-center justify-end gap-2 text-xs">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(entry, idx)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-neutral-900 bg-white border border-black/20 hover:bg-neutral-100 rounded"
-                            >
-                              <Edit3 className="w-3 h-3" /> Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeletingIndex(idx)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded"
-                            >
-                              <Trash2 className="w-3 h-3" /> Delete
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                            )}
+                          </td>
+                          <td className="py-2 px-3 align-top text-xs text-neutral-700 font-mono-tabular whitespace-nowrap">
+                            {formatKemaskiniTimestamp(entry.updatedAt || recordUpdatedAt) || '-'}
+                          </td>
+                          {canEdit && (
+                            <td className="py-2 px-3 text-right align-top">
+                              <div className="inline-flex items-center justify-end gap-1.5 text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(entry, idx)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 font-medium text-neutral-900 bg-white border border-black/20 hover:bg-neutral-100 rounded"
+                                >
+                                  <Edit3 className="w-3 h-3" /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingIndex(idx)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded"
+                                >
+                                  <Trash2 className="w-3 h-3" /> Delete
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {entries.length > INITIAL_VISIBLE_ROWS && (
+                <div className="px-4 py-2.5 bg-white/90 border-t border-black/15 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-neutral-700 font-medium">
+                    Memaparkan {visibleEntries.length} daripada {entries.length} rekod kepakaran utama
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllRows((prev) => !prev)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#0B1F3B] bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors"
+                  >
+                    {showAllRows ? (
+                      <>
+                        See less (Ringkaskan) <ChevronUp className="w-3.5 h-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        See more (+{hiddenCount} rekod lagi) <ChevronDown className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </>
+          );
+        })()}
 
         {proposals.length > 0 && (
           <div className="px-4 py-3 bg-black/10 border-t border-black/15 text-xs space-y-1.5">
@@ -956,23 +1099,27 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                 >
                   Kategori Kepakaran *
                 </label>
-                <select
+                <SearchableSelect
                   id="dig-exp-category"
-                  required
                   value={categoryCode}
-                  onChange={(e) => handleCategoryChange(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F3B]"
-                >
-                  <option value="">-- Pilih Kategori Kepakaran --</option>
-                  {categoryCode && !activeTaxonomy.some((c) => c.code === categoryCode) && (
-                    <option value={categoryCode}>{categoryCode}</option>
-                  )}
-                  {activeTaxonomy.map((cat) => (
-                    <option key={cat.code} value={cat.code}>
-                      {cat.code} – {cat.name}
-                    </option>
-                  ))}
-                </select>
+                  options={categoryOptions}
+                  onChange={handleCategoryChange}
+                  placeholder="-- Pilih Kategori Kepakaran --"
+                  searchPlaceholder="Cari kod atau nama kategori..."
+                  renderBilingual
+                />
+                {selectedCategory && selectedCategoryDescription && (
+                  <div className="mt-2.5 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 flex items-start gap-2.5">
+                    <Info className="w-4 h-4 shrink-0 text-emerald-700 mt-0.5" />
+                    <div className="space-y-1 text-xs leading-relaxed">
+                      <p className="font-semibold text-emerald-900">
+                        Penerangan Kategori ({selectedCategory.code}):
+                      </p>
+                      <p className="text-emerald-950">{selectedCategoryDescription.bm}</p>
+                      <p className="italic text-emerald-800">({selectedCategoryDescription.bi})</p>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Domain Kepakaran */}
@@ -995,6 +1142,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                       : '-- Pilih Kategori Kepakaran terlebih dahulu --'
                   }
                   searchPlaceholder="Cari kod atau nama domain..."
+                  renderBilingual
                 />
               </div>
 
@@ -1024,6 +1172,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                       : '-- Pilih Domain Kepakaran terlebih dahulu --'
                   }
                   searchPlaceholder="Cari subkepakaran..."
+                  renderBilingual
                 />
 
                 {subExpertiseChoice === CUSTOM_SUBEXPERTISE_OPTION && (
@@ -1273,16 +1422,31 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
       )}
       <AdminDigitalTaxonomyModal
         open={adminTaxonomyModalOpen && userAccount.isAdmin}
-        onClose={() => setAdminTaxonomyModalOpen(false)}
+        onClose={() => {
+          if (!savingTaxonomy) setAdminTaxonomyModalOpen(false);
+        }}
+        saving={savingTaxonomy}
         taxonomy={activeTaxonomy}
         onSave={async (updated) => {
-          await saveSystemSettings({ digitalExpertiseTaxonomy: updated });
-          await getSystemSettings().catch(() => null);
-          await onSystemSettingsUpdated?.();
-          showToast(
-            'success',
-            'Taksonomi Kategori, Domain dan Subkepakaran berjaya dikemas kini.'
-          );
+          setSavingTaxonomy(true);
+          try {
+            await saveSystemSettings({ digitalExpertiseTaxonomy: updated });
+            await getSystemSettings().catch(() => null);
+            await onSystemSettingsUpdated?.();
+            setAdminTaxonomyModalOpen(false);
+            showToast(
+              'success',
+              'Taksonomi Kategori, Domain dan Subkepakaran berjaya dikemas kini.'
+            );
+          } catch (err: unknown) {
+            const msg =
+              err instanceof Error
+                ? err.message
+                : 'Gagal menyimpan taksonomi kepakaran digital.';
+            showToast('error', msg);
+          } finally {
+            setSavingTaxonomy(false);
+          }
         }}
       />
     </>

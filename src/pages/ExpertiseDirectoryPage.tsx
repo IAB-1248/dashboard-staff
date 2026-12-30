@@ -127,6 +127,13 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
   const [serviceHistoryFilter, setServiceHistoryFilter] = useState<'ALL' | 'ANY' | 'NONE' | 'GTE_5'>('ALL');
 
   const sysSettings = propSysSettings || localSettings;
+  const activeDigitalTaxonomy = useMemo(
+    () =>
+      sysSettings?.digitalExpertiseTaxonomy?.length
+        ? sysSettings.digitalExpertiseTaxonomy
+        : DIGITAL_EXPERTISE_TAXONOMY,
+    [sysSettings?.digitalExpertiseTaxonomy]
+  );
 
   useEffect(() => {
     if (!userAccount) return;
@@ -208,11 +215,11 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
 
   const digitalDomainFilterOptions = useMemo(() => {
     if (digitalCatFilter !== 'ALL' && digitalCatFilter !== 'ANY') {
-      const cat = DIGITAL_EXPERTISE_TAXONOMY.find((c) => c.code === digitalCatFilter);
+      const cat = activeDigitalTaxonomy.find((c) => c.code === digitalCatFilter);
       return cat ? cat.domains : [];
     }
-    return DIGITAL_EXPERTISE_TAXONOMY.flatMap((c) => c.domains);
-  }, [digitalCatFilter]);
+    return activeDigitalTaxonomy.flatMap((c) => c.domains);
+  }, [digitalCatFilter, activeDigitalTaxonomy]);
 
   const iabMap = useMemo(() => {
     const m = new Map<string, IabCompetencyRecord>();
@@ -791,7 +798,7 @@ export const ExpertiseDirectoryPage: React.FC<ExpertiseDirectoryPageProps> = ({
                 >
                   <option value="ALL">Semua Kategori Kepakaran Utama</option>
                   <option value="ANY">Memiliki Rekod Kepakaran Utama Digital &amp; AI</option>
-                  {DIGITAL_EXPERTISE_TAXONOMY.map((cat) => (
+                  {activeDigitalTaxonomy.map((cat) => (
                     <option key={cat.code} value={cat.code}>
                       {cat.code} – {cat.name}
                     </option>
