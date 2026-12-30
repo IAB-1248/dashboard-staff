@@ -1319,3 +1319,23 @@ export function formatOrganizationWithState(organizationName?: string, state?: s
   if (!st) return org;
   return `${org}, ${st}`;
 }
+
+export function formatApproxYearsDisplay(
+  durationDisplay?: string | null,
+  years?: number | null,
+  zeroLabel = '≈ 0 tahun'
+): string {
+  const raw = (durationDisplay || '').trim();
+  if (raw) {
+    if (raw.startsWith('≈')) return raw;
+    if (raw === '< 1 tahun') return '≈ < 1 tahun';
+    return `≈ ${raw}`;
+  }
+  const num = Number(years);
+  if (Number.isFinite(num)) {
+    if (num <= 0) return zeroLabel;
+    return `≈ ${num} tahun`;
+  }
+  return '-';
+}
+

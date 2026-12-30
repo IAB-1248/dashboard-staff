@@ -31,7 +31,6 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
-  KEMASKINI_INITIAL_ROWS,
   KemaskiniExpandableText,
   KemaskiniIconActions,
   KemaskiniPaginationFooter,
@@ -77,6 +76,7 @@ interface ServiceHistoryPageProps {
 }
 
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+const SERVICE_HISTORY_DEFAULT_LIMIT = 10;
 
 const CHART_COLORS = [
   '#0B1F3B',
@@ -129,6 +129,23 @@ function getEmbeddablePreviewUrl(rawUrl: string): {
 
 function formatFirestoreTimestamp(ts: unknown): string {
   return formatKemaskiniTimestamp(ts) || '-';
+}
+
+function formatApproxDurationDisplay(
+  durationDisplay?: string | null,
+  durationYears?: number | null
+): string {
+  const raw = (durationDisplay || '').trim();
+  if (raw) {
+    if (raw.startsWith('≈')) return raw;
+    if (raw === '< 1 tahun') return '≈ < 1 tahun';
+    return `≈ ${raw}`;
+  }
+  const num = Number(durationYears);
+  if (Number.isFinite(num)) {
+    return num === 0 ? '≈ < 1 tahun' : `≈ ${num} tahun`;
+  }
+  return '-';
 }
 
 export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
@@ -320,6 +337,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
           r.startYear,
           r.endYear,
           r.durationDisplay,
+          formatApproxDurationDisplay(r.durationDisplay, r.durationYears),
         ]
           .join(' ')
           .toLowerCase();
@@ -330,7 +348,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
   }, [records, searchQuery, yearFilter, deptFilter, staffFilter]);
 
   const visibleRecords = useMemo(
-    () => (showAllRows ? filteredRecords : filteredRecords.slice(0, KEMASKINI_INITIAL_ROWS)),
+    () => (showAllRows ? filteredRecords : filteredRecords.slice(0, SERVICE_HISTORY_DEFAULT_LIMIT)),
     [filteredRecords, showAllRows]
   );
 
@@ -768,7 +786,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
     const safeUrl = rec.evidenceUrl ? formatSafeExternalUrl(rec.evidenceUrl) : '';
     const hasAnyEvidence = Boolean(rec.evidenceDriveFileId || safeUrl);
     if (!hasAnyEvidence) {
-      return <span className="text-xs text-slate-400 italic">Tiada bukti dilampirkan</span>;
+      return <span className="text-xs text-slate-400">-</span>;
     }
     return (
       <div className="flex flex-wrap items-center gap-1.5">
@@ -929,8 +947,14 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
               <Filter className="w-3.5 h-3.5 text-[#0B1F3B]" />
               <span>Carian &amp; Penapis Rekod</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="relative sm:col-span-2 lg:col-span-1">
+            <div
+              className={
+                isSupervisor
+                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3'
+                  : 'grid grid-cols-1 sm:grid-cols-3 gap-3'
+              }
+            >
+              <div className={isSupervisor ? 'relative sm:col-span-2 lg:col-span-1' : 'relative'}>
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -983,6 +1007,16 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                   </select>
                 </>
               )}
+
+              <select
+                aria-label="Had paparan rekod"
+                value={showAllRows ? 'ALL' : '10'}
+                onChange={(e) => setShowAllRows(e.target.value === 'ALL')}
+                className="px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1F3B]/20 focus:border-[#0B1F3B]"
+              >
+                <option value="10">Papar: 10 Rekod (Default)</option>
+                <option value="ALL">Papar: Semua Rekod</option>
+              </select>
             </div>
           </div>
 
@@ -1024,9 +1058,9 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                     <col className={isSupervisor ? 'w-[4%]' : 'w-[5%]'} />
                     {isSupervisor && <col className="w-[13%]" />}
                     <col className={isSupervisor ? 'w-[18%]' : 'w-[23%]'} />
-                    <col className={isSupervisor ? 'w-[18%]' : 'w-[22%]'} />
+                    <col className={isSupervisor ? 'w-[17%]' : 'w-[21%]'} />
                     <col className={isSupervisor ? 'w-[10%]' : 'w-[11%]'} />
-                    <col className={isSupervisor ? 'w-[8%]' : 'w-[9%]'} />
+                    <col className={isSupervisor ? 'w-[9%]' : 'w-[10%]'} />
                     <col className="w-[9%]" />
                     <col className={isSupervisor ? 'w-[11%]' : 'w-[12%]'} />
                     <col className="w-[9%]" />
@@ -1088,8 +1122,8 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                             {rec.startYear} – {rec.endYear}
                           </td>
                           <td className="py-3 px-2 text-center align-top">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                              {rec.durationDisplay}
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                              {formatApproxDurationDisplay(rec.durationDisplay, rec.durationYears)}
                             </span>
                           </td>
                           <td className="py-3 px-2 align-top min-w-0">{renderEvidenceLinks(rec)}</td>
@@ -1146,8 +1180,8 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                             </p>
                           )}
                         </div>
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
-                          {rec.durationDisplay}
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 shrink-0 whitespace-nowrap">
+                          {formatApproxDurationDisplay(rec.durationDisplay, rec.durationYears)}
                         </span>
                       </div>
                       <div className="pt-1">{renderEvidenceLinks(rec)}</div>
@@ -1166,6 +1200,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                 totalCount={filteredRecords.length}
                 showAll={showAllRows}
                 onToggleShowAll={() => setShowAllRows((prev) => !prev)}
+                initialLimit={SERVICE_HISTORY_DEFAULT_LIMIT}
                 noun="rekod sejarah perkhidmatan"
               />
             </div>
@@ -1199,8 +1234,9 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                             <span className="text-sm font-bold text-[#0B1F3B]">
                               {rec.positionTitle}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                              {rec.startYear} – {rec.endYear} ({rec.durationDisplay})
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                              {rec.startYear} – {rec.endYear} (
+                              {formatApproxDurationDisplay(rec.durationDisplay, rec.durationYears)})
                             </span>
                           </div>
                           <p className="text-xs text-slate-600">
@@ -1232,6 +1268,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                   totalCount={filteredRecords.length}
                   showAll={showAllRows}
                   onToggleShowAll={() => setShowAllRows((prev) => !prev)}
+                  initialLimit={SERVICE_HISTORY_DEFAULT_LIMIT}
                   noun="rekod sejarah perkhidmatan"
                 />
               </div>
@@ -1294,10 +1331,10 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                 Jumlah Tempoh Terdahulu
               </p>
               <p className="text-2xl font-bold text-emerald-700 mt-1 font-mono-tabular">
-                {analyticsSummary.totalYears} thn
+                ≈ {analyticsSummary.totalYears} tahun
               </p>
               <p className="text-[11px] text-slate-500 mt-1">
-                Purata {analyticsSummary.avgDuration} tahun / rekod
+                Purata ≈ {analyticsSummary.avgDuration} tahun / rekod
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
@@ -1380,7 +1417,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                         {s.total}
                       </td>
                       <td className="py-2.5 px-4 text-center font-mono-tabular">
-                        {s.totalYears > 0 ? `${s.totalYears} tahun` : '< 1 tahun'}
+                        {s.totalYears > 0 ? `≈ ${s.totalYears} tahun` : '≈ < 1 tahun'}
                       </td>
                       <td className="py-2.5 px-4 text-slate-700">
                         {s.latestPosition} — {s.latestOrg} ({s.latestEndYear})
@@ -1556,7 +1593,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                 {formStartYear && formEndYear ? (
                   durationCalc.valid ? (
                     <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                      {durationCalc.display} ({formStartYear} – {formEndYear})
+                      {formatApproxDurationDisplay(durationCalc.display, durationCalc.years)} ({formStartYear} – {formEndYear})
                     </span>
                   ) : (
                     <span className="text-xs font-semibold text-red-600">
@@ -1770,7 +1807,10 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                 <div>
                   <p className="text-slate-500 font-medium">Tempoh</p>
                   <p className="font-semibold text-amber-800 mt-0.5">
-                    {detailRecord.durationDisplay}
+                    {formatApproxDurationDisplay(
+                      detailRecord.durationDisplay,
+                      detailRecord.durationYears
+                    )}
                   </p>
                 </div>
               </div>

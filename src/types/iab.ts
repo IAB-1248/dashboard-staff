@@ -852,4 +852,5 @@ export type AppRoute =
   | 'expertise-directory'
   | 'professional-pdf'
   | 'capacity-analysis'
+  | 'user-manual'
   | 'admin';

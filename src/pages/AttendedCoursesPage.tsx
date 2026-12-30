@@ -718,7 +718,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
     const safeUrl = rec.evidenceUrl ? formatSafeExternalUrl(rec.evidenceUrl) : '';
     const hasAnyEvidence = Boolean(rec.evidenceDriveFileId || safeUrl);
     if (!hasAnyEvidence) {
-      return <span className="text-[11px] text-slate-400 italic">Tiada bukti dilampirkan</span>;
+      return <span className="text-[11px] text-slate-400">-</span>;
     }
     return (
       <div className={compact ? 'flex flex-col items-start gap-1 max-w-full' : 'flex flex-wrap items-center gap-1.5'}>

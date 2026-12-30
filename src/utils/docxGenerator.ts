@@ -17,6 +17,7 @@ import {
 } from 'docx';
 import {
   buildSafeDriveFilePrefix,
+  formatApproxYearsDisplay,
   formatOrganizationWithState,
   getIabCertDisplayLabel,
   getProgramEvaluationRating,
@@ -543,7 +544,7 @@ export async function generateProfessionalProfileDocx(
               `${idx + 1}.`,
               t.moduleOrField,
               t.teachingType,
-              `${t.years} tahun`,
+              formatApproxYearsDisplay(undefined, t.years),
             ]),
             [8, 44, 34, 14],
             { centerCols: [0, 3] }
@@ -555,7 +556,11 @@ export async function generateProfessionalProfileDocx(
         children.push(
           makeStyledTable(
             ['Bil.', 'Mata Pelajaran', 'Tempoh'],
-            schoolTeaching.map((s, idx) => [`${idx + 1}.`, s.subject, `${s.years} tahun`]),
+            schoolTeaching.map((s, idx) => [
+              `${idx + 1}.`,
+              s.subject,
+              formatApproxYearsDisplay(undefined, s.years),
+            ]),
             [8, 76, 16],
             { centerCols: [0, 2] }
           )
@@ -571,7 +576,7 @@ export async function generateProfessionalProfileDocx(
               e.institution,
               e.moduleOrField,
               e.teachingType,
-              `${e.years} tahun`,
+              formatApproxYearsDisplay(undefined, e.years),
             ]),
             [8, 28, 28, 22, 14],
             { centerCols: [0, 4] }
@@ -873,8 +878,7 @@ export async function generateProfessionalProfileDocx(
               sh.positionTitle,
               formatOrganizationWithState(sh.organizationName, sh.state),
               `${sh.startYear} – ${sh.endYear}`,
-              sh.durationDisplay ||
-                (sh.durationYears > 0 ? `${sh.durationYears} tahun` : '< 1 tahun'),
+              formatApproxYearsDisplay(sh.durationDisplay, sh.durationYears, '≈ < 1 tahun'),
             ])
           : [['-', 'Tiada rekod Sejarah Perkhidmatan didaftarkan', '-', '-', '-']],
         [8, 30, 34, 15, 13],

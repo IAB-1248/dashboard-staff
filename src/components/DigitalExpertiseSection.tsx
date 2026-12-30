@@ -1017,7 +1017,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                           </td>
                           <td className="py-2 px-2 align-top min-w-0">
                             {entry.evidences.length === 0 ? (
-                              <span className="text-xs text-neutral-700">Tiada bukti dilampirkan</span>
+                              <span className="text-xs text-neutral-500">-</span>
                             ) : (
                               <div className="space-y-1.5">
                                 {displayedEvidences.map((ev) => (
@@ -1639,7 +1639,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                   label: 'Bukti',
                   value:
                     viewingEntry.entry.evidences.length === 0 ? (
-                      'Tiada bukti dilampirkan'
+                      '-'
                     ) : (
                       <div className="space-y-1.5">
                         {viewingEntry.entry.evidences.map((ev) => (

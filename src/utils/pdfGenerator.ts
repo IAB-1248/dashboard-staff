@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
   buildSafeDriveFilePrefix,
+  formatApproxYearsDisplay,
   formatOrganizationWithState,
   getIabCertDisplayLabel,
   getProgramEvaluationRating,
@@ -548,7 +549,7 @@ export function generateProfessionalProfilePdf(
               `${i + 1}.`,
               t.moduleOrField,
               t.teachingType,
-              `${t.years} tahun`,
+              formatApproxYearsDisplay(undefined, t.years),
             ]),
           });
           syncCursorFromTable();
@@ -565,7 +566,11 @@ export function generateProfessionalProfilePdf(
               2: { cellWidth: 28, halign: 'center' },
             },
             head: [['Bil.', 'Mata Pelajaran', 'Tempoh']],
-            body: schoolTeaching.map((s, i) => [`${i + 1}.`, s.subject, `${s.years} tahun`]),
+            body: schoolTeaching.map((s, i) => [
+              `${i + 1}.`,
+              s.subject,
+              formatApproxYearsDisplay(undefined, s.years),
+            ]),
           });
           syncCursorFromTable();
         }
@@ -588,7 +593,7 @@ export function generateProfessionalProfilePdf(
               e.institution,
               e.moduleOrField,
               e.teachingType,
-              `${e.years} tahun`,
+              formatApproxYearsDisplay(undefined, e.years),
             ]),
           });
           syncCursorFromTable();
@@ -1005,8 +1010,7 @@ export function generateProfessionalProfilePdf(
                 sh.positionTitle,
                 formatOrganizationWithState(sh.organizationName, sh.state),
                 `${sh.startYear} – ${sh.endYear}`,
-                sh.durationDisplay ||
-                  (sh.durationYears > 0 ? `${sh.durationYears} tahun` : '< 1 tahun'),
+                formatApproxYearsDisplay(sh.durationDisplay, sh.durationYears, '≈ < 1 tahun'),
               ])
             : [['-', 'Tiada rekod Sejarah Perkhidmatan didaftarkan', '-', '-', '-']],
       });

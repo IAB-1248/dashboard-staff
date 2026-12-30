@@ -6,6 +6,7 @@ import { StaffScopeSelector, filterScopedProfilesForViewer } from '../components
 import { useToast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  formatApproxYearsDisplay,
   formatOrganizationWithState,
   getIabCertDisplayLabel,
   getProgramEvaluationRating,
@@ -829,7 +830,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                                   <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{t.moduleOrField}</td>
                                   <td className="py-2 px-3 text-slate-700">{t.teachingType}</td>
                                   <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
-                                    {t.years} tahun
+                                    {formatApproxYearsDisplay(undefined, t.years)}
                                   </td>
                                 </tr>
                               ))}
@@ -859,7 +860,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                                   <td className="py-2 px-3 font-mono-tabular text-slate-500">{idx + 1}.</td>
                                   <td className="py-2 px-3 font-semibold text-[#0B1F3B]">{s.subject}</td>
                                   <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
-                                    {s.years} tahun
+                                    {formatApproxYearsDisplay(undefined, s.years)}
                                   </td>
                                 </tr>
                               ))}
@@ -893,7 +894,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                                   <td className="py-2 px-3 text-slate-700">{e.moduleOrField}</td>
                                   <td className="py-2 px-3 text-slate-700">{e.teachingType}</td>
                                   <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
-                                    {e.years} tahun
+                                    {formatApproxYearsDisplay(undefined, e.years)}
                                   </td>
                                 </tr>
                               ))}
@@ -1503,8 +1504,11 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
                               {sh.startYear} – {sh.endYear}
                             </td>
                             <td className="py-2 px-3 font-mono-tabular text-slate-700 text-center">
-                              {sh.durationDisplay ||
-                                (sh.durationYears > 0 ? `${sh.durationYears} tahun` : '< 1 tahun')}
+                              {formatApproxYearsDisplay(
+                                sh.durationDisplay,
+                                sh.durationYears,
+                                '≈ < 1 tahun'
+                              )}
                             </td>
                           </tr>
                         ))

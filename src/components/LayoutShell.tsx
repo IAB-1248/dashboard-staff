@@ -6,6 +6,7 @@ import {
   BarChart3,
   BookMarked,
   BookOpen,
+  BookOpenCheck,
   Briefcase,
   Building2,
   CalendarDays,
@@ -71,6 +72,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   'expertise-directory': 'Direktori Kepakaran',
   'professional-pdf': 'Curriculum Vitae (CV)',
   'capacity-analysis': 'Analisis Kapasiti Kepakaran',
+  'user-manual': 'Manual Pengguna',
   admin: 'Pentadbiran Sistem',
 };
 
@@ -285,6 +287,18 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           id: 'sejarah-perkhidmatan',
           label: 'Sejarah Perkhidmatan',
           icon: History,
+          visible: true,
+        },
+      ],
+    },
+    {
+      key: 'panduan-pengguna',
+      heading: 'PANDUAN PENGGUNA',
+      items: [
+        {
+          id: 'user-manual',
+          label: 'Manual Pengguna',
+          icon: BookOpenCheck,
           visible: true,
         },
       ],

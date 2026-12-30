@@ -26,6 +26,7 @@ import { ResearchAndPublicationPage } from './pages/ResearchAndPublicationPage';
 import { ServiceHistoryPage } from './pages/ServiceHistoryPage';
 import { StaffFunctionsPage } from './pages/StaffFunctionsPage';
 import { StaffProfilePage } from './pages/StaffProfilePage';
+import { UserManualPage } from './pages/UserManualPage';
 import { WelcomePage } from './pages/WelcomePage';
 import {
   getSystemSettings,
@@ -77,6 +78,7 @@ function canAccessRoute(route: AppRoute, account: UserAccount): boolean {
     case 'kursus-dihadiri':
     case 'sumbangan-luar':
     case 'sejarah-perkhidmatan':
+    case 'user-manual':
       return true;
     case 'fungsi-latihan':
     case 'fungsi-konsultasi':
@@ -773,6 +775,8 @@ const AppContent: React.FC = () => {
           departments={departments}
         />
       )}
+
+      {resolvedRoute === 'user-manual' && <UserManualPage userAccount={userAccount} />}
 
       {resolvedRoute === 'admin' && (
         <AdminPage

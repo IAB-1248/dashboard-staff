@@ -841,6 +841,9 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
 
   const renderEvidenceLinks = (rec: ExternalContributionRecord) => {
     const safeUrl = formatSafeExternalUrl(rec.evidenceUrl || '');
+    if (!rec.evidenceDriveFileId && !safeUrl) {
+      return <span className="text-xs text-slate-400">-</span>;
+    }
     return (
       <div className="flex flex-wrap items-center gap-2">
         {rec.evidenceDriveFileId && (
