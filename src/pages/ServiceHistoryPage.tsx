@@ -846,7 +846,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                 <Users className="w-3.5 h-3.5 text-[#0B1F3B]" />
                 {scopeBadgeText}
               </span>
-              {driveStatus?.status === 'connected' && (
+              {userAccount.isAdmin && driveStatus?.status === 'connected' && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                   Google Drive Bersambung
                 </span>
