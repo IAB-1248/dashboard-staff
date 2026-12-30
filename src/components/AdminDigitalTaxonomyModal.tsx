@@ -1129,7 +1129,7 @@ export const AdminDigitalTaxonomyModal: React.FC<AdminDigitalTaxonomyModalProps>
     setStatusMsg(
       `${modeToUse === 'replace' ? 'Draf diganti dan dimuatkan' : 'Draf dikemaskini'}: ${
         changeParts.join(', ') || 'selesai'
-      }${merged.skippedDuplicates > 0 ? ` (${merged.skippedDuplicates} pendua diabaikan)` : ''}. Klik "Simpan Taksonomi" untuk menyimpan ke pangkalan data.`
+      }${merged.skippedDuplicates > 0 ? ` (${merged.skippedDuplicates} pendua diabaikan)` : ''}. Klik "Simpan Taksonomi" untuk menyimpan perubahan.`
     );
   };
 

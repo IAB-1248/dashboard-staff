@@ -644,7 +644,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       open: true,
       title: 'Bersihkan Rekod Sampel Dummy (IAB-UAT-*)?',
       description:
-        'Tindakan ini akan memadam semua profil sampel IAB-UAT-* yang terdahulu beserta rekod kepakaran dan kelayakan berkaitannya daripada Firestore.',
+        'Tindakan ini akan memadam semua profil sampel IAB-UAT-* yang terdahulu beserta rekod kepakaran dan kelayakan berkaitannya daripada sistem.',
       variant: 'danger',
       confirmLabel: 'Padam Rekod Sampel',
       onConfirm: async () => {
@@ -1671,7 +1671,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     Pengurusan Sijil Pegawai ({certsAdmin.length})
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Senarai metadata sijil berdaftar dalam Firestore bersama pautan tontonan selamat melalui pelayan.
+                    Senarai metadata sijil berdaftar dalam sistem bersama pautan tontonan selamat melalui pelayan.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -2174,7 +2174,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <div>
                 <h3 className="text-base font-bold text-[#0B1F3B]">Eksport Data Rasmi Organisasi</h3>
                 <p className="text-xs text-slate-500">
-                  Jana fail hamparan Excel (.xlsx) daripada rekod Firestore sebenar mengikut skop organisasi.
+                  Jana fail hamparan Excel (.xlsx) daripada rekod sebenar mengikut skop organisasi.
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2216,7 +2216,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
                 <h3 className="text-base font-bold text-[#0B1F3B]">Sandaran Data & Pelan Pemulihan (BCP)</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Muat turun salinan sandaran penuh struktur Firestore dalam format JSON untuk arkib berkala
+                  Muat turun salinan sandaran penuh pangkalan data dalam format JSON untuk arkib berkala
                   pentadbir sistem. Fail fizikal kekal tersimpan secara selamat dalam struktur folder Google Drive
                   IAB (01 hingga 07) berasaskan ID Staf.
                 </p>
@@ -2247,7 +2247,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </li>
                     <li>
                       <strong>Pertukaran Jabatan / Pusat:</strong> Kemas kini Pusat dan Jabatan pada Profil Pegawai
-                      atau Akaun Pengguna; skop capaian L1/L2 diselaraskan secara automatik oleh Firestore Rules.
+                      atau Akaun Pengguna; skop capaian L1/L2 diselaraskan secara automatik oleh kawalan capaian sistem.
                     </li>
                   </ul>
                 </div>
@@ -2263,7 +2263,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">
                     Dikesan <span className="font-mono-tabular font-semibold">{legacyUatCount}</span> rekod dummy{' '}
-                    <span className="font-mono-tabular font-semibold">IAB-UAT-*</span> yang masih tersimpan dalam Firestore.
+                    <span className="font-mono-tabular font-semibold">IAB-UAT-*</span> yang masih tersimpan dalam sistem.
                     Klik butang di bawah untuk membersihkan rekod sampel tersebut sepenuhnya.
                   </p>
                   <button

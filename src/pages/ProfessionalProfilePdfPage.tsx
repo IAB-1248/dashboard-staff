@@ -31,6 +31,7 @@ import type {
   ExpertiseRecord,
   ExternalContributionRecord,
   IabCompetencyRecord,
+  OrganizationCenter,
   Publication,
   Qualification,
   ServiceHistoryRecord,
@@ -43,12 +44,14 @@ import type {
 
 interface ProfessionalProfilePdfPageProps {
   profiles: StaffProfile[];
+  organizations?: OrganizationCenter[];
   departments?: Department[];
   initialStaffId?: string | null;
 }
 
 export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProps> = ({
   profiles,
+  organizations = [],
   departments = [],
   initialStaffId,
 }) => {
@@ -531,6 +534,7 @@ export const ProfessionalProfilePdfPage: React.FC<ProfessionalProfilePdfPageProp
               <StaffScopeSelector
                 userAccount={userAccount}
                 profiles={selectableProfiles}
+                organizations={organizations}
                 departments={departments}
                 selectedStaffId={selectedStaffId}
                 onSelectStaffId={setSelectedStaffId}

@@ -37,6 +37,7 @@ import {
   formatBytes,
   formatKemaskiniTimestamp,
 } from '../lib/constants';
+import { formatStaffFilterLabel } from '../lib/staffDisplay';
 import {
   deleteDriveFileApi,
   fetchDriveFileBlob,
@@ -602,7 +603,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
         if (oldDriveId && oldDriveId !== nextDriveFileId) {
           await deleteDriveFileApi(oldDriveId).catch(() => {});
         }
-        showToast('success', 'Rekod Sejarah Perkhidmatan berjaya dikemas kini.');
+        showToast('success', 'Rekod Sejarah Perkhidmatan berjaya disimpan.');
       } else {
         await createServiceHistory({
           staffId: resolvedTargetStaffId,
@@ -623,7 +624,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
           evidenceFileSize: nextFileSize,
           status: 'active',
         });
-        showToast('success', 'Rekod Sejarah Perkhidmatan baharu berjaya disimpan.');
+        showToast('success', 'Rekod Sejarah Perkhidmatan berjaya disimpan.');
       }
 
       setModalOpen(false);
@@ -984,7 +985,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                     <option value="ALL">Semua Pegawai</option>
                     {scopedStaffOptions.map((st) => (
                       <option key={st.staffId} value={st.staffId}>
-                        {st.fullName}
+                        {formatStaffFilterLabel(st, organizations, departments)}
                       </option>
                     ))}
                   </select>
@@ -1183,7 +1184,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
               <option value="ALL">Semua Pegawai</option>
               {scopedStaffOptions.map((st) => (
                 <option key={st.staffId} value={st.staffId}>
-                  {st.fullName}
+                  {formatStaffFilterLabel(st, organizations, departments)}
                 </option>
               ))}
             </select>
@@ -1368,7 +1369,7 @@ export const ServiceHistoryPage: React.FC<ServiceHistoryPageProps> = ({
                     <option value="">--Pilih Pegawai--</option>
                     {scopedStaffOptions.map((st) => (
                       <option key={st.staffId} value={st.staffId}>
-                        {st.fullName} ({st.staffId})
+                        {formatStaffFilterLabel(st, organizations, departments)}
                       </option>
                     ))}
                   </select>

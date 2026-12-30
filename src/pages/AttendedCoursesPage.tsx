@@ -42,6 +42,7 @@ import {
   formatBytes,
   formatKemaskiniTimestamp,
 } from '../lib/constants';
+import { formatStaffFilterLabel } from '../lib/staffDisplay';
 import {
   deleteDriveFileApi,
   fetchDriveFileBlob,
@@ -588,7 +589,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
         if (oldDriveId && oldDriveId !== nextDriveFileId) {
           await deleteDriveFileApi(oldDriveId).catch(() => {});
         }
-        showToast('success', 'Rekod Kursus Dihadiri berjaya dikemas kini.');
+        showToast('success', 'Rekod Kursus Dihadiri berjaya disimpan.');
       } else {
         await createAttendedCourse({
           staffId: ownStaffId,
@@ -610,7 +611,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
           evidenceFileSize: nextFileSize,
           status: 'active',
         });
-        showToast('success', 'Rekod Kursus Dihadiri baharu berjaya disimpan.');
+        showToast('success', 'Rekod Kursus Dihadiri berjaya disimpan.');
       }
 
       setModalOpen(false);
@@ -936,7 +937,7 @@ export const AttendedCoursesPage: React.FC<AttendedCoursesPageProps> = ({
                   <option value="ALL">Semua Pegawai</option>
                   {scopedStaffOptions.map((st) => (
                     <option key={st.staffId} value={st.staffId}>
-                      {st.fullName}
+                      {formatStaffFilterLabel(st, organizations, departments)}
                     </option>
                   ))}
                 </select>

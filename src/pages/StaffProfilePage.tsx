@@ -559,7 +559,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
       });
 
       setProfileUpdatedAt(new Date().toISOString());
-      showToast('success', 'Profil pegawai berjaya disimpan ke Firestore.');
+      showToast('success', 'Profil pegawai berjaya disimpan.');
       setEditModalOpen(false);
       await loadBundle();
     } catch (err: any) {
@@ -694,6 +694,7 @@ export const StaffProfilePage: React.FC<StaffProfilePageProps> = ({
               <StaffScopeSelector
                 userAccount={userAccount}
                 profiles={profiles}
+                organizations={organizations}
                 departments={departments}
                 selectedStaffId={effectiveStaffId}
                 onSelectStaffId={(nextId) => {

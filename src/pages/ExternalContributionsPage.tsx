@@ -40,6 +40,7 @@ import { AdminCatalogModal } from '../components/AdminCatalogModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PdfPreviewViewer } from '../components/PdfPreviewViewer';
 import { useToast } from '../components/Toast';
+import { formatStaffFilterLabel } from '../lib/staffDisplay';
 import {
   EXTERNAL_CONTRIBUTION_CATEGORIES,
   EXTERNAL_CONTRIBUTION_DESCRIPTION,
@@ -704,7 +705,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
         if (oldDriveId && oldDriveId !== nextDriveFileId) {
           await deleteDriveFileApi(oldDriveId).catch(() => {});
         }
-        showToast('success', 'Rekod Sumbangan Luar berjaya dikemas kini.');
+        showToast('success', 'Rekod Sumbangan Luar berjaya disimpan.');
       } else {
         await createExternalContribution({
           staffId: ownStaffId,
@@ -729,7 +730,7 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
           evidenceFileSize: nextFileSize,
           status: 'active',
         });
-        showToast('success', 'Rekod Sumbangan Luar baharu berjaya disimpan.');
+        showToast('success', 'Rekod Sumbangan Luar berjaya disimpan.');
       }
 
       setModalOpen(false);
@@ -1097,14 +1098,14 @@ export const ExternalContributionsPage: React.FC<ExternalContributionsPageProps>
                     value={staffFilter}
                     onChange={(e) => setStaffFilter(e.target.value)}
                     aria-label="Tapis Pegawai"
-                    className="px-2.5 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white text-[#0B1F3B] max-w-[230px]"
+                    className="px-2.5 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white text-[#0B1F3B] max-w-[320px]"
                   >
                     <option value="ALL">Semua Pegawai ({scopedStaffOptions.length})</option>
                     {scopedStaffOptions
                       .filter((p) => deptFilter === 'ALL' || p.departmentId === deptFilter)
                       .map((p) => (
                         <option key={p.staffId} value={p.staffId}>
-                          {p.fullName} ({p.staffId})
+                          {formatStaffFilterLabel(p, organizations, departments)}
                         </option>
                       ))}
                   </select>

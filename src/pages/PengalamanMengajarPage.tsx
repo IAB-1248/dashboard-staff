@@ -500,6 +500,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
               <StaffScopeSelector
                 userAccount={userAccount}
                 profiles={profiles}
+                organizations={organizations}
                 departments={departments}
                 selectedStaffId={selectedStaffId}
                 onSelectStaffId={(sid) => {

@@ -481,7 +481,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
       const ok = await persistRecord(
         stampedNextCerts,
         modules,
-        'Rekod dan fail sijil Bahagian A (Pensijilan IAB) berjaya dimuat naik dan disimpan.'
+        'Rekod dan fail sijil Bahagian A (Pensijilan IAB) berjaya disimpan.'
       );
       if (ok) {
         setCerts(stampedNextCerts);
@@ -542,7 +542,7 @@ export const KompetensiIabSection: React.FC<KompetensiIabSectionProps> = ({
     await persistRecord(
       certs,
       nextModules,
-      editingModId ? 'Rekod modul dikemas kini.' : 'Rekod modul baharu ditambah.'
+      'Rekod modul IAB berjaya disimpan.'
     );
   };
 

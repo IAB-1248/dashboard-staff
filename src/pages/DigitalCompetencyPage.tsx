@@ -553,7 +553,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
           : [...competencyItems, nextItem];
 
       await persistCompetencyList(nextList, createdCert);
-      showToast('success', 'Rekod kompetensi digital & AI berjaya disimpan ke pangkalan data.');
+      showToast('success', 'Rekod kompetensi digital & AI berjaya disimpan.');
       setCompFormOpen(false);
       setEditingCompIndex(null);
       setCCertFile(null);
@@ -656,6 +656,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
               <StaffScopeSelector
                 userAccount={userAccount}
                 profiles={profiles}
+                organizations={organizations}
                 departments={departments}
                 selectedStaffId={selectedStaffId}
                 onSelectStaffId={(sid) => {
@@ -1055,7 +1056,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
           if (deletingCompIndex === null) return;
           const nextList = competencyItems.filter((_, idx) => idx !== deletingCompIndex);
           await persistCompetencyList(nextList);
-          showToast('success', 'Rekod kompetensi dipadam daripada pangkalan data.');
+          showToast('success', 'Rekod kompetensi berjaya dipadam.');
           setDeletingCompIndex(null);
         }}
         onCancel={() => setDeletingCompIndex(null)}

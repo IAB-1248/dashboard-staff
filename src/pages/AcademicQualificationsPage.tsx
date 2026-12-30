@@ -267,6 +267,7 @@ export const AcademicQualificationsPage: React.FC<AcademicQualificationsPageProp
               <StaffScopeSelector
                 userAccount={userAccount}
                 profiles={profiles}
+                organizations={organizations}
                 departments={departments}
                 selectedStaffId={selectedStaffId}
                 onSelectStaffId={(sid) => {

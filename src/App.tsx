@@ -754,6 +754,7 @@ const AppContent: React.FC = () => {
       {resolvedRoute === 'professional-pdf' && (
         <ProfessionalProfilePdfPage
           profiles={professionalPdfProfiles}
+          organizations={organizations}
           departments={departments}
           initialStaffId={pdfStaffId}
         />
@@ -768,6 +769,7 @@ const AppContent: React.FC = () => {
           attendedCourseRecords={attendedCourseRecords}
           serviceHistoryRecords={serviceHistoryRecords}
           sysSettings={sysSettings}
+          organizations={organizations}
           departments={departments}
         />
       )}

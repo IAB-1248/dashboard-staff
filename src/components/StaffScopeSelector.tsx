@@ -1,6 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { Building2, Search, Users } from 'lucide-react';
-import type { Department, StaffProfile, UserAccount } from '../types/iab';
+import type {
+  Department,
+  OrganizationCenter,
+  StaffProfile,
+  UserAccount,
+} from '../types/iab';
+import {
+  formatStaffFilterLabel,
+  getStaffFilterSearchText,
+  userAccountToStaffDisplayPerson,
+} from '../lib/staffDisplay';
 
 export function filterScopedProfilesForViewer(
   profiles: StaffProfile[],
@@ -28,6 +38,7 @@ export function filterScopedProfilesForViewer(
 interface StaffScopeSelectorProps {
   userAccount: UserAccount;
   profiles: StaffProfile[];
+  organizations?: OrganizationCenter[];
   departments?: Department[];
   selectedStaffId: string;
   onSelectStaffId: (staffId: string) => void;
@@ -36,6 +47,7 @@ interface StaffScopeSelectorProps {
 export const StaffScopeSelector: React.FC<StaffScopeSelectorProps> = ({
   userAccount,
   profiles,
+  organizations = [],
   departments = [],
   selectedStaffId,
   onSelectStaffId,
@@ -77,14 +89,9 @@ export const StaffScopeSelector: React.FC<StaffScopeSelectorProps> = ({
     return scopedProfiles.filter((p) => {
       if (effectiveDeptId !== 'ALL' && p.departmentId !== effectiveDeptId) return false;
       if (!q) return true;
-      return (
-        (p.fullName || '').toLowerCase().includes(q) ||
-        (p.staffId || '').toLowerCase().includes(q) ||
-        (p.position || '').toLowerCase().includes(q) ||
-        (p.departmentName || '').toLowerCase().includes(q)
-      );
+      return getStaffFilterSearchText(p, organizations, departments).includes(q);
     });
-  }, [scopedProfiles, effectiveDeptId, searchQuery]);
+  }, [scopedProfiles, effectiveDeptId, searchQuery, organizations, departments]);
 
   if (!canSwitchStaff) return null;
 
@@ -140,7 +147,7 @@ export const StaffScopeSelector: React.FC<StaffScopeSelectorProps> = ({
         />
       </div>
 
-      <div className="flex items-center gap-1.5 min-w-[230px] max-w-[300px]">
+      <div className="flex items-center gap-1.5 min-w-[230px] max-w-[360px]">
         <Users className="w-4 h-4 text-slate-500 shrink-0" />
         <select
           value={selectedStaffId}
@@ -150,12 +157,16 @@ export const StaffScopeSelector: React.FC<StaffScopeSelectorProps> = ({
         >
           {!hasOwnInScoped && userAccount.staffId && (
             <option value={userAccount.staffId}>
-              {userAccount.displayName} (Rekod Saya)
+              {formatStaffFilterLabel(
+                userAccountToStaffDisplayPerson(userAccount),
+                organizations,
+                departments
+              )}
             </option>
           )}
           {selectedOutsideFiltered && (
             <option value={selectedOutsideFiltered.staffId}>
-              {selectedOutsideFiltered.fullName} ({selectedOutsideFiltered.staffId})
+              {formatStaffFilterLabel(selectedOutsideFiltered, organizations, departments)}
             </option>
           )}
           {filteredProfiles.length === 0 ? (
@@ -165,8 +176,7 @@ export const StaffScopeSelector: React.FC<StaffScopeSelectorProps> = ({
           ) : (
             filteredProfiles.map((p) => (
               <option key={p.staffId} value={p.staffId}>
-                {p.fullName} ({p.staffId})
-                {p.staffId === userAccount.staffId ? ' · Saya' : ''}
+                {formatStaffFilterLabel(p, organizations, departments)}
               </option>
             ))
           )}

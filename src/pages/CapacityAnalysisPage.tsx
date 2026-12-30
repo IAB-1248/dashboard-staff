@@ -27,6 +27,10 @@ import {
   isCountableStaff,
 } from '../lib/constants';
 import {
+  formatStaffFilterLabel,
+  getStaffFilterSearchText,
+} from '../lib/staffDisplay';
+import {
   getAllAchievementsForScope,
   getAllExpertiseForScope,
   getAllPublicationsForScope,
@@ -43,6 +47,7 @@ import type {
   DigitalExpertiseRecord,
   ExpertiseRecord,
   IabCompetencyRecord,
+  OrganizationCenter,
   Publication,
   ServiceHistoryRecord,
   StaffAchievementsRecord,
@@ -60,6 +65,7 @@ interface CapacityAnalysisPageProps {
   attendedCourseRecords?: AttendedCourseRecord[];
   serviceHistoryRecords?: ServiceHistoryRecord[];
   sysSettings?: SystemSetting | null;
+  organizations?: OrganizationCenter[];
   departments: Department[];
 }
 
@@ -86,6 +92,7 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
   attendedCourseRecords = [],
   serviceHistoryRecords = [],
   sysSettings: propSysSettings,
+  organizations = [],
   departments,
 }) => {
   const { userAccount } = useAuth();
@@ -316,7 +323,8 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
         const historyHay = (serviceHistoryMap.get(p.staffId) || [])
           .map((sh) => `${sh.positionTitle} ${sh.organizationName} ${sh.startYear} ${sh.endYear}`)
           .join(' ');
-        const hay = `${p.fullName || ''} ${p.staffId || ''} ${p.position || ''} ${p.departmentName || ''} ${digitalHay} ${courseHay} ${historyHay}`.toLowerCase();
+        const staffSearchHay = getStaffFilterSearchText(p, organizations, departments);
+        const hay = `${staffSearchHay} ${digitalHay} ${courseHay} ${historyHay}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -329,6 +337,8 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
     categoryFilter,
     staffFilter,
     searchQuery,
+    organizations,
+    departments,
   ]);
 
   const totalDenominator = scopedProfiles.length;
@@ -1098,12 +1108,12 @@ export const CapacityAnalysisPage: React.FC<CapacityAnalysisPageProps> = ({
                   value={staffFilter}
                   onChange={(e) => setStaffFilter(e.target.value)}
                   aria-label="Pilih Pegawai"
-                  className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white max-w-[240px]"
+                  className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white max-w-[320px]"
                 >
                   <option value="ALL">Semua Pegawai ({roleScopedStaffOptions.length})</option>
                   {roleScopedStaffOptions.map((sp) => (
                     <option key={sp.staffId} value={sp.staffId}>
-                      {sp.fullName} ({sp.staffId})
+                      {formatStaffFilterLabel(sp, organizations, departments)}
                     </option>
                   ))}
                 </select>

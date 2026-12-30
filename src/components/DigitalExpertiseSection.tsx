@@ -651,7 +651,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
       showToast(
         'success',
         isCustomSub
-          ? 'Rekod kepakaran disimpan dan cadangan subkepakaran baharu dihantar untuk semakan Pentadbir.'
+          ? 'Rekod Kepakaran Utama Digital dan AI berjaya disimpan dan cadangan subkepakaran baharu telah dihantar.'
           : 'Rekod Kepakaran Utama Digital dan AI berjaya disimpan.'
       );
       setModalOpen(false);
@@ -1436,7 +1436,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
             setAdminTaxonomyModalOpen(false);
             showToast(
               'success',
-              'Taksonomi Kategori, Domain dan Subkepakaran berjaya dikemas kini.'
+              'Taksonomi Kategori, Domain dan Subkepakaran berjaya disimpan.'
             );
           } catch (err: unknown) {
             const msg =
