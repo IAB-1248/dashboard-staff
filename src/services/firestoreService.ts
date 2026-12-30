@@ -4238,6 +4238,31 @@ export async function reviewSubkepakaranProposal(params: {
   }
 }
 
+export async function deleteSubkepakaranProposal(params: {
+  proposalId: string;
+  staffId?: string;
+  proposedName?: string;
+}): Promise<void> {
+  const actor = auth.currentUser;
+  if (!actor) {
+    throw new Error('Sesi pengesahan telah tamat.');
+  }
+  const path = `subkepakaran_proposals/${params.proposalId}`;
+  try {
+    await deleteDoc(doc(db, 'subkepakaran_proposals', params.proposalId));
+    await logAudit({
+      actionType: 'DELETE_SUBKEPAKARAN_PROPOSAL',
+      targetType: 'subkepakaran_proposals',
+      targetId: params.proposalId,
+      staffId: params.staffId || '',
+      outcome: 'success',
+      details: `Memadam rekod cadangan subkepakaran "${params.proposedName || params.proposalId}".`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
 export function sanitizeIabCertifications(certs: IabCertItem[]): IabCertItem[] {
   const byKey = new Map<string, IabCertItem>();
   for (const c of certs || []) {

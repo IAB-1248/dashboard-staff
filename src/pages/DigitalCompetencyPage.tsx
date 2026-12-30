@@ -759,6 +759,9 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
               setDigitalExpertiseUpdatedAt(new Date().toISOString());
             }}
             onProposalCreated={(prop) => setSubkepakaranProposals((prev) => [prop, ...prev])}
+            onProposalDeleted={(proposalId) =>
+              setSubkepakaranProposals((prev) => prev.filter((p) => p.id !== proposalId))
+            }
             onCertificateCreated={(cert) => setCertificates((prev) => [cert, ...prev])}
             onOpenPreview={(preview) => setCompCertPreview(preview)}
           />

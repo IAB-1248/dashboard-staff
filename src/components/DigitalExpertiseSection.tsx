@@ -47,6 +47,7 @@ import {
   createSubkepakaranProposal,
   deleteCertificateMetadata,
   deleteSingleDigitalExpertiseEntry,
+  deleteSubkepakaranProposal,
   getSystemSettings,
   makeRecordId,
   saveCertificateMetadata,
@@ -88,6 +89,7 @@ interface DigitalExpertiseSectionProps {
   proposals: SubkepakaranProposal[];
   onEntriesUpdated: (entries: DigitalExpertiseEntry[]) => void;
   onProposalCreated: (proposal: SubkepakaranProposal) => void;
+  onProposalDeleted?: (proposalId: string) => void;
   onCertificateCreated: (cert: Certificate) => void;
   onOpenPreview: (preview: {
     title: string;
@@ -126,6 +128,7 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
   proposals,
   onEntriesUpdated,
   onProposalCreated,
+  onProposalDeleted,
   onCertificateCreated,
   onOpenPreview,
   sysSettings = null,
@@ -140,6 +143,8 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [deletingIndex, setDeletingIndex] = useState<number | null>(null);
+  const [deletingProposal, setDeletingProposal] = useState<SubkepakaranProposal | null>(null);
+  const [deletingProposalBusy, setDeletingProposalBusy] = useState(false);
   const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
   const [adminTaxonomyModalOpen, setAdminTaxonomyModalOpen] = useState(false);
   const [savingTaxonomy, setSavingTaxonomy] = useState(false);
@@ -1132,27 +1137,74 @@ export const DigitalExpertiseSection: React.FC<DigitalExpertiseSectionProps> = (
                       <span className="text-neutral-700"> — Catatan Admin: {p.reviewNotes}</span>
                     )}
                   </div>
-                  <span
-                    className={`font-semibold ${
-                      p.status === 'approved'
-                        ? 'text-emerald-700'
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`font-semibold ${
+                        p.status === 'approved'
+                          ? 'text-emerald-700'
+                          : p.status === 'rejected'
+                          ? 'text-red-700'
+                          : 'text-amber-700'
+                      }`}
+                    >
+                      {p.status === 'approved'
+                        ? 'Diluluskan Admin'
                         : p.status === 'rejected'
-                        ? 'text-red-700'
-                        : 'text-amber-700'
-                    }`}
-                  >
-                    {p.status === 'approved'
-                      ? 'Diluluskan Admin'
-                      : p.status === 'rejected'
-                      ? 'Ditolak Admin'
-                      : 'Menunggu Semakan Admin'}
-                  </span>
+                        ? 'Ditolak Admin'
+                        : 'Menunggu Semakan Admin'}
+                    </span>
+                    {userAccount.isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setDeletingProposal(p)}
+                        title="Padam rekod cadangan subkepakaran"
+                        aria-label="Padam rekod cadangan subkepakaran"
+                        className="p-1 rounded text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={deletingProposal !== null}
+        title="Padam Rekod Cadangan Subkepakaran"
+        description={`Sahkan pemadaman rekod status cadangan "${
+          deletingProposal?.proposedName || ''
+        }" bagi pengguna ini?`}
+        confirmLabel="Padam"
+        busy={deletingProposalBusy}
+        onConfirm={async () => {
+          if (!deletingProposal) return;
+          setDeletingProposalBusy(true);
+          try {
+            await deleteSubkepakaranProposal({
+              proposalId: deletingProposal.id,
+              staffId: deletingProposal.staffId,
+              proposedName: deletingProposal.proposedName,
+            });
+            onProposalDeleted?.(deletingProposal.id);
+            showToast('success', 'Rekod status cadangan subkepakaran berjaya dipadam.');
+          } catch (err: any) {
+            showToast(
+              'error',
+              err?.message || 'Gagal memadam rekod status cadangan subkepakaran.'
+            );
+          } finally {
+            setDeletingProposalBusy(false);
+            setDeletingProposal(null);
+          }
+        }}
+        onCancel={() => {
+          if (!deletingProposalBusy) setDeletingProposal(null);
+        }}
+      />
 
       <ConfirmDialog
         open={deletingIndex !== null}

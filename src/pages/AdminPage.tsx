@@ -59,6 +59,7 @@ import {
   createInvitation,
   deleteDepartment,
   deleteOrganization,
+  deleteSubkepakaranProposal,
   getAllCertificatesAdmin,
   getAllPhotosAdmin,
   getSystemSettings,
@@ -2443,21 +2444,53 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               Dicadangkan oleh: <span className="font-semibold text-slate-700">{prop.staffName}</span> ({prop.staffId})
                             </p>
                           </div>
-                          <span
-                            className={`font-bold uppercase tracking-wide ${
-                              prop.status === 'approved'
-                                ? 'text-emerald-700'
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`font-bold uppercase tracking-wide ${
+                                prop.status === 'approved'
+                                  ? 'text-emerald-700'
+                                  : prop.status === 'rejected'
+                                  ? 'text-red-700'
+                                  : 'text-amber-700'
+                              }`}
+                            >
+                              {prop.status === 'approved'
+                                ? 'Diluluskan'
                                 : prop.status === 'rejected'
-                                ? 'text-red-700'
-                                : 'text-amber-700'
-                            }`}
-                          >
-                            {prop.status === 'approved'
-                              ? 'Diluluskan'
-                              : prop.status === 'rejected'
-                              ? 'Ditolak'
-                              : 'Menunggu Semakan'}
-                          </span>
+                                ? 'Ditolak'
+                                : 'Menunggu Semakan'}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={reviewingProposalId === prop.id}
+                              onClick={() =>
+                                setConfirmState({
+                                  open: true,
+                                  title: 'Padam Rekod Cadangan Subkepakaran',
+                                  description: `Padam rekod cadangan "${prop.proposedName}" oleh ${prop.staffName} (${prop.staffId})? Tindakan ini tidak boleh dibatalkan.`,
+                                  variant: 'danger',
+                                  confirmLabel: 'Padam',
+                                  onConfirm: async () => {
+                                    await deleteSubkepakaranProposal({
+                                      proposalId: prop.id,
+                                      staffId: prop.staffId,
+                                      proposedName: prop.proposedName,
+                                    });
+                                    showToast(
+                                      'success',
+                                      `Rekod cadangan "${prop.proposedName}" berjaya dipadam.`
+                                    );
+                                  },
+                                })
+                              }
+                              title="Padam rekod cadangan subkepakaran"
+                              aria-label="Padam rekod cadangan subkepakaran"
+                              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg border border-red-200 transition-colors disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Padam</span>
+                            </button>
+                          </div>
                         </div>
 
                         {prop.status === 'pending' ? (
