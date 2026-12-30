@@ -345,7 +345,11 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
       departmentId,
       ...next,
     });
-    setRecord({ ...saved, updatedAt: new Date().toISOString() });
+    setRecord((prev) => ({
+      ...saved,
+      createdAt: prev?.createdAt ?? saved.createdAt,
+      updatedAt: prev?.updatedAt ?? saved.updatedAt,
+    }));
   };
 
   const uploadEvidenceToDrive = async (
@@ -714,7 +718,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
     }
     if (!othType.trim() || !othRole.trim() || !othLevel.trim() || !othDateOrYear.trim()) {
       setOthFormError(
-        'Sila pilih Jenis Pencapaian, Peranan Pegawai, Peringkat dan Tarikh / Tahun.'
+        'Sila pilih Jenis Pencapaian, Peranan Pegawai, Peringkat dan Tahun.'
       );
       return;
     }
@@ -897,7 +901,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
       return {
         title: 'Urus Senarai Pilihan Lain-lain Pencapaian (Admin)',
         description:
-          'Urus pilihan Jenis Pencapaian, Peranan Pegawai, Peringkat dan Tarikh / Tahun bagi Bahagian C.',
+          'Urus pilihan Jenis Pencapaian, Peranan Pegawai, Peringkat dan Tahun bagi Bahagian C.',
         tabs: [
           {
             key: 'otherType',
@@ -919,8 +923,8 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
           },
           {
             key: 'otherYear',
-            label: 'Tarikh / Tahun',
-            placeholder: 'Contoh: 2026 atau 14/08/2026',
+            label: 'Tahun',
+            placeholder: 'Contoh: 2026',
             items: otherYearOptions,
           },
         ],
@@ -1726,7 +1730,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                     { label: 'Peranan Pegawai', value: item.role },
                                     { label: 'Organisasi / Institusi', value: item.organization || '-' },
                                     { label: 'Peringkat', value: item.level },
-                                    { label: 'Tarikh / Tahun', value: item.dateOrYear },
+                                    { label: 'Tahun', value: item.dateOrYear },
                                     {
                                       label: 'Bukti',
                                       value:
@@ -1844,7 +1848,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                           <th className="py-2.5 px-1.5">Peranan</th>
                           <th className="py-2.5 px-1.5">Organisasi</th>
                           <th className="py-2.5 px-1.5">Peringkat</th>
-                          <th className="py-2.5 px-1.5">Tarikh/Tahun</th>
+                          <th className="py-2.5 px-1.5">Tahun</th>
                           <th className="py-2.5 px-1.5">Bukti</th>
                           <th className="py-2.5 px-1.5">Kemaskini</th>
                           <th className="py-2.5 px-1.5 text-right">Tindakan</th>
@@ -1943,7 +1947,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                                         { label: 'Peranan Pegawai', value: item.role },
                                         { label: 'Organisasi / Institusi', value: item.organization || '-' },
                                         { label: 'Peringkat', value: item.level },
-                                        { label: 'Tarikh / Tahun', value: item.dateOrYear },
+                                        { label: 'Tahun', value: item.dateOrYear },
                                         {
                                           label: 'Bukti',
                                           value:
@@ -2476,7 +2480,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    7. Tarikh / Tahun *
+                    7. Tahun *
                   </label>
                   <select
                     required
@@ -2484,7 +2488,7 @@ export const PencapaianPage: React.FC<PencapaianPageProps> = ({
                     onChange={(e) => setOthDateOrYear(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono-tabular"
                   >
-                    <option value="">--Pilih Tarikh / Tahun--</option>
+                    <option value="">--Pilih Tahun--</option>
                     {othDateOrYear && !otherYearOptions.includes(othDateOrYear) && (
                       <option value={othDateOrYear}>{othDateOrYear}</option>
                     )}

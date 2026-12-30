@@ -2432,6 +2432,7 @@ export function mergeDigitalExpertiseForStaff(
   const mergedEntries: DigitalExpertiseEntry[] = [];
   const seenIds = new Set<string>();
 
+  const legacyDocIso = toIsoTimestamp(legacyRecord?.updatedAt ?? legacyRecord?.createdAt);
   for (const leg of legacyRecord?.entries || []) {
     if (!leg?.id || seenIds.has(leg.id)) continue;
     seenIds.add(leg.id);
@@ -2441,7 +2442,10 @@ export function mergeDigitalExpertiseForStaff(
         mergedEntries.push(toPlainDigitalExpertiseEntry(override));
       }
     } else {
-      mergedEntries.push(leg);
+      mergedEntries.push({
+        ...leg,
+        ...(leg.updatedAt ? {} : legacyDocIso ? { updatedAt: legacyDocIso } : {}),
+      });
     }
   }
 
@@ -3499,6 +3503,47 @@ export function sanitizeCompetencyItems(items: CompetencyItem[]): CompetencyItem
     .filter((i) => i.categoryName.length > 0);
 }
 
+function toIsoTimestamp(value: unknown): string {
+  const dt = parseTimestampToDate(value);
+  return dt ? dt.toISOString() : '';
+}
+
+function freezeSubItemTimestamps<T extends { updatedAt?: string }>(
+  nextItems: T[],
+  existingItems: unknown,
+  prevDocIso: string,
+  nowIso: string,
+  getKey: (item: T) => string,
+  getExistingKey?: (raw: Record<string, unknown>) => string
+): T[] {
+  const existingByKey = new Map<string, string>();
+  if (Array.isArray(existingItems)) {
+    for (const raw of existingItems) {
+      if (!raw || typeof raw !== 'object') continue;
+      const rec = raw as Record<string, unknown>;
+      const key = getExistingKey
+        ? getExistingKey(rec)
+        : typeof rec.id === 'string'
+        ? rec.id
+        : '';
+      if (!key) continue;
+      const existingItemIso =
+        typeof rec.updatedAt === 'string' && rec.updatedAt.trim()
+          ? rec.updatedAt.trim()
+          : prevDocIso;
+      if (existingItemIso) {
+        existingByKey.set(key, existingItemIso);
+      }
+    }
+  }
+  return nextItems.map((item) => {
+    if (item.updatedAt && item.updatedAt.trim()) return item;
+    const key = getKey(item);
+    const frozen = (key && existingByKey.get(key)) || nowIso;
+    return { ...item, updatedAt: clipUtf8(frozen, 48) };
+  });
+}
+
 export async function saveStaffCompetencies(params: {
   staffId: string;
   uid: string;
@@ -3521,17 +3566,37 @@ export async function saveStaffCompetencies(params: {
   try {
     const compRef = doc(db, 'competencies', staffId);
     const existingComp = await getDocFromServer(compRef).catch(() => getDoc(compRef));
+    const existingData = existingComp.exists()
+      ? (existingComp.data() as Record<string, unknown>)
+      : null;
+    const prevDocIso = existingData
+      ? toIsoTimestamp(existingData.updatedAt ?? existingData.createdAt)
+      : '';
+    const nowIso = new Date().toISOString();
+    const frozenItems = freezeSubItemTimestamps(
+      safeItems,
+      existingData?.items,
+      prevDocIso,
+      nowIso,
+      (item) => `${item.skillType}:${item.categoryId || item.categoryName}`,
+      (raw) => {
+        const st = raw.skillType === 'aplikasi' ? 'aplikasi' : 'pengetahuan';
+        const cid = typeof raw.categoryId === 'string' ? raw.categoryId.trim() : '';
+        const cname = typeof raw.categoryName === 'string' ? raw.categoryName.trim() : '';
+        return `${st}:${cid || cname}`;
+      }
+    );
+
     const compMutableFields = {
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      items: safeItems,
+      items: frozenItems,
       status: 'active' as const,
       updatedAt: serverTimestamp(),
       updatedBy: actorUid,
     };
-    if (existingComp.exists()) {
+    if (existingComp.exists() && existingData) {
       compOp = OperationType.UPDATE;
-      const existingData = existingComp.data() as Record<string, unknown>;
       const isOwnerSaving = Boolean(params.uid) && params.uid === actorUid;
       const isClaimingUid =
         Boolean(params.uid) &&
@@ -3556,7 +3621,7 @@ export async function saveStaffCompetencies(params: {
     const profileRef = doc(db, 'staff_profiles', staffId);
     const profileSnap = await getDoc(profileRef).catch(() => null);
     if (profileSnap && profileSnap.exists()) {
-      const compNames = Array.from(new Set(safeItems.map((i) => i.categoryName))).slice(0, 60);
+      const compNames = Array.from(new Set(frozenItems.map((i) => i.categoryName))).slice(0, 60);
       await updateDoc(profileRef, {
         digitalCompetencies: compNames,
         updatedAt: serverTimestamp(),
@@ -3570,10 +3635,10 @@ export async function saveStaffCompetencies(params: {
       targetId: staffId,
       staffId,
       outcome: 'success',
-      details: `Mengemas kini ${safeItems.length} rekod kompetensi digital dan AI.`,
+      details: `Mengemas kini ${frozenItems.length} rekod kompetensi digital dan AI.`,
     });
 
-    return safeItems;
+    return frozenItems;
   } catch (err) {
     handleFirestoreError(err, compOp, compPath);
   }
@@ -3656,18 +3721,31 @@ export async function saveDigitalExpertise(params: {
   try {
     const ref = doc(db, 'digital_expertise', staffId);
     const existing = await getDocFromServer(ref).catch(() => getDoc(ref));
+    const existingData = existing.exists()
+      ? (existing.data() as Record<string, unknown>)
+      : null;
+    const prevDocIso = existingData
+      ? toIsoTimestamp(existingData.updatedAt ?? existingData.createdAt)
+      : '';
+    const nowIso = new Date().toISOString();
+    const frozenEntries = freezeSubItemTimestamps(
+      safeEntries,
+      existingData?.entries,
+      prevDocIso,
+      nowIso,
+      (e) => e.id
+    );
     const mutableFields = {
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      entries: safeEntries,
+      entries: frozenEntries,
       status: 'active' as const,
       updatedAt: serverTimestamp(),
       updatedBy: actorUid,
     };
 
-    if (existing.exists()) {
+    if (existing.exists() && existingData) {
       op = OperationType.UPDATE;
-      const existingData = existing.data() as Record<string, unknown>;
       existingDataForDiag = existingData;
       const existingUid = typeof existingData.uid === 'string' ? existingData.uid : '';
       const isOwnerSaving = Boolean(params.uid) && params.uid === actorUid;
@@ -3697,10 +3775,10 @@ export async function saveDigitalExpertise(params: {
       targetId: staffId,
       staffId,
       outcome: 'success',
-      details: `Mengemas kini ${safeEntries.length} rekod Kepakaran Utama Digital dan AI.`,
+      details: `Mengemas kini ${frozenEntries.length} rekod Kepakaran Utama Digital dan AI.`,
     });
 
-    return safeEntries;
+    return frozenEntries;
   } catch (err) {
     const baseMsg = err instanceof Error ? err.message : String(err);
     if (baseMsg.toLowerCase().includes('permission')) {
@@ -3946,8 +4024,16 @@ export async function deleteSingleDigitalExpertiseEntry(params: {
       let cleanedLegacy = false;
       try {
         const remainingLegacy = (legacyData?.entries || []).filter((e) => e.id !== entryId);
+        const prevLegacyIso = toIsoTimestamp(legacyData?.updatedAt ?? legacyData?.createdAt);
+        const frozenRemaining = freezeSubItemTimestamps(
+          sanitizeDigitalExpertiseEntries(remainingLegacy),
+          legacyData?.entries,
+          prevLegacyIso,
+          new Date().toISOString(),
+          (e) => e.id
+        );
         await updateDoc(doc(db, 'digital_expertise', staffId), {
-          entries: sanitizeDigitalExpertiseEntries(remainingLegacy),
+          entries: frozenRemaining,
           updatedAt: serverTimestamp(),
           updatedBy: actorUid,
         });
@@ -4249,19 +4335,64 @@ export async function saveIabCompetencies(params: {
   try {
     const ref = doc(db, 'iab_competencies', staffId);
     const existing = await getDocFromServer(ref).catch(() => getDoc(ref));
+    const existingData = existing.exists()
+      ? (existing.data() as Record<string, unknown>)
+      : null;
+    const prevDocIso = existingData
+      ? toIsoTimestamp(existingData.updatedAt ?? existingData.createdAt)
+      : '';
+    const nowIso = new Date().toISOString();
+
+    const prevCertByKey = new Map<string, { status?: string; updatedAt?: string }>();
+    if (Array.isArray(existingData?.certifications)) {
+      for (const raw of existingData.certifications) {
+        if (!raw || typeof raw !== 'object') continue;
+        const rec = raw as Record<string, unknown>;
+        const k = typeof rec.key === 'string' ? rec.key : '';
+        if (!k) continue;
+        prevCertByKey.set(k, {
+          status: typeof rec.status === 'string' ? rec.status : undefined,
+          updatedAt:
+            typeof rec.updatedAt === 'string' && rec.updatedAt.trim()
+              ? rec.updatedAt.trim()
+              : undefined,
+        });
+      }
+    }
+
+    const frozenCerts: IabCertItem[] = safeCerts.map((c) => {
+      if (c.updatedAt && c.updatedAt.trim()) return c;
+      const prev = prevCertByKey.get(c.key);
+      if (c.status === 'Ada') {
+        const iso = prev?.updatedAt || (prev?.status === 'Ada' ? prevDocIso : '') || nowIso;
+        return { ...c, updatedAt: clipUtf8(iso, 48) };
+      }
+      if (prev?.updatedAt) {
+        return { ...c, updatedAt: clipUtf8(prev.updatedAt, 48) };
+      }
+      return c;
+    });
+
+    const frozenModules = freezeSubItemTimestamps(
+      safeModules,
+      existingData?.modules,
+      prevDocIso,
+      nowIso,
+      (m) => m.id
+    );
+
     const mutableFields = {
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      certifications: safeCerts,
-      modules: safeModules,
+      certifications: frozenCerts,
+      modules: frozenModules,
       status: 'active' as const,
       updatedAt: serverTimestamp(),
       updatedBy: actorUid,
     };
     let finalUid = String(params.uid || actorUid).slice(0, 128) || actorUid;
-    if (existing.exists()) {
+    if (existing.exists() && existingData) {
       op = OperationType.UPDATE;
-      const existingData = existing.data() as Record<string, unknown>;
       const isOwnerSaving = Boolean(params.uid) && params.uid === actorUid;
       const isClaimingUid =
         Boolean(params.uid) &&
@@ -4289,7 +4420,7 @@ export async function saveIabCompetencies(params: {
       targetId: staffId,
       staffId,
       outcome: 'success',
-      details: `Mengemas kini Kompetensi IAB (${safeCerts.filter((c) => c.status === 'Ada').length} pensijilan, ${safeModules.length} rekod modul).`,
+      details: `Mengemas kini Kompetensi IAB (${frozenCerts.filter((c) => c.status === 'Ada').length} pensijilan, ${frozenModules.length} rekod modul).`,
     });
 
     return {
@@ -4298,9 +4429,11 @@ export async function saveIabCompetencies(params: {
       uid: finalUid,
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      certifications: safeCerts,
-      modules: safeModules,
+      certifications: frozenCerts,
+      modules: frozenModules,
       status: 'active',
+      createdAt: existingData?.createdAt ?? nowIso,
+      updatedAt: existingData?.updatedAt ?? existingData?.createdAt ?? nowIso,
       createdBy: actorUid,
       updatedBy: actorUid,
     };
@@ -5656,43 +5789,96 @@ export async function saveStaffFunctions(params: {
   const safeNpqel = sanitizeNpqelSupervisions(params.npqelSupervisions);
   const safeEvaluations = sanitizeProgramEvaluations(params.programEvaluations);
   const safeThinkTanks = sanitizeThinkTankEntries(params.thinkTankEntries);
-  const encodedEvaluations: ProgramManagementRecord[] = safeEvaluations.map((ev) => ({
-    id: ev.id,
-    programName: clipUtf8(ev.programName, 200),
-    centerId: PROGRAM_EVAL_MARKER,
-    centerName: clipUtf8(ev.centerName, 160),
-    departmentId: PROGRAM_EVAL_MARKER,
-    departmentName: String(ev.score),
-    role: clipUtf8(ev.role, 80),
-    year: clipUtf8(ev.year, 16),
-    ...(ev.updatedAt ? { updatedAt: clipUtf8(ev.updatedAt, 48) } : {}),
-  }));
-  const storedPrograms = [...safePrograms, ...encodedEvaluations].slice(0, 100);
-
   let op: OperationType = OperationType.WRITE;
   let existingDataForDiag: Record<string, unknown> | null = null;
   let writePayloadForDiag: Record<string, unknown> = {};
   try {
     const ref = doc(db, 'staff_functions', staffId);
     const existing = await getDocFromServer(ref).catch(() => getDoc(ref));
+    const existingData = existing.exists()
+      ? (existing.data() as Record<string, unknown>)
+      : null;
+    const prevDocIso = existingData
+      ? toIsoTimestamp(existingData.updatedAt ?? existingData.createdAt)
+      : '';
+    const nowIso = new Date().toISOString();
+    const existingNorm = existingData
+      ? normalizeStaffFunctionsRecord(existingData as unknown as StaffFunctionsRecord)
+      : null;
+
+    const frozenTrainings = freezeSubItemTimestamps(
+      safeTrainings,
+      existingNorm?.trainings,
+      prevDocIso,
+      nowIso,
+      (x) => x.id
+    );
+    const frozenPrograms = freezeSubItemTimestamps(
+      safePrograms,
+      existingNorm?.programManagements,
+      prevDocIso,
+      nowIso,
+      (x) => x.id
+    );
+    const frozenConsultations = freezeSubItemTimestamps(
+      safeConsultations,
+      existingNorm?.consultations,
+      prevDocIso,
+      nowIso,
+      (x) => x.id
+    );
+    const frozenNpqel = freezeSubItemTimestamps(
+      safeNpqel,
+      existingNorm?.npqelSupervisions,
+      prevDocIso,
+      nowIso,
+      (x) => x.id
+    );
+    const frozenEvaluations = freezeSubItemTimestamps(
+      safeEvaluations,
+      existingNorm?.programEvaluations,
+      prevDocIso,
+      nowIso,
+      (x) => x.id
+    );
+    const frozenThinkTanks = freezeSubItemTimestamps(
+      safeThinkTanks,
+      existingNorm?.thinkTankEntries,
+      prevDocIso,
+      nowIso,
+      (x) => x.id
+    );
+
+    const encodedEvaluations: ProgramManagementRecord[] = frozenEvaluations.map((ev) => ({
+      id: ev.id,
+      programName: clipUtf8(ev.programName, 200),
+      centerId: PROGRAM_EVAL_MARKER,
+      centerName: clipUtf8(ev.centerName, 160),
+      departmentId: PROGRAM_EVAL_MARKER,
+      departmentName: String(ev.score),
+      role: clipUtf8(ev.role, 80),
+      year: clipUtf8(ev.year, 16),
+      ...(ev.updatedAt ? { updatedAt: clipUtf8(ev.updatedAt, 48) } : {}),
+    }));
+    const storedPrograms = [...frozenPrograms, ...encodedEvaluations].slice(0, 100);
+
     const mutableFields = {
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      trainings: safeTrainings,
+      trainings: frozenTrainings,
       programManagements: storedPrograms,
-      consultations: safeConsultations,
-      npqelSupervisions: safeNpqel,
+      consultations: frozenConsultations,
+      npqelSupervisions: frozenNpqel,
       programEvaluations: [] as ProgramEvaluationRecord[],
-      thinkTankEntries: safeThinkTanks,
+      thinkTankEntries: frozenThinkTanks,
       status: 'active' as const,
       updatedAt: serverTimestamp(),
       updatedBy: actorUid,
     };
 
     let finalUid = String(params.uid || actorUid).slice(0, 128) || actorUid;
-    if (existing.exists()) {
+    if (existing.exists() && existingData) {
       op = OperationType.UPDATE;
-      const existingData = existing.data() as Record<string, unknown>;
       existingDataForDiag = existingData;
       const isOwnerSaving = Boolean(params.uid) && params.uid === actorUid;
       const isClaimingUid =
@@ -5720,7 +5906,7 @@ export async function saveStaffFunctions(params: {
       targetId: staffId,
       staffId,
       outcome: 'success',
-      details: `Mengemas kini rekod fungsi (${safeTrainings.length} latihan, ${safePrograms.length} pengurusan program, ${safeConsultations.length} konsultasi, ${safeNpqel.length + safeEvaluations.length} pentaksiran, ${safeThinkTanks.length} pemikir).`,
+      details: `Mengemas kini rekod fungsi (${frozenTrainings.length} latihan, ${frozenPrograms.length} pengurusan program, ${frozenConsultations.length} konsultasi, ${frozenNpqel.length + frozenEvaluations.length} pentaksiran, ${frozenThinkTanks.length} pemikir).`,
     });
 
     return {
@@ -5729,13 +5915,15 @@ export async function saveStaffFunctions(params: {
       uid: finalUid,
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      trainings: safeTrainings,
-      programManagements: safePrograms,
-      consultations: safeConsultations,
-      npqelSupervisions: safeNpqel,
-      programEvaluations: safeEvaluations,
-      thinkTankEntries: safeThinkTanks,
+      trainings: frozenTrainings,
+      programManagements: frozenPrograms,
+      consultations: frozenConsultations,
+      npqelSupervisions: frozenNpqel,
+      programEvaluations: frozenEvaluations,
+      thinkTankEntries: frozenThinkTanks,
       status: 'active',
+      createdAt: existingData?.createdAt ?? nowIso,
+      updatedAt: existingData?.updatedAt ?? existingData?.createdAt ?? nowIso,
       createdBy: actorUid,
       updatedBy: actorUid,
     };
@@ -6063,22 +6251,34 @@ export async function saveStaffAchievements(params: {
   try {
     const ref = doc(db, 'staff_achievements', staffId);
     const existing = await getDocFromServer(ref).catch(() => getDoc(ref));
+    const existingData = existing.exists()
+      ? (existing.data() as Record<string, unknown>)
+      : null;
+    const prevDocIso = existingData
+      ? toIsoTimestamp(existingData.updatedAt ?? existingData.createdAt)
+      : '';
+    const nowIso = new Date().toISOString();
+
+    const frozenApc = freezeSubItemTimestamps(safeApc, existingData?.apcAwards, prevDocIso, nowIso, (x) => x.id);
+    const frozenInnovations = freezeSubItemTimestamps(safeInnovations, existingData?.innovations, prevDocIso, nowIso, (x) => x.id);
+    const frozenResearch = freezeSubItemTimestamps(safeResearch, existingData?.researchOutputs, prevDocIso, nowIso, (x) => x.id);
+    const frozenOthers = freezeSubItemTimestamps(safeOthers, existingData?.otherAchievements, prevDocIso, nowIso, (x) => x.id);
+
     const mutableFields = {
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      apcAwards: safeApc,
-      innovations: safeInnovations,
-      researchOutputs: safeResearch,
-      otherAchievements: safeOthers,
+      apcAwards: frozenApc,
+      innovations: frozenInnovations,
+      researchOutputs: frozenResearch,
+      otherAchievements: frozenOthers,
       status: 'active' as const,
       updatedAt: serverTimestamp(),
       updatedBy: actorUid,
     };
 
     let finalUid = String(params.uid || actorUid).slice(0, 128) || actorUid;
-    if (existing.exists()) {
+    if (existing.exists() && existingData) {
       op = OperationType.UPDATE;
-      const existingData = existing.data() as Record<string, unknown>;
       const isOwnerSaving = Boolean(params.uid) && params.uid === actorUid;
       const isClaimingUid =
         Boolean(params.uid) &&
@@ -6103,11 +6303,13 @@ export async function saveStaffAchievements(params: {
       uid: finalUid,
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      apcAwards: safeApc,
-      innovations: safeInnovations,
-      researchOutputs: safeResearch,
-      otherAchievements: safeOthers,
+      apcAwards: frozenApc,
+      innovations: frozenInnovations,
+      researchOutputs: frozenResearch,
+      otherAchievements: frozenOthers,
       status: 'active',
+      createdAt: existingData?.createdAt ?? nowIso,
+      updatedAt: existingData?.updatedAt ?? existingData?.createdAt ?? nowIso,
       createdBy: actorUid,
       updatedBy: actorUid,
     };
@@ -6120,7 +6322,7 @@ export async function saveStaffAchievements(params: {
       targetId: staffId,
       staffId,
       outcome: 'success',
-      details: `Mengemas kini rekod pencapaian (${safeApc.length} APC, ${safeInnovations.length} inovasi, ${safeOthers.length} lain-lain).`,
+      details: `Mengemas kini rekod pencapaian (${frozenApc.length} APC, ${frozenInnovations.length} inovasi, ${frozenOthers.length} lain-lain).`,
     });
 
     return savedAch;
@@ -6166,12 +6368,24 @@ export async function saveTeachingExperience(params: {
   try {
     const ref = doc(db, 'teaching_experiences', staffId);
     const existing = await getDocFromServer(ref).catch(() => getDoc(ref));
+    const existingData = existing.exists()
+      ? (existing.data() as Record<string, unknown>)
+      : null;
+    const prevDocIso = existingData
+      ? toIsoTimestamp(existingData.updatedAt ?? existingData.createdAt)
+      : '';
+    const nowIso = new Date().toISOString();
+
+    const frozenIab = freezeSubItemTimestamps(safeIab, existingData?.iabTeachingList, prevDocIso, nowIso, (x) => x.id);
+    const frozenSchool = freezeSubItemTimestamps(safeSchool, existingData?.schoolTeachingList, prevDocIso, nowIso, (x) => x.id);
+    const frozenExternal = freezeSubItemTimestamps(safeExternal, existingData?.externalTeachingList, prevDocIso, nowIso, (x) => x.id);
+
     const mutableFields = {
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      iabTeachingList: safeIab,
-      schoolTeachingList: safeSchool,
-      externalTeachingList: safeExternal,
+      iabTeachingList: frozenIab,
+      schoolTeachingList: frozenSchool,
+      externalTeachingList: frozenExternal,
       status: 'active' as const,
       updatedAt: serverTimestamp(),
       updatedBy: actorUid,
@@ -6179,9 +6393,8 @@ export async function saveTeachingExperience(params: {
 
     let finalUid = String(params.uid || actorUid).slice(0, 128) || actorUid;
     let writePayloadForDiag: Record<string, unknown> = mutableFields;
-    if (existing.exists()) {
+    if (existing.exists() && existingData) {
       op = OperationType.UPDATE;
-      const existingData = existing.data() as Record<string, unknown>;
       const isOwnerSaving = Boolean(params.uid) && params.uid === actorUid;
       const isClaimingUid =
         Boolean(params.uid) &&
@@ -6208,10 +6421,12 @@ export async function saveTeachingExperience(params: {
       uid: finalUid,
       centerId: safeCenterId,
       departmentId: safeDepartmentId,
-      iabTeachingList: safeIab,
-      schoolTeachingList: safeSchool,
-      externalTeachingList: safeExternal,
+      iabTeachingList: frozenIab,
+      schoolTeachingList: frozenSchool,
+      externalTeachingList: frozenExternal,
       status: 'active',
+      createdAt: existingData?.createdAt ?? nowIso,
+      updatedAt: existingData?.updatedAt ?? existingData?.createdAt ?? nowIso,
       createdBy: actorUid,
       updatedBy: actorUid,
     };
@@ -6224,7 +6439,7 @@ export async function saveTeachingExperience(params: {
       targetId: staffId,
       staffId,
       outcome: 'success',
-      details: `Mengemas kini pengalaman mengajar (${safeIab.length} IAB, ${safeSchool.length} Sekolah, ${safeExternal.length} Luar).`,
+      details: `Mengemas kini pengalaman mengajar (${frozenIab.length} IAB, ${frozenSchool.length} Sekolah, ${frozenExternal.length} Luar).`,
     });
 
     return savedTeach;

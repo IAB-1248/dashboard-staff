@@ -229,7 +229,7 @@ export const PengalamanMengajarPage: React.FC<PengalamanMengajarPageProps> = ({
     setIabList(saved.iabTeachingList);
     setSchoolList(saved.schoolTeachingList);
     setExternalList(saved.externalTeachingList);
-    setRecordUpdatedAt(new Date().toISOString());
+    setRecordUpdatedAt((prev: unknown) => saved.updatedAt || saved.createdAt || prev || new Date().toISOString());
   };
 
   // =========================================================

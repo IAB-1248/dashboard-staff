@@ -343,7 +343,7 @@ export const DigitalCompetencyPage: React.FC<DigitalCompetencyPageProps> = ({
       items: nextItems,
     });
     setCompetencyItems(saved);
-    setCompetenciesUpdatedAt(new Date().toISOString());
+    setCompetenciesUpdatedAt((prev: unknown) => prev || new Date().toISOString());
     if (newCert) {
       setCertificates((prev) => [newCert, ...prev]);
     }
