@@ -79,7 +79,7 @@ const SHARED_CV_GUIDE_PENSYARAH: ManualPageGuide = {
     'Menjana, menapis, mempratonton dan memuat turun profil profesional rasmi pegawai dalam format PDF atau DOCX secara automatik daripada semua data yang telah disimpan di bawah bahagian KEMASKINI.',
   steps: [
     'Buka menu INFO PERIBADI > Curriculum Vitae (CV) pada bar sisi.',
-    'Bagi Ketua Pusat, Ketua Jabatan atau Admin yang ingin melihat CV pegawai lain, pilih nama pegawai pada ruangan Pilih Pegawai. Pensyarah dan staf biasa akan terus memaparkan profil sendiri.',
+    'Bagi Ketua Pusat dan Ketua Jabatan yang ingin melihat CV pegawai lain, pilih nama pegawai pada ruangan Pilih Pegawai. Pensyarah dan staf biasa akan terus memaparkan profil sendiri.',
     'Pilih Mod Paparan sama ada Lengkap (semua maklumat terperinci) atau Ringkas (ringkasan eksekutif), serta pilih Penapis Tahun sekiranya ingin menapis Fungsi 1–6 dan Kursus Dihadiri bagi tahun tertentu sahaja.',
     'Klik butang Tapis Bahagian CV untuk memilih bahagian 1 hingga 9 yang hendak dimasukkan (atau guna Pilih Semua / Nyahpilih Semua).',
     'Semak paparan langsung CV di skrin, klik Preview CV untuk paparan penuh dokumen PDF, atau klik Muat Turun PDF / Muat Turun DOCX untuk menyimpan salinan rasmi.',
